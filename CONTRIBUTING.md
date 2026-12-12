@@ -70,6 +70,26 @@ CI; nothing is pushed to `main` directly.
 Rules: no runtime dependencies; documents and code comments in English; Japanese text
 must work everywhere.
 
+## The playground
+
+The playground at <https://uminekokenimu.github.io/suiren/> is
+`examples/browser-example.html` (with its script `browser-example.js` and its samples
+`browser-samples.js`), so a change to the page changes the site (DD-122).
+`tools/pages.mjs` assembles the site from the built `dist/`: the page as `index.html`,
+exactly the modules it imports, and the version and the commit in its footer.
+
+```sh
+npm run build && node tools/pages.mjs _site   # the site in _site/ (a new or empty folder)
+node tools/visual-pages.mjs --shots out/      # it in Chromium, with three pictures (also part of npm run test:visual)
+```
+
+The workflow `.github/workflows/pages.yml` builds and deploys it on every push to
+`main`, and by hand (**Actions**, **Pages**, **Run workflow**); one deployment runs at a
+time. It needs one setting, once: **Settings**, **Pages**, **Source**: **GitHub
+Actions**. Until then the job `deploy` fails and nothing is published. The page's
+Content-Security-Policy allows no connection and nothing from elsewhere; a change that
+needs more changes the policy and `test/pages.test.js` in the same pull request.
+
 ## Releasing
 
 A release is a tag `v<version>` on `main`; a maintainer pushes it (DD-077), or has the

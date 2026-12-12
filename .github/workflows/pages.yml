@@ -1,0 +1,60 @@
+name: Pages
+
+# The playground on GitHub Pages (DD-122): examples/browser-example.html with
+# the modules it loads, assembled from the built dist/ by tools/pages.mjs, and
+# deployed to https://uminekokenimu.github.io/suiren/. It shows main, not the
+# last release, and its footer names the commit. Runs on every push to main and
+# on demand. Needs once: Settings, Pages, Source: GitHub Actions. Locally:
+#   npm run build && node tools/pages.mjs _site
+# The visual check (visual.yml) uses the same site in Chromium.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Every job names the permissions it needs; none is given by default
+permissions: {}
+
+# One deployment at a time; a running deployment is never cancelled, a newer
+# push waits for it
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Assemble the site
+        run: node tools/pages.mjs _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Publishing to Pages needs pages: write and the job's identity token
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

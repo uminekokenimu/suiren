@@ -4,6 +4,9 @@ node_modules/
 # Build output
 dist/
 
+# The playground site (node tools/pages.mjs _site)
+_site/
+
 # IDE
 .idea/
 .vscode/

@@ -130,3 +130,4 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-119](decisions/DD-119-kinsoku-for-quotes-and-numbers-with-their-words.md) | Kinsoku for Quotes and Half-Width Kana; Numbers With Their Words | Current |
 | [DD-120](decisions/DD-120-one-voice-in-japanese.md) | One Voice in the Japanese Texts | Current |
 | [DD-121](decisions/DD-121-slant-ports-of-a-full-decision.md) | Slant Ports of a Decision With More Arrows Than Ports | Current |
+| [DD-122](decisions/DD-122-a-playground-on-github-pages.md) | A Playground on GitHub Pages | Current |
