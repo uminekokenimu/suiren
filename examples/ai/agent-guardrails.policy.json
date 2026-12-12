@@ -1,0 +1,17 @@
+{
+  "rules": [
+    {
+      "name": "高リスクの操作はすべて承認者の承認を通る",
+      "kind": "must-pass",
+      "from": { "steps": [{ "step": "GW: <操作のリスク?>", "answer": "高" }] },
+      "to": { "steps": ["GW: 操作を実行"] },
+      "pass": { "steps": [{ "step": "HA: <承認?>", "answer": "承認" }] }
+    },
+    {
+      "name": "AIエージェントの分岐はすべて人へ渡る矢印を持つ",
+      "kind": "branch-to",
+      "decisions": { "lanes": ["AG"] },
+      "to": { "lanes": ["U", "HA"] }
+    }
+  ]
+}

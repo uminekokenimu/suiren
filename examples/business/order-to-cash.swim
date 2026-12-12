@@ -1,0 +1,25 @@
+swimlane
+# Order-to-cash for a B2B manufacturer (acyclic version)
+C = Customer
+S = Sales
+CR = Credit Control
+PL = Production Planning
+MF = Manufacturing
+QA = Quality Assurance
+LG = Logistics
+AR = Accounts Receivable
+
+C: Place Order --> S: Enter Sales Order --> CR: <Credit Check>
+CR: <Credit Check> --Hold--> S: Request Prepayment --> C: Pay Deposit --> CR: Release Hold
+CR: <Credit Check> --OK--> PL: <In Stock?>
+CR: Release Hold --> PL: <In Stock?>
+PL: <In Stock?> --Yes--> LG: Pick and Pack
+PL: <In Stock?> --No--> PL: Plan Production --> MF: Produce --> QA: <Quality OK?>
+QA: <Quality OK?> --Fail--> MF: Rework
+QA: <Quality OK?> --Pass--> LG: Pick and Pack
+MF: Rework --> QA: Re-inspect --> LG: Pick and Pack
+LG: Pick and Pack --> LG: Ship --> C: Receive Goods
+LG: Ship --> AR: Issue Invoice --> C: Pay Invoice --> AR: <Paid on Time?>
+AR: <Paid on Time?> --No--> AR: Send Reminder --> S: Contact Customer
+AR: <Paid on Time?> --Yes--> AR: Close Order
+S: Contact Customer --> AR: Close Order

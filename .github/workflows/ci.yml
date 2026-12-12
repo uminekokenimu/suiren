@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    # Fast tier only; the heavy tier (scale, many random diagrams, the large
+    # samples) runs in heavy.yml when the layout or router changes
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Every Node.js version that still gets fixes (DD-060)
+        node-version: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - name: Tests (Node 24 and 26)
+        if: matrix.node-version != 22
+        run: npm test
+      - name: Tests with coverage (Node 22; thresholds 95% lines, 90% branches)
+        if: matrix.node-version == 22
+        run: npm run coverage
+      - name: Check that example SVGs are up to date (except the large samples)
+        if: matrix.node-version == 22
+        run: |
+          node examples/node-example.js
+          node examples/render-all.mjs
+          git diff --exit-code -- examples/
+      - name: Check that the Markdown diagrams are up to date
+        if: matrix.node-version == 22
+        run: |
+          node dist/cli.js markdown --check examples/markdown/README.md docs/COOKBOOK.md
+          node dist/cli.js markdown --check --dir docs/diagrams CONTRIBUTING.md README.md

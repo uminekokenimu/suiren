@@ -1,0 +1,32 @@
+swimlane
+# Event-driven order system: one event, many subscribers (publish/subscribe)
+WEB = Web shop
+ORD = Order service
+BUS = Event bus
+PAY = Payment
+INV = Inventory
+SHP = Shipping
+MAIL = Notifications
+ANA = Analytics
+WEB: (Checkout) --> ORD: Create order --> BUS: [> OrderCreated >]
+BUS: [> OrderCreated >] --> {
+  PAY: Charge card
+  INV: Reserve stock
+  MAIL: Send confirmation
+  ANA: Record sale
+}
+PAY: Charge card --> BUS: [> PaymentDone >]
+INV: Reserve stock --> BUS: [> StockReserved >]
+BUS: [> PaymentDone >] --> ORD: [= Ready to ship =]
+BUS: [> StockReserved >] --> ORD: [= Ready to ship =]
+ORD: [= Ready to ship =] --> BUS: [> OrderReady >] --> {
+  SHP: Book courier
+  MAIL: Send shipping mail
+  ANA: Record fulfillment
+}
+SHP: Book courier --> BUS: [> Shipped >] --> {
+  ORD: Close order
+  MAIL: Send tracking
+  ANA: Record delivery time
+}
+ORD: Close order --> ORD: ((Done))

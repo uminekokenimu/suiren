@@ -1,0 +1,17 @@
+swimlane
+# Text width stress test (DD-029): wide and narrow Latin letters, CJK,
+# Japanese-width symbols, half-width katakana, other scripts, long labels
+W = WWW Mammoth Workflow Management
+I = iii
+J = 日本語の長いレーン名（部門・担当）
+X = Ελληνικά / Кириллица
+
+W: (MMMM WWWW Start) --> W: WWWWWWWWWWWWWWWW --> W: <Was the Warehouse Manager's Approval Received?>
+W: <Was the Warehouse Manager's Approval Received?> --WWWWWWWW--> I: illicit little fill
+W: <Was the Warehouse Manager's Approval Received?> --iiiiiiiiiiii--> J: ※注文①→②の確認（全角）
+I: illicit little fill --MMMM WWWW--> J: ｶﾀｶﾅ半角とＡＢＣ全角英字
+J: ※注文①→②の確認（全角） --→ 差戻し ←--> J: <承認者は部長・本部長のいずれかですか？>
+J: <承認者は部長・本部長のいずれかですか？> --はい（部長）--> X: Überprüfung — Ålesund café
+J: <承認者は部長・本部長のいずれかですか？> --いいえ--> X: [[ Проверка документов ]]
+X: Überprüfung — Ålesund café --> X: [(Ωmega Δata Store)] --> X: [/Résumé & Naïve Document/]
+J: ｶﾀｶﾅ半角とＡＢＣ全角英字 --> X: [/Résumé & Naïve Document/] --> W: ((Done — WWW))

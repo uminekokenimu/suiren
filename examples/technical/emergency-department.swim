@@ -1,0 +1,22 @@
+swimlane
+# Hospital emergency department: patient, triage, doctor, lab, imaging, ward
+P = Patient
+T = Triage nurse
+D = ER doctor
+L = Lab
+I = Imaging
+W = Ward
+P: (Arrives) --> T: Triage --> T: <Critical?>
+T: <Critical?> --yes--> D: Resuscitate --> D: Examine
+T: <Critical?> --no--> P: Wait --> D: Examine
+D: Examine --> D: [= Order tests =]
+D: [= Order tests =] --> L: Blood test --> D: [= Results in =]
+D: [= Order tests =] --> I: CT scan --> D: [= Results in =]
+D: [= Order tests =] --> I: X-ray --> D: [= Results in =]
+D: [= Results in =] --> D: <Admit?>
+D: <Admit?> --yes--> W: Admit --> W: ((Inpatient))
+D: <Admit?> --no--> D: Discharge plan --> P: ((Home))
+D: <Admit?> --unclear--> D: [@ Observe 4 h @] --> D: Examine
+L: Blood test --- L: [(Lab system)]
+I: CT scan --- I: [(PACS)]
+I: X-ray --- I: [(PACS)]

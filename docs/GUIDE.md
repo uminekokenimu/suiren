@@ -1,0 +1,825 @@
+# Guide
+
+How to use suiren: from the command line, in code, in a page, in Markdown, and in an
+editor. The language itself is in [DSL.md](DSL.md); patterns to start from are in the
+[cookbook](COOKBOOK.md).
+
+## Contents
+
+- [Running it](#running-it): the command, pinning a release, `render()` in code
+- [Options](#options): [layout](#layout), [drawing](#drawing), [the scroll box and
+  Markdown](#scroll-box-and-markdown), and the bounds of their values
+- The drawing: [text widths, fonts, and line breaks](#text-widths-and-fonts),
+  [colors and themes](#colors-and-themes), [modes](#modes),
+  [horizontal lanes](#horizontal-lanes), [large diagrams](#large-diagrams),
+  [text nobody has checked](#text-nobody-has-checked), [interaction](#interaction)
+- [Long diagrams in a page](#long-diagrams-in-a-page-sticky-lane-names): the scroll box,
+  and [printing it](#printing)
+- [Checking and comparing diagrams](#checking-and-comparing-diagrams):
+  [checking](#checking-diagrams), [scenarios](#scenarios), [policy checks](#policy-checks),
+  [differences between versions](#differences-between-versions)
+- [Diagrams in Markdown](#diagrams-in-markdown): [blocks and their images](#writing-diagrams-inside-markdown),
+  [pages that accept HTML](#pages-that-accept-html),
+  [markdown-it and remark](#markdown-it-and-remark-plugins)
+- [Languages](#languages): what follows the locale, and what stays English
+- [VS Code](#vs-code)
+- [Command line](#command-line): every command and flag, standard input and output
+- [The package in code](#the-package-in-code): loading it, and
+  [the steps, one by one](#the-steps-one-by-one)
+
+## Running it
+
+```sh
+npx github:uminekokenimu/suiren flow.swim               # flow.svg next to the file
+npx github:uminekokenimu/suiren flow.swim -o out/       # into a folder
+npx github:uminekokenimu/suiren - < flow.swim > flow.svg  # as a filter in a pipe
+npx github:uminekokenimu/suiren flow.swim --watch       # again whenever the file changes
+npx github:uminekokenimu/suiren check flow.swim         # likely mistakes that still draw
+npx github:uminekokenimu/suiren markdown README.md      # the diagrams of a Markdown file
+npx github:uminekokenimu/suiren scenarios flow.swim     # the courses of events, and a test plan
+npx github:uminekokenimu/suiren policy flow.policy.json flow.swim  # rules that every way must keep
+npx github:uminekokenimu/suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
+npx github:uminekokenimu/suiren guide                   # the guide for writing diagrams, for a language model
+```
+
+The package is not on npm; `npx` installs it from GitHub and builds it on the way.
+Without a version that is the latest `main`. To pin a released version, name its tag:
+`npx github:uminekokenimu/suiren#v0.1.0 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.1.0`. Each release on
+[GitHub](https://github.com/uminekokenimu/suiren/releases) lists its changes (the
+section of [CHANGELOG.md](../CHANGELOG.md)) and has the VS Code extension (`.vsix`)
+attached.
+
+In code, `render()` takes the source and returns the SVG as a string:
+
+```js
+import { render } from "suiren";
+
+const svg = render(source, { theme: "auto", title: "Order flow" });
+
+document.getElementById("diagram").innerHTML = svg;   // in a page
+writeFileSync("diagram.svg", svg);                    // in Node.js
+```
+
+`render()` throws a `SwimlaneProcessingError` with `type` (`"ParseError"` or
+`"LayoutError"`), `message`, and, for parse errors, `line` and `column`.
+
+The package can also be loaded with `require`, and its steps called one by one: see
+[The package in code](#the-package-in-code).
+
+## Options
+
+Every option is optional. The same options go to `render()`, `renderScrollable()`,
+`renderMarkdown()`, and the plugins; the command line has a flag for most of them
+([below](#command-line)).
+
+A value of the wrong kind or outside what the tables allow is refused at once with a
+`RangeError` that names the option, the value, and what it may be, such as
+`Option 'theme' must be "light", "dark", or "auto", got "drak"`; options read from JSON
+or YAML are checked as well as typed ones; `null` is an option not given, as is a `null`
+options object. A number in place of the options object is no options either: it is the
+index that `map` passes, so `sources.map(render)` draws every source; any other value
+that is not an object (a text, `true`, a list, a function) is refused. A name that suiren does not know is ignored,
+since one object often carries other settings too; inside `limits`, `colors`, and
+`darkColors` it is an error, so that a misspelt limit does not quietly lift a bound.
+
+### Layout
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `fontSize` | `14` | Text size in px, a number from 6 to 72. Shapes and distances scale with it; arrow labels are 2 px smaller |
+| `lanePadding` | `50` | Free space on each side of the widest step of a lane, in px: a number above 0, at most 400 (less than the arrows need is raised) |
+| `rowHeight` | `100` | Distance between rows in px, at font size 14 (the default scales with the font size): a number above 0, at most 600 |
+| `wrapWidth` | `168` | Width in px at which the text of a step wraps: 12 em, so it scales with the font size. `0` never wraps: a number of 0 or more |
+| `maxWidth` | none | Width in px to fit: the text wraps narrower until the drawing fits (or, where none that fits is as free of arrows over each other as the first, the narrowest that is), for places that shrink wide images (GitHub): a number above 0 |
+| `mode` | `"document"` | Where the diagram is read: `"document"`, `"screen"`, or `"overview"`; see [Modes](#modes) |
+| `defaultMode` | `"document"` | The mode where neither `mode` nor the first line of the source names one: for tools whose setting should not override a file |
+| `orientation` | `"vertical"` | `"horizontal"` draws lanes as rows and the flow from left to right; a first line `swimlane horizontal` does the same |
+| `numbered` | `false` | Number the steps of the work in the order they are first written (`1.` in bold before the name); a first line `swimlane numbered` does the same, and the option overrides it either way. See [Step numbers](DSL.md#step-numbers) |
+| `staircase` | `false` | Every step one row below the one before, also across lanes (by default a handoff stays on its row) |
+| `evenRows` | `false` | Every row as tall as the tallest, so steps follow at equal distances (set by the screen mode) |
+| `uniform` | `false` | One size for all boxes, one for all decisions, one width for all lanes: the diagram reads like a table |
+| `laneOrder` | `"source"` | `"auto"` reorders the lanes so that lanes with many handoffs sit side by side; the lanes of a [group](DSL.md#groups-of-lanes) stay together |
+| `packedGroups` | `"stack"` | `"side"` puts packed groups of one lane side by side: much shorter and wider, for very large diagrams |
+| `textMetrics` | `"proportional"` | How text widths are estimated: `"proportional"`, `"wide"` (Verdana-like), or `"monospace"`. Chosen from `fontFamily` when not given |
+| `textWidthScale` | `1` | Multiplies the estimated width of Latin text, for fonts wider or narrower than the metrics assume: a number from 0.1 to 5 |
+| `fontFamily` | GitHub's Markdown font stack with Japanese fonts | The CSS font family of the SVG; its first name also chooses `textMetrics` |
+| `limits` | none | The largest diagram and the most routing work to accept: `{ lanes, nodes, edges, work }`, each a whole number of 1 or more; see [Text nobody has checked](#text-nobody-has-checked) |
+
+### Drawing
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `theme` | `"light"` | `"dark"`, or `"auto"`, which follows the reader's light or dark mode |
+| `colors` | the theme's palette | Any subset of the colors; see [Colors](#colors-and-themes) |
+| `darkColors` | the dark palette | The same for the dark colors of `"dark"` and `"auto"` |
+| `interactive` | `false` | Pointing at a step highlights its arrows; focusing it traces its whole path. No script needed; see [Interaction](#interaction) |
+| `title` | `"Swimlane diagram"` | The accessible name (`<title>`) of a diagram without a `title` line; a `title` line in the source is drawn and names the diagram instead (DD-081) |
+| `description` | a generated summary | The accessible description (`<desc>`) |
+| `locale` | English | `"ja"` writes the generated text and the parse errors in Japanese; a locale is also written as the SVG's `lang`. See [Languages](#languages) |
+| `idPrefix` | a hash of the diagram | Prefix of the element IDs, so several diagrams can share a page |
+| `part` | `"all"` | `"header"` or `"body"` draws only the band of lane names or what is below it (used by the scroll box) |
+
+### Scroll box and Markdown
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `maxHeight` | `"80vh"` | `renderScrollable()`: the height at which the box starts to scroll: a number with a CSS unit such as `"80vh"`, `"600px"`, `"40em"`, or `"100%"`, `"0"`, or `"none"`; suiren checks the unit's form (1 to 5 letters, or `%`), not that CSS knows it (`"5none"` is taken, and a browser ignores a length it does not know); nothing else (no space, no `calc` or `var` expression, no `auto`) |
+| `namePrefix` | `"diagram"` | Markdown: the name of unnamed blocks (`diagram-1`, `diagram-2`, …), and so of their image files: one or more of letters, digits, `_`, and `-`, as in a block's name |
+| `imageDir` | `"diagrams"` | `syncMarkdownImages()`: the folder of the SVG files, relative to the Markdown file, as `/` paths (the command's `--dir`); in the link, spaces, parentheses, and angle brackets are percent-encoded |
+| `lineAnchors` | `false` | Markdown, for editor previews: full-height diagrams with an anchor at each line that writes a step |
+| `onError` | none | Plugins: called for every block that cannot be drawn, so a build can fail |
+
+## Text widths and fonts
+
+Boxes are sized from per-character text widths, without a font engine. The defaults fit
+GitHub's fonts and Helvetica- or Arial-like fonts. A `fontFamily` that starts with
+Verdana, DejaVu Sans, Bitstream Vera Sans, or Geneva switches to wider widths, a
+monospace name to 0.6 em per character; for other unusual fonts set `textMetrics` or
+`textWidthScale`. Latin, Greek, and Cyrillic are measured letter by letter, CJK
+characters count an em, and marks that sit on another character take no room.
+
+Long names wrap into balanced lines without cutting words: Japanese between phrases and
+words, found from the kinds of characters; other languages between words. A diagram
+whose text holds kana marks its texts as Japanese (`lang="ja"`), so that a browser draws
+Han characters in their Japanese forms; the default fonts name `'Noto Sans CJK JP'` for
+Android, ChromeOS, and Linux.
+
+A writer steers where a Japanese name breaks with a space: a half-width or a full-width
+(`　`, U+3000) space ranks with the best places for a break, those between phrases, and
+above the places between words or inside a run of kanji; a space at the end of a line is
+dropped, so it leaves no gap, and one inside a line is drawn. `受注データを基幹システムに登録して確認する`
+takes three lines, `受注データを｜基幹システムに｜登録して確認する`; written
+`受注データを基幹システム　に登録して確認する` it takes two,
+`受注データを基幹システム｜に登録して確認する`. The lines are still balanced, so a space
+is a preference, not a forced break; to keep a name on one line, raise `wrapWidth` (`0`
+never wraps).
+
+## Colors and themes
+
+The default look is ink on paper: nothing depends on hue. `theme: "auto"` draws the
+light colors and switches to the dark ones when the reader's system asks for a dark
+color scheme, also in an image on GitHub. It also follows a reader who has forced
+colors on (Windows high contrast): the diagram is then drawn in the system's own
+colors. A theme that you chose stays as chosen.
+
+`DEFAULT_COLORS` (ink on white), `DARK_COLORS` (ink on GitHub dark), `MONOCHROME_COLORS`
+(pure black and white), and `CLASSIC_COLORS` with `CLASSIC_DARK_COLORS` (the earlier
+colored look: lane bands, yellow decisions, green start and end) are exported. The color
+keys: `laneFill`, `laneAltFill`, `headerFill`, `headerText`, `separator`, `nodeFill`,
+`decisionFill`, `terminalFill`, `terminalText`, `nodeStroke`, `edgeStroke`, `text`,
+`labelFill`, `link`, `shadow` (`"none"` removes the shadows).
+
+```js
+render(source, { colors: { decisionFill: "#cfe2ff" } });
+render(source, { theme: "auto", colors: CLASSIC_COLORS, darkColors: CLASSIC_DARK_COLORS });
+```
+
+The SVG has `suiren-*` classes (`suiren-node`, `suiren-decision`, `suiren-edge`,
+`suiren-edge-label`, `suiren-lane`, …) for styling with CSS.
+
+## Modes
+
+A mode says where the diagram is read and chooses the layout defaults for it. Name it on
+the first line (`swimlane screen`; with the orientation in any order, `swimlane
+horizontal screen`), pass `mode: "screen"`, or use `--mode screen`. Explicit options
+still win.
+
+| Mode | For | Layout |
+|------|-----|--------|
+| `document` (default) | PDF, print, images on GitHub: the whole sheet at once | Handoffs stay on their row; rows grow one by one |
+| `screen` | Pages read by scrolling: `renderScrollable()`, inline Markdown, interactive diagrams | Every step on its own row, rows the same distance apart, the width fitted to a screen (1240 px, as `maxWidth` fits a width). Arrows whose ends are more than a screen apart become connectors: a stub with a tag naming the other end, which a click follows in interactive diagrams |
+| `overview` | Very large diagrams seen as a whole | Packed groups side by side, narrower text |
+
+`overview` is tuned for diagrams of hundreds of parts, where it is clearly smaller than
+`document`; on a small diagram it can be a little larger, since its packed groups side by
+side widen their lanes while other lanes set the height.
+
+## Horizontal lanes
+
+Start the source with `swimlane horizontal` (or pass `orientation: "horizontal"`, or
+`--horizontal`) to draw lanes as rows with their names at the left and the flow running
+from left to right, as BPMN does. Everything else works the same; the names of
+[phases](DSL.md#phases) then stand above their bands instead of at the left, and the
+names of [groups of lanes](DSL.md#groups-of-lanes) at the left of the names of their
+lanes instead of above them. See the [gallery](../examples/README.md#horizontal-lanes).
+
+## Large diagrams
+
+Steps with the same predecessors and successors in one lane, such as the parts of a
+kit, are packed into a grid, and many arrows from or into one step share a trunk. A
+1000-part assembly lays out in a few seconds; write such parts as
+[lists](DSL.md#lists), generate the source from the data by a short script (as
+`examples/manufacturing/machine.mjs` does), and run `suiren check`: among a
+thousand steps nobody sees the one whose name was mistyped.
+
+`suggestLaneOrder(parse(source))` returns the lane order that `laneOrder: "auto"` would
+use, without applying it.
+
+## Text nobody has checked
+
+A service that draws what its visitors send decides how much one request may cost:
+
+```js
+if (source.length > 20_000) throw new Error("The diagram is too long");
+const svg = render(source, { limits: { lanes: 20, nodes: 200, edges: 400, work: 2_000_000 } });
+```
+
+- **The length of the text** is yours to check, before the call. Reading takes time
+  that grows with the length and nothing worse, whatever the text is.
+- **`lanes`, `nodes` (steps), `edges` (arrows)**: a larger diagram is refused before
+  any work is done, with a `LayoutError` whose `details` name the limit, such as
+  `{ limit: "nodes", value: 512, max: 200 }`.
+- **`work`** bounds the routing of the arrows, where the time of a layout goes. It is
+  counted in steps of the router's search and not in seconds, so the same text is
+  drawn or refused on every machine; a million steps take about a second. A diagram of
+  thirty steps takes ten to twenty thousand, the 1000-part sample five million. A
+  diagram that needs more for its first drawing is refused (`{ limit: "work", max }`).
+  When the work runs out later, while a better drawing is looked for (more room for
+  the arrows, a narrower fit to `maxWidth`), the best one so far is returned.
+
+Every limit is optional, and without `limits` nothing is refused. `renderScrollable()`,
+`renderMarkdown()`, and the plugins take the same option; in Markdown the limits hold
+for each diagram. The SVG can go into a page as it is: every name is escaped, and a
+link can only be a relative path, a fragment, or an address that begins with `http:`,
+`https:`, or `mailto:`.
+
+## Interaction
+
+`interactive: true` alone, without any script, highlights a step's arrows when the
+reader points at it or tabs to it, and traces its whole path on a click or tap; that
+also works in a standalone SVG file. Screen readers get every step's name, kind, the
+steps before and after it, and the length of its path. The highlight fades in and out,
+except for a reader who asked the system for less motion.
+
+With the script, a page gets events and keyboard walking:
+
+```js
+import { render } from "suiren";
+import { attachInteractions } from "suiren/interactive";
+
+container.innerHTML = render(source, { interactive: true });
+const detach = attachInteractions(container, {
+  onNodeClick: (node, event) => console.log(node.id, node.lane, node.label, node.link),
+  onEdgeClick: (edge) => console.log(edge.from, "→", edge.to, edge.label),
+});
+```
+
+The arrow keys walk the flow: forward, back, and to alternatives such as the other
+branch of a decision. Every step is a `<g class="suiren-node-group"
+data-id="ALIAS:Name">` and every arrow a `<g class="suiren-edge-group">` with
+`data-from` and `data-to`, so a page can find them. Where the SVG is shown as an image
+(`<img>`, GitHub Markdown) nothing can be clicked.
+
+## Long diagrams in a page: sticky lane names
+
+```js
+import { renderScrollable } from "suiren";
+
+container.innerHTML = renderScrollable(source, { interactive: true, maxHeight: "70vh" });
+```
+
+`renderScrollable()` returns HTML instead of SVG: the diagram scrolls inside a box
+(`<div class="suiren-scroll">`), the lane names stay at the top while scrolling down and
+move with their lanes while scrolling sideways (plain CSS, no script). With horizontal
+lanes the names stay at the left.
+
+### Printing
+
+Printed, or saved as PDF from the browser, the box shows the whole diagram: it does not
+scroll, the lane names stand once above the drawing (beside it with horizontal lanes)
+instead of over it, and a diagram wider than the page is scaled down to its width (never
+up). The rules for this come with the box, in a `<style>` inside it that reaches only that
+box, so they work wherever the HTML is pasted. A tall diagram runs on over several pages,
+which may break it between rows; the lane names are not repeated on each page.
+
+## Checking and comparing diagrams
+
+Four commands read a diagram instead of drawing it: `check` finds likely mistakes,
+`scenarios` lists the courses of events, `policy` checks rules kept beside the diagram,
+and `diff` shows what changed between two versions. Each takes `.swim` files (the first
+three also Markdown files, block by block), `-` for standard input, `--json` for programs, and `--locale ja`
+([Languages](#languages)); each has a function of the package behind it.
+
+### Checking diagrams
+
+`suiren check file.swim` (or a Markdown file) looks for likely mistakes that still draw:
+one name written two ways (full-width and half-width, spaces, case, an invisible
+character, a look-alike letter; `サーバー` and `サーバ`), lanes and phases without
+steps, a name that holds what was meant as syntax (`受付 -> B: 出荷`, `（開始）`, and the
+shapes and arrows of Mermaid and PlantUML: `{Paid?}`, `[Start]`, `Check[x]`, `<--`, a
+bare `--`; a list written as JSON writes it, a member `B: Pick,` that ends in a comma or
+`;`, or `{ B: Pick, B: Pack }` on one line, with a fix that takes the comma off or
+writes the list one member per line, DD-116), a line of another notation read as something else (`C => S: Order` defines a
+lane, `--W: Pick-->` is a label that reads like a step, `C: (Order) --> S` a step named
+`S`), and, as notes, loose ends, a decision's arrow without a label, a decision with one
+way out or with only lines without a head out (DD-092), a loop that no arrow leaves
+(DD-085), and one answer on arrows to different steps, or written two ways (`yes` and
+`Yes`; `repeated-answer`, DD-109, with a fix that writes it one way where the arrows
+lead to one step). A line of
+another notation that does not parse (`participant Billing`, `flowchart TD`, a code
+fence) is an error that says what to write instead.
+The last line for each file counts what was found, `flow.swim: 1 warning, 2 notes`, and
+first the errors, where something stopped the check (a block that does not parse, a file
+that cannot be read): `flow.swim: 1 error, 0 warnings, 0 notes`.
+Rendering prints the warnings too; `suiren check --json` prints the findings for a
+program to read, each with `file`, `line`, `column`, `severity`, `kind`, `message`,
+`nodes`, and `fixes` (DD-086): the ways to resolve it, as `checkFixes` gives them below,
+each a `title`, `preferred` (`true` or `false`), and `edits` of the file (`line`,
+`column`, `endLine`, `endColumn`, all from 1, the end not included, and the `text` that
+replaces the range; in a Markdown file, positions of the document). Applying all edits
+of one fix, from the last to the first, resolves its finding; check again after it.
+A finding without a fix has `[]`; errors (`parse-error`, `unreadable`) have neither
+`nodes` nor `fixes`. A language model that writes diagrams gets the grammar, the common
+mistakes, and this loop of checking and fixing on one page: [llms.txt](llms.txt),
+which `suiren guide` prints (DD-087), so that an agent that runs suiren through `npx`
+can read it without the package's files.
+
+In code, `checkDiagram(source)` returns the findings and `checkFixes(source, finding)`
+the ways to resolve one as edits of the source; `applyEdits(source, fix.edits)` gives
+the corrected text.
+
+
+The findings, the titles of their fixes, and the summaries can be in Japanese: see
+[Languages](#languages).
+
+### Scenarios
+
+A diagram with decisions describes several courses of events. `suiren scenarios
+flow.swim` (also `-` for standard input, and Markdown files, block by block) lists them
+(DD-088): each scenario with its answers, then its steps in the order of the flow with
+their lanes; a step in parallel work with its part (`[a]`, `[b]`, `[a.b]` inside `a`), a
+step reached again with how many times, and step numbers where the diagram is numbered
+(`--numbered`). At the end it names a small set of scenarios that takes every answer of
+every decision, a test plan; `--cover` prints that set alone.
+
+```
+flow.swim: 2 scenarios
+
+Scenario 1: OK?: no, OK?: yes
+  Customer: Submit
+  Manager: OK? → no
+  Customer: Revise
+  Manager: OK? (2nd time) → yes
+  Manager: Paid
+
+Scenario 2: OK?: yes
+  Customer: Submit
+  Manager: OK? → yes
+  Manager: Paid
+
+Scenario 1 takes every answer.
+```
+
+What a scenario is, so that it can be checked by hand:
+
+- It begins at one start (a step `(Name)`; in a diagram without one, at each step that
+  nothing leads to; where every step is led to, at the first one written). Two starts
+  give the scenarios of the first, then those of the second.
+- At a decision it takes one arrow out: one answer. Every other step, a fork bar among
+  them, sends the work on along all its arrows: parallel work.
+- A **way back** is an arrow that returns to a step on the way to it (in a loop with
+  one way in: to a step that every way to the arrow passes). It is taken at most once in
+  each pass of the loops around it: a loop is gone around once, a loop inside another
+  once in each pass of the outer one. The second time, a decision does not take an
+  answer that could lead to an end but now leads only around the loop again.
+- A step is done once in each pass, however many parts of parallel work reach it; a
+  decision reached by two parts answers once.
+- It ends when no part has a way on. Lines without a head (`---`) are no ways; a
+  two-way arrow runs from its first step to its second.
+- Two arrows of one decision with the same answer to different steps are two ways
+  (the check notes them, `repeated-answer`); a title then names the step each leads
+  to, `Ok?: yes (to Notify)` (DD-109).
+
+Every scenario is finite, but their number grows as a power of the number of decisions
+in a row. The list stops at 1,000 scenarios and says so; the covering set is found
+without the list, and the work of each is bounded too (DD-073). `--locale ja` writes
+the generated words in Japanese ([Languages](#languages)); the names are the diagram's. `--json` prints for each
+diagram `file` (and `line`, the block's first line, in Markdown), `scenarios`, `cover`,
+`complete`, and `coverComplete`; each scenario has `start`, `answers` (each a
+`decision` and a `label`, both as in the diagram, `to`, and `step`, where the decision
+stands in `steps`), and `steps` (each an `id`, `ALIAS:Name`, and its `branch`). An
+error is `{ file, line, column, error }`. The command exits with 1 when a file cannot be
+read or does not parse, and 2 on wrong usage, as `check` does.
+
+In code, `listScenarios(parse(source), { maxScenarios, maxWork })` returns the same
+listing, and `scenarioText(parseResult, listing, { locale, cover, numbered })` the text.
+
+### Policy checks
+
+A diagram that people approve can carry guarantees that a program checks: "every way to
+*Deploy* passes the release approval's *yes*". The rules are data beside the diagram,
+not part of it (DD-089): a JSON file that says which steps are gates, which are
+high-risk, and which lanes are people, by the lanes' aliases and the steps as written in
+the diagram (`ALIAS: Name`; the shape markers may be left out). `suiren policy
+flow.policy.json flow.swim` prints for each rule whether it holds, and for one that is
+violated a way that breaks it, step by step with the lanes; it exits with 1 when a rule
+is violated, so a hotfix arrow that skips the approval fails in CI.
+
+These are the rules of `examples/ai/ai-assisted-development.swim`
+(`ai-assisted-development.policy.json` beside it):
+
+```json
+{
+  "rules": [
+    {
+      "name": "Every way to the deployment passes the release approval's yes",
+      "kind": "must-pass",
+      "to": { "steps": ["CI: Deploy"] },
+      "pass": { "steps": [{ "step": "RM: <Approve the release?>", "answer": "yes" }] }
+    },
+    {
+      "name": "Nothing is implemented before the plan is approved",
+      "kind": "must-pass",
+      "to": { "steps": ["AI: Implement with tests"] },
+      "pass": { "steps": [{ "step": "PO: <Plan approved?>", "answer": "yes" }] }
+    }
+  ]
+}
+```
+
+With a hotfix arrow added to the diagram,
+`AI: Implement with tests --hotfix--> CI: Deploy`, the first rule breaks:
+
+```
+flow.swim: 1 violated of 2 rules
+  violated: Every way to the deployment passes the release approval's yes
+    a way that does not pass:
+      Product owner: Issue written
+      AI coding agent: Draft the plan as a swimlane
+      AI coding agent: Check the diagram
+      Product owner: Plan approved? → yes
+      AI coding agent: Implement with tests → hotfix
+      CI: Deploy
+  holds: Nothing is implemented before the plan is approved
+```
+
+Two kinds of rules:
+
+- **`must-pass`**: every way from a start to a step of `to` passes a step of `pass`, or
+  takes an answer of `pass` (`{ "step": ..., "answer": "yes" }`: the decision's arrow
+  with that label). A way follows arrows with a head, as the scenarios do; parallel
+  parts are ways of their own, so a gate in one part does not cover another (put it
+  after the join). The ways begin at every start, at every step that nothing leads to
+  (a loose step too: a hotfix written as a new start is a way), and where there is
+  neither at the first step. With `from` they begin at its steps instead, along the
+  answer where one is given, and a way that comes back to a step of `from` ends there:
+  "every operation the gateway rates high passes a person's approval" is
+  `"from": { "steps": [{ "step": "GW: <Risk?>", "answer": "high" }] }`, and an
+  operation chosen again after a refusal is another one. A violation gives one shortest
+  way that does not pass.
+- **`branch-to`**: every decision among `decisions` has an arrow to a step of `to`:
+  "every decision of the agent has a way to a person" is
+  `{ "kind": "branch-to", "decisions": { "lanes": ["AG"] }, "to": { "lanes": ["U", "HA"] } }`.
+  A violation names the decisions without one.
+
+A set of steps (`to`, `pass`, `from`, `decisions`) has `steps`, `lanes` (every step of
+each), or both. A rule may have a `name`; without one it is "rule 1", "rule 2", ...
+
+A rule that names something the diagram does not have is an error, never a rule that
+holds, so that renaming a step cannot switch a gate off: an unknown lane or step, a step
+without its lane, a lane without steps, an answer the decision does not have, an answer
+of a step that is no decision or outside `pass` and `from`, `decisions` without a
+decision, a rule of an unknown kind, a missing or unknown field. Every problem is told,
+each with its rule:
+
+```
+flow.swim: rule "Every way to the deployment passes the release approval's yes", to: no step "Deploy" in lane CI (CI)
+```
+
+Markdown files are checked block by block and `-` reads standard input, as for
+`scenarios`. A document often has more than one diagram, so the names decide which
+rules apply where (DD-103): of all the diagrams of the command (every block of every
+file given), a rule applies to those that have every lane it names, in `lanes` and as
+the lane of a step. A diagram that no rule applies to says `no rule applies`. A rule
+that no diagram has all the lanes of is an error, told for the diagrams that have the
+most of them, so a misspelt alias is still caught; and in a diagram that a rule applies
+to, a step it does not have is an error as above. `--locale ja` writes the generated
+words in Japanese ([Languages](#languages)). `--json` prints for each diagram `file` (and `line` in Markdown) and
+`results` (`[]` where no rule applies), each with `rule` (its number in the rules file,
+from 1), `name`, `kind`,
+`status` (`holds`, `violated`, or `unchecked`), and for a violation `way` (step IDs,
+`ALIAS:Name`) with `labels` (of its arrows), or `decisions`; an error is
+`{ file, line, column, error }`, or `{ file, error }` for the rules. The command exits
+with 0 when every rule holds, 1 when one is violated or unchecked or an input is wrong
+(a rules file that is not JSON or not well formed stops it before the diagrams), and 2
+on wrong usage. The work is bounded (DD-073): the rules that a limit leaves are
+`unchecked`, never holding.
+
+In code, `checkPolicy(parse(source), rules, { maxWork, rules: [1, 3] })` returns the
+results (of the rules given by number, or of all) and throws
+a `PolicyError` (with `problems`) for rules that are wrong; `readPolicy(value)` checks
+the form of rules alone, and `policyText(parseResult, results, { locale })` gives the
+text.
+
+### Differences between versions
+
+When a person or a language model proposes a change to a process, `suiren diff
+old.swim new.swim` draws what changed as one picture of the new version (DD-090):
+
+![The purchase approval before and after its review](../examples/diff/purchase-approval.svg)
+
+- **Added** lanes, steps, and arrows carry a badge with **+**.
+- **Removed** ones are still drawn where they stood, plainly gone: a step hollow, with a
+  dashed outline and no shadow, its name struck through; an arrow at half its width,
+  its label struck through; a lane's rule hollow and dashed, its name struck through;
+  each with a badge **−**.
+- **Changed** steps (another shape, note, link, or emphasis) and lanes (another name)
+  carry a badge **~**, and are drawn as they are now.
+
+The marks are line and text alone, so they read in every theme, in print, and under
+forced colors, and they are not the thick outline of a `mark` line (DD-080), which keeps
+its meaning. A legend under the drawing names the marks that occur, and the accessible
+text (the name, the description, and in an interactive drawing the description of each
+step) says what was added, removed, and changed. Lanes are compared by alias, and a
+lane whose alias alone changed (a rename of the alias, which the drawing does not show)
+by its name, where one lane on each side has that name (DD-104); steps are compared by
+lane and name, and arrows by their steps, label, and kind: a **renamed step**, or an
+arrow with another label, is one removed and one added. Changes of the title, the phases
+(and of the phase a step is in), the groups of lanes, the legend, the first line, and
+the alias of a lane are told in the summary and not drawn as changes. Without a difference the drawing is the new version's,
+byte for byte.
+
+The SVG goes to standard output (or `--out`, where `-` is standard output too), with the options of a render (`--theme`,
+`--mode`, `--horizontal`, `--locale`, ...), and the changes in words to standard error,
+each after its place in the version it is in:
+
+```
+$ suiren diff purchase-approval.old.swim purchase-approval.new.swim > changes.svg
+9 changes: 1 lane added, 1 step added, 1 step removed, 1 step changed, 3 arrows added, 2 arrows removed.
+purchase-approval.new.swim:6:1: added lane F (Finance)
+purchase-approval.new.swim:9:23: changed step R: Write the request (note)
+purchase-approval.old.swim:10:24: removed step P: Check the budget
+purchase-approval.new.swim:11:24: added step F: Second approval?
+...
+```
+
+`--json` prints the changes as data instead of the drawing: `old` and `new` (the
+names of the inputs), `same` (no lane, step, or arrow changed), `lanes`, `steps`, and
+`arrows`, each with its `change` (`added`, `removed`, `changed`) and `place`
+(`version`, `line`, `column`), and `other` (`topic`, `change`, and `name`, `old`,
+`new` where they apply). One input may be `-`, for a version from git:
+`git show HEAD~1:flow.swim | suiren diff - flow.swim > changes.svg`. The command exits
+with 0 whether or not there are differences, 1 when an input cannot be read or does not
+parse (with the file, line, and column of the error), and 2 on wrong usage.
+
+In code, `diffDiagrams(oldSource, newSource)` gives the difference as data,
+`diffText(diff, { locale, oldName, newName })` the summary,
+`renderDiff(oldSource, newSource, options)` the SVG, and
+`unitedDiagram(oldSource, newSource)` the parse result that is drawn: the new version
+with the removed parts where they stood, each part that differs with its `change`.
+
+## Diagrams in Markdown
+
+Diagrams use the fonts and grays of GitHub's Markdown renderer, so they look native in a
+README or a wiki. Rendered with `theme: "auto"` (the command line's default) and shown
+as an image, a diagram follows the reader's light or dark mode:
+
+```md
+![Order process](docs/order-process.svg)
+```
+
+### Writing diagrams inside Markdown
+
+Write the diagram as a code block in the Markdown file. The word after `swimlane` names
+the image file. A `title` line is drawn above the diagram and becomes the image's
+title and alternative text; without one, the first comment line becomes them, and
+nothing is drawn:
+
+````md
+```swimlane order-flow
+title Order handling
+C = Customer
+S = Sales
+C: (Order) --> S: <In stock?> --yes--> S: Ship --> C: ((Received))
+S: <In stock?> --no--> C: ((Backordered))
+```
+````
+
+GitHub cannot run custom renderers, so the command writes `diagrams/order-flow.svg` next
+to the Markdown file and keeps an image link right after the block, between
+`<!-- suiren:begin -->` and `<!-- suiren:end -->` markers. Move that region anywhere,
+for example above a block folded into `<details>`, and it is updated there.
+
+A block is found where a Markdown reader finds it (DD-107): also in a quote (`> `), in a
+list item at any depth (`- `, `10. `, nested), and in their mixes, and the link goes
+inside the same quote or list item, with its marks. A file that begins with a byte order
+mark keeps it. A line that looks like a swimlane block but is text to Markdown (it goes
+on with the paragraph above it, or a fence of backticks has a backtick in its words) and a
+block with a tab after a `>` that does not open its line (readers count its columns
+differently) are errors with their places, in the command, the check, and the editor;
+they are never skipped. Two blocks of one name, which would write one image, are refused
+as well, in one document or in two whose images would be one file (two of one folder,
+or `x/a.md y/a.md --dir ../img`), also under `--watch`: the command names both places and
+what to do (a name of its own for one of them, or another folder), writes no document at
+all, and exits with 1, as for any document that is not in order (also with `--check`).
+A block in an
+HTML comment (or a script) is hidden, as from a reader: commenting a diagram out stops
+its check and its image; one inside `<details>` is found after a blank line, and is text
+before one. A block without a closing fence is drawn, but gets no image link (the link
+would be part of it): the command says so.
+
+```sh
+npx github:uminekokenimu/suiren markdown README.md docs/*.md          # update
+npx github:uminekokenimu/suiren markdown --check README.md docs/*.md  # in CI: fail if out of date
+```
+
+This repository's own README and [cookbook](COOKBOOK.md) are written that way;
+[examples/markdown/README.md](../examples/markdown/README.md) has a GitHub Actions
+workflow that commits updated diagrams on every push.
+
+Links between diagrams (`link` lines) cannot be clicked where GitHub shows the SVG as
+an image: add text links to the related diagrams next to it.
+
+### Pages that accept HTML
+
+For static site generators or previews, `renderMarkdown(markdown)` replaces
+every ```` ```swimlane ```` block with a scroll box with sticky lane names (a broken block
+stays visible with its error); `syncMarkdownImages(markdown, { imageDir, namePrefix })`
+is the image-file variant that the command uses: it returns the document with its image
+links, the SVG files to write (paths under `imageDir`, `"diagrams"` by default), the
+images of blocks that could not be drawn (`kept`: not written, their files and links left
+as they were), and the errors. `findSwimlaneBlocks(markdown)` gives the blocks, each with the characters before
+its lines in the document (`offsets`) or the `problem` that keeps it from being read.
+`renderSwimlaneHtml(source, options)` renders a single block.
+
+### markdown-it and remark plugins
+
+Sites that render Markdown with markdown-it (VitePress, Eleventy) or unified/remark
+(Astro, Gatsby, Next.js) can draw the blocks in their own pipeline. The plugins take
+every [option](#options) and add no dependencies:
+
+```js
+import MarkdownIt from "markdown-it";
+import { markdownItSuiren } from "suiren/markdown-it";
+
+const md = new MarkdownIt().use(markdownItSuiren, { mode: "screen" });
+```
+
+```js
+import { unified } from "unified";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import rehypeRaw from "rehype-raw";
+import rehypeStringify from "rehype-stringify";
+import { remarkSuiren } from "suiren/remark";
+
+const html = String(await unified()
+  .use(remarkParse)
+  .use(remarkSuiren)
+  .use(remarkRehype, { allowDangerousHtml: true }) // the diagrams are raw HTML
+  .use(rehypeRaw)
+  .use(rehypeStringify)
+  .process(markdown));
+```
+
+A broken block shows its error, with the line and the column in the document (also in
+a list item or a quote; remark needs the file's text, which `process` gives it), and its
+source;
+`onError` lets a build collect the errors and fail, and the remark plugin also warns on
+the file. Unnamed blocks are numbered per document; pass `idPrefix` when several
+documents share one page. Options may be a function, read for every block (for example
+from an editor's settings); attributes that other markdown-it plugins put on the block,
+such as `data-line`, go on the diagram. With `lineAnchors: true` a preview that keeps
+text and picture in step by `data-line`, as VS Code's Markdown preview does, can follow
+the editor inside a diagram.
+
+## Languages
+
+suiren writes for a person in English (the default) or Japanese. The option `locale`
+(`"en"` or `"ja"`), the command line's `--locale ja` (taken by a render and by `markdown`,
+`check`, `scenarios`, `policy`, and `diff`), and in VS Code its display language choose
+the language of (DD-106):
+
+- **The drawing's generated text**: the accessible name and description, the steps'
+  descriptions, and the legend and accessible text of a difference; the locale is also
+  written as the SVG's `lang`.
+- **Parse errors with their hints**, wherever a source is parsed: `parse(source, { locale:
+  "ja" })` and `locate()`, `render()`, `renderScrollable()`, `renderDiff()`,
+  `diffDiagrams(old, new, { locale })`, `unitedDiagram()`, `renderMarkdown()`,
+  `syncMarkdownImages()`, `renderSwimlaneHtml()`, and the two plugins with their `locale`,
+  which also gives the heading of an error shown in a page.
+- **The check**: its findings, the titles of their fixes, and its summaries:
+  `checkDiagram(source, { locale: "ja" })`, `checkFixes(source, finding, { locale: "ja" })`.
+- **Markdown**: the problems of blocks that Markdown reads otherwise or that have no
+  closing fence, `findSwimlaneBlocks(markdown, { locale })`.
+- **Scenarios, policy, and differences**: the generated words of `scenarioText()`, of
+  `policyText()`, and of the summary (`diffText()`), and the problems of rules:
+  `readPolicy(value, { locale })` and `checkPolicy(..., { locale })`.
+
+```
+flow.swim:2:1: 警告：レーン B（「空」）にステップがありません
+flow.swim: 警告 1 件、備考 0 件
+```
+
+Names and code from the diagram stay as written. With `--json`, `message` and the fixes'
+`title` follow the locale too, being text for a person; `severity`, `kind`, and the keys
+do not, so a program reads the same report in either language. English is the default
+and its words do not change. The help, usage errors, and the lines about files (`wrote`,
+`unchanged`, `out of date`) stay English. The VS Code extension shows its problems, quick
+fixes, preview errors, scenarios, and its own commands, settings, and notices in Japanese
+when VS Code's display language is (DD-111).
+
+## VS Code
+
+The extension in [`vscode/`](../vscode/README.md) colors `.swim` files
+and ```` ```swimlane ```` blocks, previews `.swim` files beside the editor as you type,
+shows parse errors and likely mistakes as problems with quick fixes, completes lanes
+and steps, renames a step or a lane everywhere, and saves a diagram as SVG or PNG; all of
+it, its commands and settings too, in Japanese when VS Code's display language is
+([Languages](#languages)). In
+VS Code's own Markdown preview the blocks are drawn as diagrams, each of which zooms by
+itself (buttons above it, Ctrl+wheel over it) while the preview keeps following the
+editor. Build it with
+`npm run vscode` and install the `.vsix`, or install the `.vsix` attached to a
+[release](https://github.com/uminekokenimu/suiren/releases).
+
+Two commands of the extension do what two of the command line's do for the open `.swim`
+file: **Suiren: Show Scenarios** shows the text of `suiren scenarios` beside the editor,
+and **Suiren: Show Changes Since the Last Commit** draws `suiren diff` between the file's
+version in git HEAD (read through VS Code's Git) and the text in the editor (DD-100).
+Go to Definition and Find All References work on steps and lanes, and the outline keeps
+what can be read while a line is half typed (DD-112).
+
+## Command line
+
+`-` stands for standard input as an input and for standard output as `--out` (DD-115):
+`suiren flow.swim -o - | rsvg-convert > flow.png`. Standard output holds one drawing,
+so `-o -` with several inputs, `-o -` (or `-` without `--out`) with `--check`, and
+`markdown --dir -` are wrong usage (exit 2). The folder of `--dir` is relative to each
+document, since the link in it is that path; an absolute one (`/img`, `C:\img`) is wrong
+usage too (DD-107). Two inputs whose drawings would be written
+to one file (`a/x.swim b/x.swim -o out`, both `out/x.svg`) are refused before anything
+is written, naming both.
+
+`suiren --help` lists the commands and every option; `suiren <command> --help` prints
+one command's usage, the options it takes, and an example. Each command takes only the
+options that apply to it: any other is wrong usage, as an unknown option or a missing
+file is, and the command says in a line or two what is wrong and which help to read,
+on standard error, with exit status 2 (DD-102). `--locale ja` writes the findings,
+errors, summaries, and results in Japanese; the help and usage errors stay English
+([Languages](#languages)).
+
+```
+suiren <file.swim>... [options]          render each file to SVG
+suiren - [options]                       render standard input to standard output
+suiren markdown <file.md>... [options]   render the swimlane blocks of Markdown files
+suiren check <file.swim|file.md>...      look for likely mistakes
+suiren scenarios <file.swim|file.md>...  list the scenarios and a set that takes every answer
+suiren policy <rules.json> <file.swim|file.md>...  check rules kept beside the diagrams
+suiren diff <old.swim> <new.swim>        draw what changed between two versions
+suiren guide                             print the guide for writing diagrams (docs/llms.txt)
+```
+
+| Flag | Meaning |
+|------|---------|
+| `--out`, `-o` | The output file (one input) or folder (several); `-` is standard output, for one drawing (DD-115) |
+| `--dir` | Markdown: the image folder next to the Markdown file (default `diagrams`), relative to each document; an absolute one is refused |
+| `--check` | Write nothing; exit 1 if an output is missing or out of date |
+| `--strict` | `check`: exit 1 on notes too, not only on warnings |
+| `--json` | `check`: print the findings and their fixes as JSON; `scenarios`: the scenarios; `policy`: the results; `diff`: the changes, instead of the drawing |
+| `--cover` | `scenarios`: only the small set of scenarios that takes every answer |
+| `--watch`, `-w` | Run again whenever an input file changes |
+| `--theme` | `light`, `dark`, or `auto` (the default) |
+| `--classic` | The earlier colored look |
+| `--mode` | `document`, `screen`, or `overview` |
+| `--horizontal` | Lanes as rows |
+| `--numbered` | Number the steps |
+| `--font-size`, `--font-family`, `--text-width-scale` | As the options `fontSize`, `fontFamily`, `textWidthScale` |
+| `--wrap-width`, `--max-width` | As `wrapWidth`, `maxWidth` |
+| `--staircase`, `--even-rows`, `--uniform` | As the options of the same names |
+| `--lane-order` | `auto` reorders lanes to shorten handoffs |
+| `--packed-groups` | `side` puts packed groups side by side |
+| `--interactive` | Hover highlighting and path tracing in the SVG |
+| `--locale` | `ja`: Japanese for what a person reads; see [Languages](#languages) |
+| `--help`, `-h`; `--version`, `-v` | The help text; the version |
+
+## The package in code
+
+The package is ES modules only, with four entries: `suiren`, `suiren/interactive`,
+`suiren/markdown-it`, and `suiren/remark` (and `suiren/package.json`). CommonJS code
+(a `.cjs` config file, a VS Code extension, an older build script) can load each with
+`require` on Node.js 22.12 or later, which loads an ES module that way; the plugins'
+default export is `default` there, beside their names (DD-105):
+
+```js
+const { render } = require("suiren");
+const { markdownItSuiren } = require("suiren/markdown-it");
+```
+
+Node.js 22.0 to 22.11 refuses such a `require` with the error ERR_REQUIRE_ESM (unless started
+with `--experimental-require-module`); there, load the package with a dynamic `import`,
+which every version takes: `const { render } = await import("suiren")`. TypeScript finds
+the types under `nodenext` and `bundler` module resolution, for `import` and for
+`require`; under `node16`, which stands for a Node.js without that ability, a CommonJS
+file has to use a dynamic `import`. Bundlers may drop the modules that a page does not
+use (`"sideEffects": false`: importing a module of suiren does nothing but define
+things).
+
+### The steps, one by one
+
+For tools, the steps of `render()` are exported separately: `parse(source)` gives lanes,
+steps, and arrows; `layout(parseResult, options)` places them and routes the arrows;
+`renderLayout(layoutResult, options)` draws the SVG. `locate(source)` tells where each
+lane and step is written (line and column, and where the name itself stands), for
+editors that point from the drawing back to the text.

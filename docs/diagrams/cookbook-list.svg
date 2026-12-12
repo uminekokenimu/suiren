@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-cookbook-list" class="suiren-diagram suiren-theme-auto" width="668" height="750" viewBox="0 0 668 750" role="img" aria-labelledby="suiren-cookbook-list-title suiren-cookbook-list-desc">
+  <title id="suiren-cookbook-list-title">Many parts, one kit</title>
+  <desc id="suiren-cookbook-list-desc">Swimlane diagram with 2 lanes: Warehouse; Line. 9 steps and 12 connections.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #suiren-cookbook-list .suiren-lane { fill: #0d1117; }
+      #suiren-cookbook-list .suiren-lane-alt { fill: #0d1117; }
+      #suiren-cookbook-list .suiren-lane-header { fill: #0d1117; }
+      #suiren-cookbook-list .suiren-lane-title { fill: #f0f6fc; }
+      #suiren-cookbook-list .suiren-separator { stroke: #3d444d; }
+      #suiren-cookbook-list .suiren-node { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-cookbook-list .suiren-decision { fill: #151b23; }
+      #suiren-cookbook-list .suiren-start, #suiren-cookbook-list .suiren-end { fill: #d1d9e0; }
+      #suiren-cookbook-list .suiren-node-shadow { fill: #3d444d; }
+      #suiren-cookbook-list .suiren-lane-tab { fill: #d1d9e0; }
+      #suiren-cookbook-list .suiren-parallel { fill: #d1d9e0; }
+      #suiren-cookbook-list .suiren-node-detail { stroke: #d1d9e0; }
+      #suiren-cookbook-list .suiren-node-cap { fill: #151b23; }
+      #suiren-cookbook-list .suiren-node-label, #suiren-cookbook-list .suiren-edge-label { fill: #f0f6fc; }
+      #suiren-cookbook-list .suiren-link .suiren-node-label { fill: #4493f8; }
+      #suiren-cookbook-list .suiren-terminal-label, #suiren-cookbook-list .suiren-link .suiren-terminal-label { fill: #0d1117; }
+      #suiren-cookbook-list .suiren-terminal-ring { stroke: #0d1117; }
+      #suiren-cookbook-list .suiren-link-icon { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-cookbook-list .suiren-edge { stroke: #9198a1; }
+      #suiren-cookbook-list .suiren-arrowhead { fill: #9198a1; }
+      #suiren-cookbook-list .suiren-junctions line { stroke: #9198a1; }
+      #suiren-cookbook-list .suiren-junctions circle { fill: #9198a1; }
+      #suiren-cookbook-list .suiren-edge-label-bg { fill: #0d1117; stroke: #3d444d; }
+    }
+    @media (forced-colors: active) {
+      #suiren-cookbook-list .suiren-lane { fill: Canvas; }
+      #suiren-cookbook-list .suiren-lane-alt { fill: Canvas; }
+      #suiren-cookbook-list .suiren-lane-header { fill: Canvas; }
+      #suiren-cookbook-list .suiren-lane-title { fill: CanvasText; }
+      #suiren-cookbook-list .suiren-separator { stroke: CanvasText; }
+      #suiren-cookbook-list .suiren-node { fill: Canvas; stroke: CanvasText; }
+      #suiren-cookbook-list .suiren-decision { fill: Canvas; }
+      #suiren-cookbook-list .suiren-start, #suiren-cookbook-list .suiren-end { fill: CanvasText; }
+      #suiren-cookbook-list .suiren-node-shadow { fill: none; }
+      #suiren-cookbook-list .suiren-lane-tab { fill: CanvasText; }
+      #suiren-cookbook-list .suiren-parallel { fill: CanvasText; }
+      #suiren-cookbook-list .suiren-node-detail { stroke: CanvasText; }
+      #suiren-cookbook-list .suiren-node-cap { fill: Canvas; }
+      #suiren-cookbook-list .suiren-node-label, #suiren-cookbook-list .suiren-edge-label { fill: CanvasText; }
+      #suiren-cookbook-list .suiren-link .suiren-node-label { fill: LinkText; }
+      #suiren-cookbook-list .suiren-terminal-label, #suiren-cookbook-list .suiren-link .suiren-terminal-label { fill: Canvas; }
+      #suiren-cookbook-list .suiren-terminal-ring { stroke: Canvas; }
+      #suiren-cookbook-list .suiren-link-icon { fill: Canvas; stroke: CanvasText; }
+      #suiren-cookbook-list .suiren-edge { stroke: CanvasText; }
+      #suiren-cookbook-list .suiren-arrowhead { fill: CanvasText; }
+      #suiren-cookbook-list .suiren-junctions line { stroke: CanvasText; }
+      #suiren-cookbook-list .suiren-junctions circle { fill: CanvasText; }
+      #suiren-cookbook-list .suiren-edge-label-bg { fill: Canvas; stroke: CanvasText; }
+    }
+  </style>
+  <defs>
+    <marker id="suiren-cookbook-list-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: Warehouse -->
+  <rect class="suiren-lane" x="0" y="0" width="428" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="428" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="412" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="214" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Warehouse</text>
+  <!-- Lane: Line -->
+  <rect class="suiren-lane suiren-lane-alt" x="428" y="0" width="240" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="428" y="0" width="240" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="436" y="46" width="224" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="428" y1="50" x2="428" y2="750" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="548" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Line</text>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1">
+  <path class="suiren-edge" d="M 154 100 L 43 100 Q 37 100 37 106 L 37 184 Q 37 190 43 190 L 64 190" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2">
+  <path class="suiren-edge" d="M 164 210 L 192 210 Q 198 210 198 216 L 198 404 Q 198 410 204 410 L 510 410 Q 516 410 516 416 L 516 496" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n3">
+  <path class="suiren-edge" d="M 548 504 L 548 580" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n4">
+  <path class="suiren-edge" d="M 548 620 L 548 680" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n0" data-to="n5">
+  <path class="suiren-edge" d="M 246 120 L 246 184 Q 246 190 252 190 L 264 190" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n5" data-to="n2">
+  <path class="suiren-edge" d="M 364 210 L 386 210 Q 392 210 392 216 L 392 304 Q 392 310 398 310 L 510 310 Q 516 310 516 316 L 516 496" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n0" data-to="n6">
+  <path class="suiren-edge" d="M 154 100 L 43 100 Q 37 100 37 106 L 37 284 Q 37 290 43 290 L 54 290" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n2">
+  <path class="suiren-edge" d="M 174 310 L 192 310 Q 198 310 198 316 L 198 404 Q 198 410 204 410 L 510 410 Q 516 410 516 416 L 516 496" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n0" data-to="n7">
+  <path class="suiren-edge" d="M 246 120 L 246 284 Q 246 290 252 290 L 264 290" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n7" data-to="n2">
+  <path class="suiren-edge" d="M 364 310 L 510 310 Q 516 310 516 316 L 516 496" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n0" data-to="n8">
+  <path class="suiren-edge" d="M 154 100 L 43 100 Q 37 100 37 106 L 37 384 Q 37 390 43 390 L 50 390" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n8" data-to="n2">
+  <path class="suiren-edge" d="M 178 410 L 510 410 Q 516 410 516 416 L 516 496" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  </g>
+  <g class="suiren-junctions" aria-hidden="true">
+    <circle cx="37" cy="190" r="3" fill="#59636e" />
+    <circle cx="198" cy="410" r="3" fill="#59636e" />
+    <circle cx="516" cy="410" r="3" fill="#59636e" />
+    <circle cx="246" cy="190" r="3" fill="#59636e" />
+    <circle cx="392" cy="310" r="3" fill="#59636e" />
+    <circle cx="37" cy="290" r="3" fill="#59636e" />
+    <circle cx="198" cy="310" r="3" fill="#59636e" />
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="W:Pick list">
+  <!-- Start: Pick list -->
+  <rect class="suiren-node-shadow" x="154" y="80" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-start" x="154" y="80" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="214" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">Pick list</text>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="W:Housing">
+  <!-- Node: Housing -->
+  <rect class="suiren-node-shadow" x="64" y="180" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="64" y="180" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="114" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Housing</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="L:Kit complete">
+  <!-- Parallel: Kit complete -->
+  <rect class="suiren-node suiren-parallel" x="478" y="496" width="140" height="8" rx="2" fill="#1f2328"><title>Kit complete</title></rect>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="L:Assemble">
+  <!-- Node: Assemble -->
+  <rect class="suiren-node-shadow" x="494" y="580" width="108" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="494" y="580" width="108" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="548" y="604.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Assemble</text>
+  </g>
+  <g class="suiren-node-group" data-key="n4" data-id="L:Done">
+  <!-- End: Done -->
+  <rect class="suiren-node-shadow" x="488" y="680" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="488" y="680" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="491.5" y="683.5" width="113" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="548" y="704.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">Done</text>
+  </g>
+  <g class="suiren-node-group" data-key="n5" data-id="W:Shaft">
+  <!-- Node: Shaft -->
+  <rect class="suiren-node-shadow" x="264" y="180" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="264" y="180" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="314" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Shaft</text>
+  </g>
+  <g class="suiren-node-group" data-key="n6" data-id="W:Bearing ×2">
+  <!-- Node: Bearing ×2 -->
+  <rect class="suiren-node-shadow" x="54" y="280" width="120" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="54" y="280" width="120" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="114" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Bearing ×2</text>
+  </g>
+  <g class="suiren-node-group" data-key="n7" data-id="W:Seal">
+  <!-- Node: Seal -->
+  <rect class="suiren-node-shadow" x="264" y="280" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="264" y="280" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="314" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Seal</text>
+  </g>
+  <g class="suiren-node-group" data-key="n8" data-id="W:Bolts M6 ×8">
+  <!-- Node: Bolts M6 ×8 -->
+  <rect class="suiren-node-shadow" x="50" y="380" width="128" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="50" y="380" width="128" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="114" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Bolts M6 ×8</text>
+  </g>
+</svg>

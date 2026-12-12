@@ -1,0 +1,32 @@
+swimlane screen
+title IoT firmware rollout
+# Laid out for reading on a screen (the screen mode, DD-049)
+OP = Operator
+CL = Cloud API
+AU = Auth
+ST = Storage
+GW = Gateway
+DV = Device
+SE = Sensor
+group CL, AU, ST = Cloud
+group GW, DV, SE = Field
+
+OP: (Release v2.1) ==> CL: Create rollout ==> AU: Sign image ==> ST: [(Image store)]
+CL: Create rollout ..> GW: Notify gateways
+GW: Notify gateways ..> DV: Poll for update --> CL: Request token <--> AU: Issue token --> DV: Download image
+ST: [(Image store)] ==> DV: Download image
+DV: Download image ==> DV: <Signature OK?>
+DV: <Signature OK?> --no--> CL: Report failure ..> OP: Alert
+DV: <Signature OK?> --yes--> DV: Flash slot B ==> SE: Self test --> DV: <Healthy?>
+DV: <Healthy?> --no--> DV: Roll back to A --> CL: Report failure
+DV: <Healthy?> --yes--> GW: Report version ..> CL: Update fleet status ..> OP: Dashboard
+SE: Self test ..> GW: Telemetry ..> CL: Update fleet status
+CL: Report failure --> CL: Create rollout
+OP: Dashboard --> OP: ((Done))
+GW: Telemetry --- ST: [(Image store)]
+
+legend ==> = Firmware image
+legend ..> = Messages and telemetry
+legend --> = Control flow
+legend --- = Stored copy
+legend <--> = Request and reply

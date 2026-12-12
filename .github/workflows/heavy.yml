@@ -1,0 +1,64 @@
+name: Heavy tests
+
+# The heavy tier: 1000-part layouts, hundreds of random diagrams, and the
+# large samples' SVGs. Too slow for every pull request, so it runs when the
+# source changes (any file of src/, DD-099), every Monday, and on demand (Actions tab, "Run
+# workflow"). Locally: npm run test:heavy and npm run examples:large.
+# Every Monday and on demand, the rich random diagrams also run from seeds
+# nobody has seen (job "fresh").
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "test/heavy/**"
+      - "test/generators.js"
+      - "test/invariants.js"
+      - "test/fingerprints.js"
+      - "test/sweeps.js"
+      - "test/tiers.js"
+      - "test/diffpairs.js"
+      - "examples/**/*.swim"
+      - "examples/diff/**"
+      - "examples/large/**"
+      - "examples/render-all.mjs"
+      - "examples/manufacturing/machine.mjs"
+      - ".github/workflows/heavy.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  fresh:
+    # Diagrams nobody has seen (DD-058): the seeds start at today's date, and a
+    # red run names its seed. Reproduce with
+    #   SUIREN_SEED_BASE=<that date> node --test test/heavy/rich.test.js
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Rich random diagrams from seeds after today's date
+        run: SUIREN_SEED_BASE=$(date -u +%Y%m%d) node --test test/heavy/rich.test.js
+  heavy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:heavy
+      - name: Check that the large samples are up to date
+        run: |
+          node examples/render-all.mjs --large
+          git diff --exit-code -- examples/

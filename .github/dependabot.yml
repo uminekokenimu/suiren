@@ -1,0 +1,28 @@
+# Keeps the development dependencies and the workflows' actions current
+# (DD-060): one grouped pull request per kind and month. The library itself
+# has no runtime dependencies to update (DD-001).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      development:
+        patterns: ["*"]
+    ignore:
+      # The API of the oldest VS Code the extension supports (engines.vscode
+      # in vscode/package.json): raised by hand, together with it (DD-070)
+      - dependency-name: "@types/vscode"
+      # The API of the oldest Node.js the package supports (engines.node in
+      # package.json): its major version is raised by hand, together with it
+      # (DD-060)
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

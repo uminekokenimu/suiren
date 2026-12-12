@@ -1,0 +1,15 @@
+swimlane
+# Fork/join bars (DD-030): a node in a middle lane would block the fork's row,
+# and three branches join, one of them from a lane the fork does not reach
+A = 営業
+B = 法務
+C = 経理
+A: (受注) --> A: [= 並行 =]
+B: 契約書確認 --> B: 契約締結
+A: 受注 --> B: 契約書確認
+A: [= 並行 =] --> A: 出荷準備
+A: [= 並行 =] --> C: 与信確認
+A: 出荷準備 --> A: [= 合流 =]
+C: 与信確認 --> A: [= 合流 =]
+B: 契約書確認 --> A: [= 合流 =]
+A: [= 合流 =] --> A: ((出荷))

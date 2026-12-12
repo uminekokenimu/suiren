@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-cookbook-exceptions" class="suiren-diagram suiren-theme-auto" width="533" height="450" viewBox="0 0 533 450" role="img" aria-labelledby="suiren-cookbook-exceptions-title suiren-cookbook-exceptions-desc">
+  <title id="suiren-cookbook-exceptions-title">The usual way first, the exceptions after it</title>
+  <desc id="suiren-cookbook-exceptions-desc">Swimlane diagram with 2 lanes: Customer; Shop. 8 steps and 8 connections.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #suiren-cookbook-exceptions .suiren-lane { fill: #0d1117; }
+      #suiren-cookbook-exceptions .suiren-lane-alt { fill: #0d1117; }
+      #suiren-cookbook-exceptions .suiren-lane-header { fill: #0d1117; }
+      #suiren-cookbook-exceptions .suiren-lane-title { fill: #f0f6fc; }
+      #suiren-cookbook-exceptions .suiren-separator { stroke: #3d444d; }
+      #suiren-cookbook-exceptions .suiren-node { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-cookbook-exceptions .suiren-decision { fill: #151b23; }
+      #suiren-cookbook-exceptions .suiren-start, #suiren-cookbook-exceptions .suiren-end { fill: #d1d9e0; }
+      #suiren-cookbook-exceptions .suiren-node-shadow { fill: #3d444d; }
+      #suiren-cookbook-exceptions .suiren-lane-tab { fill: #d1d9e0; }
+      #suiren-cookbook-exceptions .suiren-parallel { fill: #d1d9e0; }
+      #suiren-cookbook-exceptions .suiren-node-detail { stroke: #d1d9e0; }
+      #suiren-cookbook-exceptions .suiren-node-cap { fill: #151b23; }
+      #suiren-cookbook-exceptions .suiren-node-label, #suiren-cookbook-exceptions .suiren-edge-label { fill: #f0f6fc; }
+      #suiren-cookbook-exceptions .suiren-link .suiren-node-label { fill: #4493f8; }
+      #suiren-cookbook-exceptions .suiren-terminal-label, #suiren-cookbook-exceptions .suiren-link .suiren-terminal-label { fill: #0d1117; }
+      #suiren-cookbook-exceptions .suiren-terminal-ring { stroke: #0d1117; }
+      #suiren-cookbook-exceptions .suiren-link-icon { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-cookbook-exceptions .suiren-edge { stroke: #9198a1; }
+      #suiren-cookbook-exceptions .suiren-arrowhead { fill: #9198a1; }
+      #suiren-cookbook-exceptions .suiren-junctions line { stroke: #9198a1; }
+      #suiren-cookbook-exceptions .suiren-junctions circle { fill: #9198a1; }
+      #suiren-cookbook-exceptions .suiren-edge-label-bg { fill: #0d1117; stroke: #3d444d; }
+    }
+    @media (forced-colors: active) {
+      #suiren-cookbook-exceptions .suiren-lane { fill: Canvas; }
+      #suiren-cookbook-exceptions .suiren-lane-alt { fill: Canvas; }
+      #suiren-cookbook-exceptions .suiren-lane-header { fill: Canvas; }
+      #suiren-cookbook-exceptions .suiren-lane-title { fill: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-separator { stroke: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-node { fill: Canvas; stroke: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-decision { fill: Canvas; }
+      #suiren-cookbook-exceptions .suiren-start, #suiren-cookbook-exceptions .suiren-end { fill: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-node-shadow { fill: none; }
+      #suiren-cookbook-exceptions .suiren-lane-tab { fill: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-parallel { fill: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-node-detail { stroke: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-node-cap { fill: Canvas; }
+      #suiren-cookbook-exceptions .suiren-node-label, #suiren-cookbook-exceptions .suiren-edge-label { fill: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-link .suiren-node-label { fill: LinkText; }
+      #suiren-cookbook-exceptions .suiren-terminal-label, #suiren-cookbook-exceptions .suiren-link .suiren-terminal-label { fill: Canvas; }
+      #suiren-cookbook-exceptions .suiren-terminal-ring { stroke: Canvas; }
+      #suiren-cookbook-exceptions .suiren-link-icon { fill: Canvas; stroke: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-edge { stroke: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-arrowhead { fill: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-junctions line { stroke: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-junctions circle { fill: CanvasText; }
+      #suiren-cookbook-exceptions .suiren-edge-label-bg { fill: Canvas; stroke: CanvasText; }
+    }
+  </style>
+  <defs>
+    <marker id="suiren-cookbook-exceptions-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: Customer -->
+  <rect class="suiren-lane" x="0" y="0" width="284" height="450" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="284" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="268" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="142" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Customer</text>
+  <!-- Lane: Shop -->
+  <rect class="suiren-lane suiren-lane-alt" x="284" y="0" width="238" height="450" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="284" y="0" width="238" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="292" y="46" width="222" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="284" y1="50" x2="284" y2="450" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="403" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Shop</text>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1">
+  <path class="suiren-edge" d="M 202 100 L 334 100" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2">
+  <path class="suiren-edge" d="M 403 120 L 403 180" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n3">
+  <path class="suiren-edge" d="M 403 220 L 403 280" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n4">
+  <path class="suiren-edge" d="M 353 300 L 205 300" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n5">
+  <path class="suiren-edge" d="M 371 120 L 371 144 Q 371 150 365 150 L 278 150 Q 272 150 272 156 L 272 194 Q 272 200 266 200 L 234 200" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="309" y="127" width="58" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="338" y="139" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">declined</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n5" data-to="n1">
+  <path class="suiren-edge suiren-edge-loop" d="M 50 200 L 43 200 Q 37 200 37 194 L 37 71 Q 37 65 43 65 L 365 65 Q 371 65 371 71 L 371 80" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n6">
+  <path class="suiren-edge" d="M 453 200 L 479 200 Q 485 200 485 206 L 485 394 Q 485 400 479 400 L 453 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="447" y="226" width="76" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="485" y="238" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">out of stock</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n7">
+  <path class="suiren-edge" d="M 353 400 L 206 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-exceptions-arrowhead)" />
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="C:Order">
+  <!-- Start: Order -->
+  <rect class="suiren-node-shadow" x="82" y="80" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-start" x="82" y="80" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="142" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">Order</text>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="S:Take payment">
+  <!-- Node: Take payment -->
+  <rect class="suiren-node-shadow" x="334" y="80" width="138" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="334" y="80" width="138" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="403" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Take payment</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="S:Pack">
+  <!-- Node: Pack -->
+  <rect class="suiren-node-shadow" x="353" y="180" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="353" y="180" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="403" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Pack</text>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="S:Ship">
+  <!-- Node: Ship -->
+  <rect class="suiren-node-shadow" x="353" y="280" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="353" y="280" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="403" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Ship</text>
+  </g>
+  <g class="suiren-node-group" data-key="n4" data-id="C:Delivered">
+  <!-- End: Delivered -->
+  <rect class="suiren-node-shadow" x="79" y="280" width="126" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="79" y="280" width="126" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="82.5" y="283.5" width="119" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="142" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">Delivered</text>
+  </g>
+  <g class="suiren-node-group" data-key="n5" data-id="C:Choose another card">
+  <!-- Node: Choose another card -->
+  <rect class="suiren-node-shadow" x="50" y="180" width="184" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="50" y="180" width="184" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="142" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Choose another card</text>
+  </g>
+  <g class="suiren-node-group" data-key="n6" data-id="S:Refund">
+  <!-- Node: Refund -->
+  <rect class="suiren-node-shadow" x="353" y="380" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="353" y="380" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="403" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Refund</text>
+  </g>
+  <g class="suiren-node-group" data-key="n7" data-id="C:Refunded">
+  <!-- End: Refunded -->
+  <rect class="suiren-node-shadow" x="78" y="380" width="128" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="78" y="380" width="128" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="81.5" y="383.5" width="121" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="142" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">Refunded</text>
+  </g>
+</svg>

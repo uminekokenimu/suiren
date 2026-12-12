@@ -1,0 +1,45 @@
+name: Visual check
+
+# Draws every example in Chromium and checks the text as really rendered
+# (DD-025). The report shows each diagram in light and dark and, on pull
+# requests, what changed compared with the base branch. Runs on pull
+# requests that change something drawn (not on docs-only changes, and not
+# again after the merge), and on demand.
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "examples/**"
+      - "tools/**"
+      - "!tools/release-*.mjs"
+      - "vscode/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/visual.yml"
+  workflow_dispatch:
+
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium, Japanese fonts, and DejaVu Sans (wide font check, DD-046)
+        run: |
+          npx playwright-core install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-dejavu-core
+      - run: npm run build
+      - name: Visual check
+        run: node tools/visual-check.mjs --strict ${{ github.base_ref && format('--diff origin/{0}', github.base_ref) || '' }}
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-report
+          path: test-output/visual/

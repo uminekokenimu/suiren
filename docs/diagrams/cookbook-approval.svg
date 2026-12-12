@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-cookbook-approval" class="suiren-diagram suiren-theme-auto" width="476" height="350" viewBox="0 0 476 350" role="img" aria-labelledby="suiren-cookbook-approval-title suiren-cookbook-approval-desc">
+  <title id="suiren-cookbook-approval-title">Approval with rework</title>
+  <desc id="suiren-cookbook-approval-desc">Swimlane diagram with 2 lanes: Applicant; Manager. 4 steps and 4 connections.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #suiren-cookbook-approval .suiren-lane { fill: #0d1117; }
+      #suiren-cookbook-approval .suiren-lane-alt { fill: #0d1117; }
+      #suiren-cookbook-approval .suiren-lane-header { fill: #0d1117; }
+      #suiren-cookbook-approval .suiren-lane-title { fill: #f0f6fc; }
+      #suiren-cookbook-approval .suiren-separator { stroke: #3d444d; }
+      #suiren-cookbook-approval .suiren-node { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-cookbook-approval .suiren-decision { fill: #151b23; }
+      #suiren-cookbook-approval .suiren-start, #suiren-cookbook-approval .suiren-end { fill: #d1d9e0; }
+      #suiren-cookbook-approval .suiren-node-shadow { fill: #3d444d; }
+      #suiren-cookbook-approval .suiren-lane-tab { fill: #d1d9e0; }
+      #suiren-cookbook-approval .suiren-parallel { fill: #d1d9e0; }
+      #suiren-cookbook-approval .suiren-node-detail { stroke: #d1d9e0; }
+      #suiren-cookbook-approval .suiren-node-cap { fill: #151b23; }
+      #suiren-cookbook-approval .suiren-node-label, #suiren-cookbook-approval .suiren-edge-label { fill: #f0f6fc; }
+      #suiren-cookbook-approval .suiren-link .suiren-node-label { fill: #4493f8; }
+      #suiren-cookbook-approval .suiren-terminal-label, #suiren-cookbook-approval .suiren-link .suiren-terminal-label { fill: #0d1117; }
+      #suiren-cookbook-approval .suiren-terminal-ring { stroke: #0d1117; }
+      #suiren-cookbook-approval .suiren-link-icon { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-cookbook-approval .suiren-edge { stroke: #9198a1; }
+      #suiren-cookbook-approval .suiren-arrowhead { fill: #9198a1; }
+      #suiren-cookbook-approval .suiren-junctions line { stroke: #9198a1; }
+      #suiren-cookbook-approval .suiren-junctions circle { fill: #9198a1; }
+      #suiren-cookbook-approval .suiren-edge-label-bg { fill: #0d1117; stroke: #3d444d; }
+    }
+    @media (forced-colors: active) {
+      #suiren-cookbook-approval .suiren-lane { fill: Canvas; }
+      #suiren-cookbook-approval .suiren-lane-alt { fill: Canvas; }
+      #suiren-cookbook-approval .suiren-lane-header { fill: Canvas; }
+      #suiren-cookbook-approval .suiren-lane-title { fill: CanvasText; }
+      #suiren-cookbook-approval .suiren-separator { stroke: CanvasText; }
+      #suiren-cookbook-approval .suiren-node { fill: Canvas; stroke: CanvasText; }
+      #suiren-cookbook-approval .suiren-decision { fill: Canvas; }
+      #suiren-cookbook-approval .suiren-start, #suiren-cookbook-approval .suiren-end { fill: CanvasText; }
+      #suiren-cookbook-approval .suiren-node-shadow { fill: none; }
+      #suiren-cookbook-approval .suiren-lane-tab { fill: CanvasText; }
+      #suiren-cookbook-approval .suiren-parallel { fill: CanvasText; }
+      #suiren-cookbook-approval .suiren-node-detail { stroke: CanvasText; }
+      #suiren-cookbook-approval .suiren-node-cap { fill: Canvas; }
+      #suiren-cookbook-approval .suiren-node-label, #suiren-cookbook-approval .suiren-edge-label { fill: CanvasText; }
+      #suiren-cookbook-approval .suiren-link .suiren-node-label { fill: LinkText; }
+      #suiren-cookbook-approval .suiren-terminal-label, #suiren-cookbook-approval .suiren-link .suiren-terminal-label { fill: Canvas; }
+      #suiren-cookbook-approval .suiren-terminal-ring { stroke: Canvas; }
+      #suiren-cookbook-approval .suiren-link-icon { fill: Canvas; stroke: CanvasText; }
+      #suiren-cookbook-approval .suiren-edge { stroke: CanvasText; }
+      #suiren-cookbook-approval .suiren-arrowhead { fill: CanvasText; }
+      #suiren-cookbook-approval .suiren-junctions line { stroke: CanvasText; }
+      #suiren-cookbook-approval .suiren-junctions circle { fill: CanvasText; }
+      #suiren-cookbook-approval .suiren-edge-label-bg { fill: Canvas; stroke: CanvasText; }
+    }
+  </style>
+  <defs>
+    <marker id="suiren-cookbook-approval-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: Applicant -->
+  <rect class="suiren-lane" x="0" y="0" width="226" height="350" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="226" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="210" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="113" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Applicant</text>
+  <!-- Lane: Manager -->
+  <rect class="suiren-lane suiren-lane-alt" x="226" y="0" width="250" height="350" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="226" y="0" width="250" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="234" y="46" width="234" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="226" y1="50" x2="226" y2="350" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="351" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Manager</text>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1">
+  <path class="suiren-edge" d="M 173 100 L 276 100" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-approval-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2">
+  <path class="suiren-edge" d="M 351 125 L 351 194 Q 351 200 345 200 L 176 200" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-approval-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="317" y="135" width="30" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="332" y="147" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">yes</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n3">
+  <path class="suiren-edge" d="M 367 119.67 L 367 294 Q 367 300 361 300 L 163 300" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-approval-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="355" y="129.67" width="24" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="367" y="141.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">no</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n1">
+  <path class="suiren-edge suiren-edge-loop" d="M 145 320 L 145 329 Q 145 335 151 335 L 433 335 Q 439 335 439 329 L 439 106 Q 439 100 433 100 L 426 100" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-cookbook-approval-arrowhead)" />
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="A:Request">
+  <!-- Start: Request -->
+  <rect class="suiren-node-shadow" x="53" y="80" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-start" x="53" y="80" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="113" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">Request</text>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="M:Approve?">
+  <!-- Decision: Approve? -->
+  <polygon class="suiren-node-shadow" points="351,75 426,100 351,125 276,100" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="351,75 426,100 351,125 276,100" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="351" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Approve?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="A:Approved">
+  <!-- End: Approved -->
+  <rect class="suiren-node-shadow" x="50" y="180" width="126" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="50" y="180" width="126" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="53.5" y="183.5" width="119" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="113" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">Approved</text>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="A:Revise">
+  <!-- Node: Revise -->
+  <rect class="suiren-node-shadow" x="63" y="280" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="63" y="280" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="113" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Revise</text>
+  </g>
+</svg>

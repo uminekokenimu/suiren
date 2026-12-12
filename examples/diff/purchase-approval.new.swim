@@ -1,0 +1,15 @@
+swimlane
+title Purchase approval
+# After the review: finance approves as well, and checks the budget itself
+R = Requester
+M = Manager
+F = Finance
+P = Purchasing
+
+R: (Need an item) --> R: Write the request --> M: <Approve?>
+M: <Approve?> --no--> R: ((Request closed))
+M: <Approve?> --yes--> F: <Second approval?>
+F: <Second approval?> --no--> R: ((Request closed))
+F: <Second approval?> --yes--> P: Order the item
+P: Order the item --> R: ((Item received))
+note R: Write the request = Attach a quote

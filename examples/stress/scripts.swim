@@ -1,0 +1,17 @@
+swimlane
+# Scripts of the world (DD-067): Cyrillic and Greek letters wide and narrow,
+# accented Latin, Vietnamese, Thai, Devanagari, Arabic, Hebrew, emoji
+RU = Отдел закупок
+EL = Τμήμα πωλήσεων
+VI = Bộ phận kho hàng
+TH = ฝ่ายบัญชี
+
+RU: (Заявка) --> RU: ЖШЩЮМ ЖШЩЮМ ЖШЩ --> RU: <Согласовано руководителем?>
+RU: <Согласовано руководителем?> --да--> EL: Έλεγχος παραγγελίας αγοράς
+RU: <Согласовано руководителем?> --нет, вернуть--> RU: гггг тттт іііі
+EL: Έλεγχος παραγγελίας αγοράς --> EL: ΩΜΔΨ ΩΜΔΨ ΩΜΔΨ --Εντάξει--> VI: Kiểm tra đơn đặt hàng
+VI: Kiểm tra đơn đặt hàng --Đã kiểm tra--> VI: Überprüfung der Lieferung — Ærø cœur Łódź
+VI: Überprüfung der Lieferung — Ærø cœur Łódź --> TH: ตรวจสอบใบสั่งซื้อและอนุมัติ
+TH: ตรวจสอบใบสั่งซื้อและอนุมัติ --อนุมัติ--> TH: खरीद आदेश की जाँच --> TH: مراجعة أمر الشراء
+TH: مراجعة أمر الشراء --> TH: בדיקת הזמנת רכש --> TH: 👍 Готово 📦🚚 ✅
+TH: 👍 Готово 📦🚚 ✅ --> RU: ((Конец 🇯🇵))

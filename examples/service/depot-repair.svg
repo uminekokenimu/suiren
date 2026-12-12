@@ -1,0 +1,426 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-1m1tnkm" class="suiren-diagram suiren-theme-light" width="1772" height="1150" viewBox="0 0 1772 1150" role="figure" aria-labelledby="suiren-1m1tnkm-title" aria-describedby="suiren-1m1tnkm-desc">
+  <title id="suiren-1m1tnkm-title">depot-repair</title>
+  <desc id="suiren-1m1tnkm-desc">Swimlane diagram with 7 lanes: 顧客; 物流; 修理センター; 部品倉庫; 購買; 部品メーカー; 品質保証. 21 steps and 24 connections.</desc>
+  <defs>
+    <marker id="suiren-1m1tnkm-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: 顧客 -->
+  <rect class="suiren-lane" x="0" y="0" width="322" height="1150" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="322" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="306" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="161" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">顧客</text>
+  <!-- Lane: 物流 -->
+  <rect class="suiren-lane suiren-lane-alt" x="322" y="0" width="224" height="1150" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="322" y="0" width="224" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="330" y="46" width="208" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="322" y1="50" x2="322" y2="1150" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="434" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">物流</text>
+  <!-- Lane: 修理センター -->
+  <rect class="suiren-lane" x="546" y="0" width="250" height="1150" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="546" y="0" width="250" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="554" y="46" width="234" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="546" y1="50" x2="546" y2="1150" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="671" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">修理センター</text>
+  <!-- Lane: 部品倉庫 -->
+  <rect class="suiren-lane suiren-lane-alt" x="796" y="0" width="322" height="1150" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="796" y="0" width="322" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="804" y="46" width="306" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="796" y1="50" x2="796" y2="1150" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="957" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">部品倉庫</text>
+  <!-- Lane: 購買 -->
+  <rect class="suiren-lane" x="1118" y="0" width="200" height="1150" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1118" y="0" width="200" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1126" y="46" width="184" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1118" y1="50" x2="1118" y2="1150" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1218" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">購買</text>
+  <!-- Lane: 部品メーカー -->
+  <rect class="suiren-lane suiren-lane-alt" x="1318" y="0" width="200" height="1150" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1318" y="0" width="200" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1326" y="46" width="184" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1318" y1="50" x2="1318" y2="1150" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1418" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">部品メーカー</text>
+  <!-- Lane: 品質保証 -->
+  <rect class="suiren-lane" x="1518" y="0" width="254" height="1150" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1518" y="0" width="254" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1526" y="46" width="238" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1518" y1="50" x2="1518" y2="1150" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1645" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">品質保証</text>
+  <style>
+    #suiren-1m1tnkm .suiren-node-group, #suiren-1m1tnkm .suiren-edge-group { cursor: pointer; }
+    #suiren-1m1tnkm .suiren-node-group:focus { outline: none; }
+    #suiren-1m1tnkm .suiren-node-group, #suiren-1m1tnkm .suiren-edge-group { transition: opacity 0.15s; }
+    #suiren-1m1tnkm:has(.suiren-node-group:hover) .suiren-edge-group, #suiren-1m1tnkm:has(.suiren-node-group:focus-within) .suiren-edge-group { opacity: 0.2; }
+    #suiren-1m1tnkm:has(.suiren-node-group:focus-within) .suiren-node-group { opacity: 0.35; }
+    #suiren-1m1tnkm .suiren-node-group:is(:hover, :focus-within) { opacity: 1; }
+    #suiren-1m1tnkm .suiren-node-group:is(:hover, :focus-within) .suiren-node { stroke-width: 3; }
+    #suiren-1m1tnkm .suiren-edge-group:hover { opacity: 1; }
+    #suiren-1m1tnkm .suiren-edge-group:hover .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n0"]:hover) :is([data-from="n0"], [data-to="n0"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n0"]:hover) :is([data-from="n0"], [data-to="n0"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n0"]:focus-within) [data-path~="n0"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n0"]:focus-within) .suiren-edge-group[data-path~="n0"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n1"]:hover) :is([data-from="n1"], [data-to="n1"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n1"]:hover) :is([data-from="n1"], [data-to="n1"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n1"]:focus-within) [data-path~="n1"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n1"]:focus-within) .suiren-edge-group[data-path~="n1"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n2"]:hover) :is([data-from="n2"], [data-to="n2"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n2"]:hover) :is([data-from="n2"], [data-to="n2"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n2"]:focus-within) [data-path~="n2"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n2"]:focus-within) .suiren-edge-group[data-path~="n2"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n3"]:hover) :is([data-from="n3"], [data-to="n3"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n3"]:hover) :is([data-from="n3"], [data-to="n3"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n3"]:focus-within) [data-path~="n3"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n3"]:focus-within) .suiren-edge-group[data-path~="n3"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n4"]:hover) :is([data-from="n4"], [data-to="n4"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n4"]:hover) :is([data-from="n4"], [data-to="n4"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n4"]:focus-within) [data-path~="n4"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n4"]:focus-within) .suiren-edge-group[data-path~="n4"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n5"]:hover) :is([data-from="n5"], [data-to="n5"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n5"]:hover) :is([data-from="n5"], [data-to="n5"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n5"]:focus-within) [data-path~="n5"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n5"]:focus-within) .suiren-edge-group[data-path~="n5"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n6"]:hover) :is([data-from="n6"], [data-to="n6"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n6"]:hover) :is([data-from="n6"], [data-to="n6"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n6"]:focus-within) [data-path~="n6"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n6"]:focus-within) .suiren-edge-group[data-path~="n6"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n7"]:hover) :is([data-from="n7"], [data-to="n7"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n7"]:hover) :is([data-from="n7"], [data-to="n7"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n7"]:focus-within) [data-path~="n7"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n7"]:focus-within) .suiren-edge-group[data-path~="n7"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n8"]:hover) :is([data-from="n8"], [data-to="n8"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n8"]:hover) :is([data-from="n8"], [data-to="n8"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n8"]:focus-within) [data-path~="n8"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n8"]:focus-within) .suiren-edge-group[data-path~="n8"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n9"]:hover) :is([data-from="n9"], [data-to="n9"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n9"]:hover) :is([data-from="n9"], [data-to="n9"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n9"]:focus-within) [data-path~="n9"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n9"]:focus-within) .suiren-edge-group[data-path~="n9"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n10"]:hover) :is([data-from="n10"], [data-to="n10"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n10"]:hover) :is([data-from="n10"], [data-to="n10"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n10"]:focus-within) [data-path~="n10"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n10"]:focus-within) .suiren-edge-group[data-path~="n10"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n11"]:hover) :is([data-from="n11"], [data-to="n11"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n11"]:hover) :is([data-from="n11"], [data-to="n11"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n11"]:focus-within) [data-path~="n11"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n11"]:focus-within) .suiren-edge-group[data-path~="n11"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n12"]:hover) :is([data-from="n12"], [data-to="n12"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n12"]:hover) :is([data-from="n12"], [data-to="n12"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n12"]:focus-within) [data-path~="n12"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n12"]:focus-within) .suiren-edge-group[data-path~="n12"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n13"]:hover) :is([data-from="n13"], [data-to="n13"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n13"]:hover) :is([data-from="n13"], [data-to="n13"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n13"]:focus-within) [data-path~="n13"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n13"]:focus-within) .suiren-edge-group[data-path~="n13"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n14"]:hover) :is([data-from="n14"], [data-to="n14"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n14"]:hover) :is([data-from="n14"], [data-to="n14"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n14"]:focus-within) [data-path~="n14"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n14"]:focus-within) .suiren-edge-group[data-path~="n14"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n15"]:hover) :is([data-from="n15"], [data-to="n15"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n15"]:hover) :is([data-from="n15"], [data-to="n15"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n15"]:focus-within) [data-path~="n15"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n15"]:focus-within) .suiren-edge-group[data-path~="n15"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n16"]:hover) :is([data-from="n16"], [data-to="n16"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n16"]:hover) :is([data-from="n16"], [data-to="n16"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n16"]:focus-within) [data-path~="n16"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n16"]:focus-within) .suiren-edge-group[data-path~="n16"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n17"]:hover) :is([data-from="n17"], [data-to="n17"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n17"]:hover) :is([data-from="n17"], [data-to="n17"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n17"]:focus-within) [data-path~="n17"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n17"]:focus-within) .suiren-edge-group[data-path~="n17"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n18"]:hover) :is([data-from="n18"], [data-to="n18"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n18"]:hover) :is([data-from="n18"], [data-to="n18"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n18"]:focus-within) [data-path~="n18"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n18"]:focus-within) .suiren-edge-group[data-path~="n18"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n19"]:hover) :is([data-from="n19"], [data-to="n19"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n19"]:hover) :is([data-from="n19"], [data-to="n19"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n19"]:focus-within) [data-path~="n19"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n19"]:focus-within) .suiren-edge-group[data-path~="n19"] .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n20"]:hover) :is([data-from="n20"], [data-to="n20"]) { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n20"]:hover) :is([data-from="n20"], [data-to="n20"]) .suiren-edge { stroke-width: 3; }
+    #suiren-1m1tnkm:has([data-key="n20"]:focus-within) [data-path~="n20"] { opacity: 1; }
+    #suiren-1m1tnkm:has([data-key="n20"]:focus-within) .suiren-edge-group[data-path~="n20"] .suiren-edge { stroke-width: 3; }
+    @media (prefers-reduced-motion: reduce) { #suiren-1m1tnkm .suiren-node-group, #suiren-1m1tnkm .suiren-edge-group { transition: none; } }
+  </style>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 233 100 L 372 100" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 233 100 L 372 100" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 496 100 L 602 100" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 496 100 L 602 100" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n3" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 671 120 L 671 180" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 671 120 L 671 180" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n4" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 671 220 L 671 275" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 671 220 L 671 275" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n5" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 596 300 L 272 300" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 596 300 L 272 300" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="542" y="292" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="564" y="304" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">対象外</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n5" data-to="n6" data-path="n0 n1 n2 n3 n4 n5 n6 n7" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 161 325 L 161 394 Q 161 400 167 400 L 372 400" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 161 325 L 161 394 Q 161 400 167 400 L 372 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="145" y="335" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="161" y="347" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">辞退</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n7" data-path="n0 n1 n2 n3 n4 n5 n6 n7" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 402 420 L 402 960 Q 402 966 396 966 L 364 966 Q 358 966 358 972 L 358 994 Q 358 1000 352 1000 L 221 1000" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 402 420 L 402 960 Q 402 966 396 966 L 364 966 Q 358 966 358 972 L 358 994 Q 358 1000 352 1000 L 221 1000" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n5" data-to="n8" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 193 317.79 L 193 344 Q 193 350 199 350 L 633 350 Q 639 350 639 356 L 639 380" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 193 317.79 L 193 344 Q 193 350 199 350 L 633 350 Q 639 350 639 356 L 639 380" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="203" y="342" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="219" y="354" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">承諾</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n8" data-path="n0 n1 n2 n3 n4 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 671 325 L 671 380" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 671 325 L 671 380" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="655" y="335" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="671" y="347" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">対象</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n8" data-to="n9" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 721 400 L 846 400" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 721 400 L 846 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n9" data-to="n10" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 1068 400 L 1168 400" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 1068 400 L 1168 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1078" y="392" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1094" y="404" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">なし</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n10" data-to="n11" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 1268 400 L 1368 400" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 1268 400 L 1368 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n11" data-to="n12" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 1386 420 L 1386 494 Q 1386 500 1380 500 L 1007 500" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 1386 420 L 1386 494 Q 1386 500 1380 500 L 1007 500" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n12" data-to="n13" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 907 500 L 740 500" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 907 500 L 740 500" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n9" data-to="n13" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n13 n14 n15 n16 n17 n18 n19 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 957 425 L 957 446.5 Q 957 452.5 951 452.5 L 838 452.5 Q 832 452.5 832 458.5 L 832 494 Q 832 500 826 500 L 740 500" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 957 425 L 957 446.5 Q 957 452.5 951 452.5 L 838 452.5 Q 832 452.5 832 458.5 L 832 494 Q 832 500 826 500 L 740 500" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="915" y="444.5" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="931" y="456.5" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">あり</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n13" data-to="n14" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 703 520 L 703 594 Q 703 600 709 600 L 1590 600" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 703 520 L 703 594 Q 703 600 709 600 L 1590 600" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n14" data-to="n15" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 1700 600 L 1729 600 Q 1735 600 1735 606 L 1735 794 Q 1735 800 1729 800 L 1705 800" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 1700 600 L 1729 600 Q 1735 600 1735 606 L 1735 794 Q 1735 800 1729 800 L 1705 800" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n15" data-to="n13" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 1585 800 L 661 800 Q 655 800 655 794 L 655 520" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge suiren-edge-loop" d="M 1585 800 L 661 800 Q 655 800 655 794 L 655 520" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1531" y="792" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1553" y="804" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">不合格</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n15" data-to="n16" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 1645 825 L 1645 896" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 1645 825 L 1645 896" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1629" y="835" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1645" y="847" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">合格</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n16" data-to="n17" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 434 904 L 434 980" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 434 904 L 434 980" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n17" data-to="n7" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 372 1000 L 221 1000" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 372 1000 L 221 1000" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n16" data-to="n18" data-path="n0 n1 n2 n3 n4 n5 n8 n9 n10 n11 n12 n13 n14 n15 n16 n18 n19" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 671 904 L 671 980" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 671 904 L 671 980" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n18" data-to="n19" data-path="n0 n1 n2 n3 n4 n5 n8 n9 n10 n11 n12 n13 n14 n15 n16 n18 n19" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 671 1020 L 671 1080" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 671 1020 L 671 1080" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n13" data-to="n20" data-path="n0 n1 n2 n3 n4 n5 n8 n9 n10 n11 n12 n13 n20" aria-hidden="true">
+  <path class="suiren-edge-hit" d="M 671 520 L 671 694 Q 671 700 677 700 L 1568 700" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" />
+  <path class="suiren-edge" d="M 671 520 L 671 694 Q 671 700 677 700 L 1568 700" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1m1tnkm-arrowhead)" />
+  </g>
+  <g class="suiren-junctions" aria-hidden="true">
+    <circle cx="358" cy="1000" r="3" fill="#59636e" />
+    <circle cx="832" cy="500" r="3" fill="#59636e" />
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="CU:修理品の送付" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20">
+  <desc id="suiren-1m1tnkm-step0">Lane: 顧客. First step. Goes to: 修理品の入荷. Its path: 20 steps after.</desc>
+  <a class="suiren-link" href="overview.svg" aria-describedby="suiren-1m1tnkm-step0">
+  <title>修理品の送付 → overview.svg</title>
+  <!-- Start: 修理品の送付 -->
+  <rect class="suiren-node-shadow" x="89" y="80" width="144" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-start" x="89" y="80" width="144" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="161" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-decoration="underline" text-anchor="middle">修理品の送付</text>
+  <circle class="suiren-link-icon" cx="227.14213562373095" cy="85.85786437626905" r="7" fill="#ffffff" stroke="#1f2328" stroke-width="1.25" />
+  <path class="suiren-node-detail" d="M 223.99 89.01 L 230.29 82.71 M 226.51 82.71 L 230.29 82.71 L 230.29 86.49" fill="none" stroke="#1f2328" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+  </a>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="LG:修理品の入荷" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="修理品の入荷" aria-describedby="suiren-1m1tnkm-step1">
+  <desc id="suiren-1m1tnkm-step1">Lane: 物流. Comes from: 修理品の送付. Goes to: 受付・外観確認. Its path: 1 step before, 19 after.</desc>
+  <!-- Node: 修理品の入荷 -->
+  <rect class="suiren-node-shadow" x="372" y="80" width="124" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="372" y="80" width="124" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="434" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">修理品の入荷</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="RC:受付・外観確認" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="受付・外観確認" aria-describedby="suiren-1m1tnkm-step2">
+  <desc id="suiren-1m1tnkm-step2">Lane: 修理センター. Comes from: 修理品の入荷. Goes to: 診断. Its path: 2 steps before, 18 after.</desc>
+  <!-- Node: 受付・外観確認 -->
+  <rect class="suiren-node-shadow" x="602" y="80" width="138" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="602" y="80" width="138" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="671" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">受付・外観確認</text>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="RC:診断" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="診断" aria-describedby="suiren-1m1tnkm-step3">
+  <desc id="suiren-1m1tnkm-step3">Lane: 修理センター. Comes from: 受付・外観確認. Goes to: 保証対象? Its path: 3 steps before, 17 after.</desc>
+  <!-- Node: 診断 -->
+  <rect class="suiren-node-shadow" x="621" y="180" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="621" y="180" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="671" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">診断</text>
+  </g>
+  <g class="suiren-node-group" data-key="n4" data-id="RC:保証対象?" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="decision" aria-label="保証対象?" aria-describedby="suiren-1m1tnkm-step4">
+  <desc id="suiren-1m1tnkm-step4">Lane: 修理センター. Comes from: 診断. Goes to: 修理見積の承諾? if 対象外; 修理着手 if 対象. Its path: 4 steps before, 16 after.</desc>
+  <!-- Decision: 保証対象? -->
+  <polygon class="suiren-node-shadow" points="671,275 746,300 671,325 596,300" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="671,275 746,300 671,325 596,300" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="671" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">保証対象?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n5" data-id="CU:修理見積の承諾?" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="decision" aria-label="修理見積の承諾?" aria-describedby="suiren-1m1tnkm-step5">
+  <desc id="suiren-1m1tnkm-step5">Lane: 顧客. Comes from: 保証対象? answered 対象外. Goes to: 未修理で返送 if 辞退; 修理着手 if 承諾. Its path: 5 steps before, 15 after.</desc>
+  <!-- Decision: 修理見積の承諾? -->
+  <polygon class="suiren-node-shadow" points="161,275 272,300 161,325 50,300" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="161,275 272,300 161,325 50,300" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="161" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">修理見積の承諾?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n6" data-id="LG:未修理で返送" data-path="n0 n1 n2 n3 n4 n5 n6 n7" tabindex="0" role="img" aria-roledescription="step" aria-label="未修理で返送" aria-describedby="suiren-1m1tnkm-step6">
+  <desc id="suiren-1m1tnkm-step6">Lane: 物流. Comes from: 修理見積の承諾? answered 辞退. Goes to: 受領. Its path: 6 steps before, 1 after.</desc>
+  <!-- Node: 未修理で返送 -->
+  <rect class="suiren-node-shadow" x="372" y="380" width="124" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="372" y="380" width="124" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="434" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">未修理で返送</text>
+  </g>
+  <g class="suiren-node-group" data-key="n7" data-id="CU:受領" data-path="n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17" tabindex="0" role="img" aria-roledescription="end" aria-label="受領" aria-describedby="suiren-1m1tnkm-step7">
+  <desc id="suiren-1m1tnkm-step7">Lane: 顧客. Comes from: 未修理で返送; 修理品の返送. Last step. Its path: 17 steps before.</desc>
+  <!-- End: 受領 -->
+  <rect class="suiren-node-shadow" x="101" y="980" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="101" y="980" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="104.5" y="983.5" width="113" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="161" y="1004.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-anchor="middle">受領</text>
+  </g>
+  <g class="suiren-node-group" data-key="n8" data-id="RC:修理着手" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="修理着手" aria-describedby="suiren-1m1tnkm-step8">
+  <desc id="suiren-1m1tnkm-step8">Lane: 修理センター. Comes from: 修理見積の承諾? answered 承諾; 保証対象? answered 対象. Goes to: 部品の在庫あり? Its path: 6 steps before, 13 after.</desc>
+  <!-- Node: 修理着手 -->
+  <rect class="suiren-node-shadow" x="621" y="380" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="621" y="380" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="671" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">修理着手</text>
+  </g>
+  <g class="suiren-node-group" data-key="n9" data-id="PW:部品の在庫あり?" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="decision" aria-label="部品の在庫あり?" aria-describedby="suiren-1m1tnkm-step9">
+  <desc id="suiren-1m1tnkm-step9">Lane: 部品倉庫. Comes from: 修理着手. Goes to: 部品発注 if なし; 部品交換・修理 if あり. Its path: 7 steps before, 12 after.</desc>
+  <!-- Decision: 部品の在庫あり? -->
+  <polygon class="suiren-node-shadow" points="957,375 1068,400 957,425 846,400" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="957,375 1068,400 957,425 846,400" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="957" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">部品の在庫あり?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n10" data-id="PU:部品発注" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="部品発注" aria-describedby="suiren-1m1tnkm-step10">
+  <desc id="suiren-1m1tnkm-step10">Lane: 購買. Comes from: 部品の在庫あり? answered なし. Goes to: 部品出荷. Its path: 8 steps before, 11 after.</desc>
+  <!-- Node: 部品発注 -->
+  <rect class="suiren-node-shadow" x="1168" y="380" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="1168" y="380" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1218" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">部品発注</text>
+  </g>
+  <g class="suiren-node-group" data-key="n11" data-id="SP:部品出荷" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="部品出荷" aria-describedby="suiren-1m1tnkm-step11">
+  <desc id="suiren-1m1tnkm-step11">Lane: 部品メーカー. Comes from: 部品発注. Goes to: 部品入庫. Its path: 9 steps before, 10 after.</desc>
+  <!-- Node: 部品出荷 -->
+  <rect class="suiren-node-shadow" x="1368" y="380" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="1368" y="380" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1418" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">部品出荷</text>
+  </g>
+  <g class="suiren-node-group" data-key="n12" data-id="PW:部品入庫" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="部品入庫" aria-describedby="suiren-1m1tnkm-step12">
+  <desc id="suiren-1m1tnkm-step12">Lane: 部品倉庫. Comes from: 部品出荷. Goes to: 部品交換・修理. Its path: 10 steps before, 9 after.</desc>
+  <!-- Node: 部品入庫 -->
+  <rect class="suiren-node-shadow" x="907" y="480" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="907" y="480" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="957" y="504.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">部品入庫</text>
+  </g>
+  <g class="suiren-node-group" data-key="n13" data-id="RC:部品交換・修理" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20" tabindex="0" role="img" aria-roledescription="step" aria-label="部品交換・修理" aria-describedby="suiren-1m1tnkm-step13">
+  <desc id="suiren-1m1tnkm-step13">Lane: 修理センター. Comes from: 部品入庫; 部品の在庫あり? answered あり; 合格?, looping back. Goes to: 出荷前検査; 部品不良の分析. Its path: 11 steps before, 8 after.</desc>
+  <!-- Node: 部品交換・修理 -->
+  <rect class="suiren-node-shadow" x="602" y="480" width="138" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="602" y="480" width="138" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="671" y="504.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">部品交換・修理</text>
+  </g>
+  <g class="suiren-node-group" data-key="n14" data-id="QA:出荷前検査" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19" tabindex="0" role="img" aria-roledescription="step" aria-label="出荷前検査" aria-describedby="suiren-1m1tnkm-step14">
+  <desc id="suiren-1m1tnkm-step14">Lane: 品質保証. Comes from: 部品交換・修理. Goes to: 合格? Its path: 12 steps before, 6 after.</desc>
+  <!-- Node: 出荷前検査 -->
+  <rect class="suiren-node-shadow" x="1590" y="580" width="110" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="1590" y="580" width="110" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1645" y="604.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">出荷前検査</text>
+  </g>
+  <g class="suiren-node-group" data-key="n15" data-id="QA:合格?" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19" tabindex="0" role="img" aria-roledescription="decision" aria-label="合格?" aria-describedby="suiren-1m1tnkm-step15">
+  <desc id="suiren-1m1tnkm-step15">Lane: 品質保証. Comes from: 出荷前検査. Goes to: back to 部品交換・修理; 修理完了 if 合格. Its path: 13 steps before, 5 after.</desc>
+  <!-- Decision: 合格? -->
+  <polygon class="suiren-node-shadow" points="1645,775 1705,800 1645,825 1585,800" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1645,775 1705,800 1645,825 1585,800" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1645" y="804.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">合格?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n16" data-id="QA:修理完了" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19" tabindex="0" role="img" aria-roledescription="fork" aria-label="修理完了" aria-describedby="suiren-1m1tnkm-step16">
+  <desc id="suiren-1m1tnkm-step16">Lane: 品質保証. Comes from: 合格? answered 合格. Goes to: 修理品の返送; 修理記録. Its path: 14 steps before, 4 after.</desc>
+  <!-- Parallel: 修理完了 -->
+  <rect class="suiren-node suiren-parallel" x="410" y="896" width="1305" height="8" rx="2" fill="#1f2328"><title>修理完了</title></rect>
+  </g>
+  <g class="suiren-node-group" data-key="n17" data-id="LG:修理品の返送" data-path="n0 n1 n2 n3 n4 n5 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17" tabindex="0" role="img" aria-roledescription="step" aria-label="修理品の返送" aria-describedby="suiren-1m1tnkm-step17">
+  <desc id="suiren-1m1tnkm-step17">Lane: 物流. Comes from: 修理完了. Goes to: 受領. Its path: 15 steps before, 1 after.</desc>
+  <!-- Node: 修理品の返送 -->
+  <rect class="suiren-node-shadow" x="372" y="980" width="124" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="372" y="980" width="124" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="434" y="1004.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">修理品の返送</text>
+  </g>
+  <g class="suiren-node-group" data-key="n18" data-id="RC:修理記録" data-path="n0 n1 n2 n3 n4 n5 n8 n9 n10 n11 n12 n13 n14 n15 n16 n18 n19" tabindex="0" role="img" aria-roledescription="document" aria-label="修理記録" aria-describedby="suiren-1m1tnkm-step18">
+  <desc id="suiren-1m1tnkm-step18">Lane: 修理センター. Comes from: 修理完了. Goes to: 請求へ. Its path: 15 steps before, 1 after.</desc>
+  <!-- Document: 修理記録 -->
+  <path class="suiren-node-shadow" d="M 621 980 L 721 980 L 721 1015 C 696 1005 646 1025 621 1015 Z" transform="translate(3 3)" fill="#d1d9e0" />
+  <path class="suiren-node suiren-document" d="M 621 980 L 721 980 L 721 1015 C 696 1005 646 1025 621 1015 Z" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="671" y="1002.17" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">修理記録</text>
+  </g>
+  <g class="suiren-node-group" data-key="n19" data-id="RC:請求へ" data-path="n0 n1 n2 n3 n4 n5 n8 n9 n10 n11 n12 n13 n14 n15 n16 n18 n19">
+  <desc id="suiren-1m1tnkm-step19">Lane: 修理センター. Comes from: 修理記録. Last step. Its path: 16 steps before.</desc>
+  <a class="suiren-link" href="billing.svg" aria-describedby="suiren-1m1tnkm-step19">
+  <title>請求へ → billing.svg</title>
+  <!-- End: 請求へ -->
+  <rect class="suiren-node-shadow" x="611" y="1080" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="611" y="1080" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="614.5" y="1083.5" width="113" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="671" y="1104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-decoration="underline" text-anchor="middle">請求へ</text>
+  <circle class="suiren-link-icon" cx="725.142135623731" cy="1085.857864376269" r="7" fill="#ffffff" stroke="#1f2328" stroke-width="1.25" />
+  <path class="suiren-node-detail" d="M 721.99 1089.01 L 728.29 1082.71 M 724.51 1082.71 L 728.29 1082.71 L 728.29 1086.49" fill="none" stroke="#1f2328" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+  </a>
+  </g>
+  <g class="suiren-node-group" data-key="n20" data-id="QA:部品不良の分析" data-path="n0 n1 n2 n3 n4 n5 n8 n9 n10 n11 n12 n13 n20">
+  <desc id="suiren-1m1tnkm-step20">Lane: 品質保証. Comes from: 部品交換・修理. Last step. Its path: 12 steps before.</desc>
+  <a class="suiren-link" href="../business/returns-claims.svg" aria-describedby="suiren-1m1tnkm-step20">
+  <title>部品不良の分析 → ../business/returns-claims.svg</title>
+  <!-- Subprocess: 部品不良の分析 -->
+  <rect class="suiren-node-shadow" x="1568" y="680" width="154" height="40" rx="2" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-subprocess" x="1568" y="680" width="154" height="40" rx="2" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <line class="suiren-node-detail" x1="1576" y1="680" x2="1576" y2="720" stroke="#1f2328" stroke-width="1.5" />
+  <line class="suiren-node-detail" x1="1714" y1="680" x2="1714" y2="720" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1645" y="704.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#0969da" text-decoration="underline" text-anchor="middle">部品不良の分析</text>
+  <circle class="suiren-link-icon" cx="1722" cy="680" r="7" fill="#ffffff" stroke="#1f2328" stroke-width="1.25" />
+  <path class="suiren-node-detail" d="M 1718.85 683.15 L 1725.15 676.85 M 1721.37 676.85 L 1725.15 676.85 L 1725.15 680.63" fill="none" stroke="#1f2328" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+  </a>
+  </g>
+</svg>

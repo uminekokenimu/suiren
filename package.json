@@ -1,0 +1,85 @@
+{
+  "name": "suiren",
+  "version": "0.1.0",
+  "description": "Text-based DSL to SVG swimlane diagram generator",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./interactive": {
+      "types": "./dist/interactive.d.ts",
+      "default": "./dist/interactive.js"
+    },
+    "./markdown-it": {
+      "types": "./dist/markdown-it.d.ts",
+      "default": "./dist/markdown-it.js"
+    },
+    "./remark": {
+      "types": "./dist/remark.d.ts",
+      "default": "./dist/remark.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "bin": {
+    "suiren": "dist/cli.js"
+  },
+  "files": [
+    "dist/*.js",
+    "dist/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "docs/llms.txt"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch --sourceMap --declarationMap",
+    "prepare": "npm run build",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.js",
+    "test:heavy": "npm run build && node --test test/heavy/*.test.js",
+    "test:visual": "npm run build && node tools/visual-check.mjs",
+    "examples": "npm run build && node examples/node-example.js && node examples/render-all.mjs && node dist/cli.js markdown examples/markdown/README.md docs/COOKBOOK.md && node dist/cli.js markdown --dir docs/diagrams CONTRIBUTING.md README.md",
+    "examples:large": "npm run build && node examples/render-all.mjs --large",
+    "png": "npm run build && node tools/png.mjs",
+    "pdf": "npm run build && node tools/png.mjs --format pdf",
+    "vscode": "npm run build && node vscode/prepare.mjs && cd vscode && npx --yes @vscode/vsce@3 package --no-dependencies",
+    "coverage": "npm run build && node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-exclude=test/** --test-coverage-exclude=vscode/dist/** test/*.test.js"
+  },
+  "keywords": [
+    "swimlane",
+    "diagram",
+    "svg",
+    "dsl",
+    "markdown-it-plugin",
+    "remark-plugin"
+  ],
+  "author": "uminekokenimu",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/uminekokenimu/suiren.git"
+  },
+  "bugs": {
+    "url": "https://github.com/uminekokenimu/suiren/issues"
+  },
+  "homepage": "https://github.com/uminekokenimu/suiren#readme",
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^22.20.7",
+    "@types/vscode": "1.75.0",
+    "markdown-it": "^15.0.3",
+    "playwright-core": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.3.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

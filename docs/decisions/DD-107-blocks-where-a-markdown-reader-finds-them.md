@@ -1,0 +1,150 @@
+# DD-107: Swimlane Blocks Where a Markdown Reader Finds Them
+
+**Status**: Current. Extends DD-032 (Markdown integration) and DD-093 (columns of the
+document). Found by a review: the markdown-it and remark plugins drew a block in a quote or in a nested list
+item, while `suiren markdown`, `renderMarkdown`, `syncMarkdownImages`, `suiren check`,
+and the problems of the VS Code extension skipped it without a word, so CI passed a
+broken diagram; and a file that began with a byte order mark lost its first diagram.
+
+**Problem**: The package's own finder (`findSwimlaneBlocks`) took a fence to be a line
+that begins with at most three spaces and a fence. CommonMark reads a fence inside the
+containers of its line: block quotes and list items, at any depth, whose marks and
+indentation stand before it; a quote or a list item also ends a fence that it holds.
+
+**Decision**:
+
+1. **The finder reads containers as CommonMark does** for what matters here: block
+   quotes (`>`, one space after it), list items (bullets and ordered markers of up to
+   nine digits, the content's column from the marker and the spaces after it; an item
+   whose marker stands alone ends at a blank line right after it), a paragraph's lazy
+   lines (any block start ends them, a list item of any number among them), fenced code
+   (closed by its fence inside its containers, or ended by them), and indented code. A
+   fence inside a code block of either kind is no block. HTML blocks are read as
+   CommonMark reads them (item 6).
+2. **Each block has its `offsets`**: for every line of its source, and for its closing
+   fence, the characters of the document's line before it (marks and indentation). A
+   column of the source plus its line's offset is a column of the document, for the
+   errors of `renderMarkdown` and `syncMarkdownImages`, the places of `suiren check`
+   (also its fixes), and the extension's problems and quick fixes.
+3. **What cannot be read surely is told, never skipped**: a line that looks like a
+   swimlane block (a fence and the word `swimlane`) and that Markdown reads as text (it
+   goes on with a paragraph, or a fence of backticks has a backtick in its words), and a
+   block in whose indentation a tab stands across the column where its container ends
+   (CommonMark splits the tab, and the columns are no longer those of the text), are
+   blocks with a `problem` (its message, line, and column) and no source. They are
+   errors in the command, the check (exit 1), the sync, and the extension; they take no
+   number from the unnamed blocks. `renderMarkdown` leaves such a line as it is (item 7).
+4. **Writing keeps the document's structure**: `renderMarkdown` writes a drawing with
+   the marks of its block's containers on every line (the fence's own on its first),
+   and a blank line after it where the next line follows at once, which an HTML block
+   would otherwise take in; `syncMarkdownImages` writes the region of its image link
+   with those marks right after the block (no blank line between inside a container,
+   where it would end a quote or loosen a list), and reads existing regions inside
+   their containers. A block without a closing fence gets no region: every line after
+   it in its container is its own, so the link would be part of it; the sync says so
+   as an error and draws nothing for it.
+5. **A byte order mark** at the start of a document is no part of its first line for
+   the finder; the lines keep it, so a document written back keeps it. `.swim` files
+   already read it (the parser).
+
+**Consequences**: `SwimlaneBlock` has `offsets` and an optional `problem`. Blocks in
+quotes and list items are now drawn, checked, and linked; documents with such blocks
+get new image regions at the next `suiren markdown` run. A random sweep
+(`markdownBlockProblems` in `test/sweeps.js`) holds the finder to markdown-it on
+documents of quotes, list items, lazy lines, and code, and the writing to markdown-it's
+reading of the result.
+
+**Addendum (HTML blocks)**:
+
+6. **HTML blocks are read as CommonMark reads them**, its seven kinds with how each
+   starts, ends (at its closing text, or at a blank line), and whether it may interrupt
+   a paragraph; inside a quote or a list item, and ended by them. A fence inside one is
+   no block. Where a reader sees nothing of it (a comment, `<script>`, `<style>`, a
+   declaration, a processing instruction, CDATA), it is hidden without a word: a diagram
+   commented out is neither checked nor drawn. Where a reader sees its text (`<details>`,
+   `<div>`, and other elements before a blank line, `<pre>`), it is told as text. A
+   fence after a blank line inside `<details>` is a block, as before. A comment ends at
+   its first `-->`, which an arrow of a diagram inside it also is.
+7. **The sync's markers**: a marker inside code, or inside an HTML block that began
+   before it (a comment), is none; a begin marker with another before the next end has
+   no end; and markers with code between them are no region, so replacing a region never
+   takes a block away. `renderMarkdown` leaves a line that only looks like a block as it
+   is: an error written next to it would change what Markdown reads around it (it would
+   start an HTML block that takes the next lines in); the command, the check, the sync,
+   and the extension tell it. The sweep against markdown-it has comments, elements, and
+   the markers among its lines, and holds that a line that looks like a block is found
+   or told exactly where a reader sees it.
+
+**Addendum (a review)**:
+
+8. **Tabs are counted as CommonMark counts them**: to the next stop of 4; a tab that
+   stands across the column where a container's marks end, or after a quote's `>`, is
+   taken in part, and what is left of it stays in the line (whitespace, at the
+   document's columns). A line `>` and a tab inside a quoted block goes on with the quote
+   and the block, and a fence after `>` and a tab is a block. Where readers differ (a
+   tab right after a `>` that does not open its line, before content: CommonMark counts
+   its columns from the line's start, markdown-it in places otherwise), the block is
+   told with the message of item 3 instead of being drawn from one reading. A block in
+   whose list indentation a tab stands is no longer told: it is read.
+9. **The true reason**: a fence after an item numbered other than 1 that follows a
+   paragraph is text because such an item cannot interrupt a paragraph, and its message
+   says so (English and Japanese).
+10. **One region per block, one image per name**: a region named after one block is that
+    block's, never taken by another block it follows; of two regions of a block's name,
+    the one right after it is its own. Two blocks of one name in a document are refused,
+    each naming the other's line, and neither is written; two documents of one folder
+    whose blocks would write one image are refused by `suiren markdown` before anything
+    is written, naming both places (exit 1, item 12), as DD-115 refuses two drawings of one file.
+11. **Tabs after list markers**: a tab after `-`, `*`, `1.`, or `1)` on a
+    fence's own line counts to the next stop of 4 and is read, also in a quote. The
+    readers differ, and a block is told with the tab message instead of drawn, where a
+    line of it (its content or its closing fence) has a tab in the marks or the
+    indentation it goes on with (a list item's continuation; a `>` that does not open
+    its line), or where a line beside it has a tab or four spaces before a `>`.
+12. **A clash of names is a problem of the documents** (a review): two
+    documents whose blocks would write one image are refused with exit 1, with and without
+    `--check`, not exit 2: no option is wrong. The message names both places and what to
+    do (a name of its own for one block, or another folder), in English or Japanese, and a
+    line says that nothing was written. DD-115's refusal of two `.swim` inputs drawn to one
+    file stays wrong usage (exit 2): there the clash comes from the arguments (the inputs
+    and `--out`), which the command's own words can put right; here from the documents.
+13. **The clash check everywhere the images are written** (a review): in watch
+    mode a change runs `markdown` on all the documents of the command, so a clash is told
+    and nothing written while the watching goes on; the check and the writing take an
+    image's file from one function (beside its document, as written before), so an
+    absolute `--dir` gives no false clash. Item 15 now refuses such a folder.
+14. **A block that cannot be drawn keeps its image's name** (a review): the
+    result of `syncMarkdownImages` lists in `kept` the image of each block that is not
+    drawn (a twin of its name, a diagram with an error, a block not closed; not a block
+    that is text to Markdown), and the command's clash check walks `kept` with `images`.
+    Its document still links to the image written before, which a block of another
+    document of that name would otherwise overwrite while the error is put right.
+15. **An absolute `--dir` is wrong usage**: the
+    images were written under each document's folder (`x/abs/img/flow.svg`), while the
+    run named `/abs/img/flow.svg` and the link led there, to neither file. The command
+    now refuses such a folder with exit 2, before anything is read or written, and says
+    to write a relative one (`diagrams`, `../img`). A folder that begins with `/` or `\`,
+    or with a drive letter and a colon (`C:\img`, `C:/img`, `c:img`), is refused on
+    every system, as is what `isAbsolute` says, so a document is refused alike
+    everywhere. The library's `imageDir` does not change: its caller writes the files
+    and may give a path from the root of its site. Writing to an absolute folder with a
+    relative link is a feature of its own, not taken here.
+16. **What is left of a tab after `>` before a heading or a break**: a line
+    `>`, a tab, and `#` (or `---`, `* * *`) is a heading or a thematic break, since the
+    rest of the tab is spaces to CommonMark; the finder tested those lines with the tab
+    still in them, read a paragraph, and took the next line (`</pre>`) as a lazy line of
+    it, so it drew a fence that markdown-it reads inside an HTML block. Both tests (a
+    paragraph's end, a line that is no lazy line) now count the indentation in columns.
+    The sweep writes tabs after the marks of its lines of text too: 3 of 30,000 documents
+    showed this, none after.
+17. **Every marker with its partner, the same on a second run**: where an
+    earlier block's new region and a later block's own region (item 10) start at one
+    line, the sync applied the insertion first and the rewrite of the region then took
+    the new lines away, leaving a stray `<!-- suiren:end -->`; the rewrite now goes first.
+    A region rewritten on the document's first line kept the byte order mark on each of
+    its lines; it stays on the first alone. Of 30,000 sweep documents, 13 failed before
+    and 1 after: a region outside the block's containers (a list item's block, then the
+    region at the top) is still taken and written into them, which can turn the lines
+    after it into the item's (an indented fence becomes a block). Refusing such a region
+    changed 18 of 6,000 documents that work today, so it is left open.
+

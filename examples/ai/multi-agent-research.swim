@@ -1,0 +1,21 @@
+swimlane screen
+# Multi-agent research with a critic and the user in the loop
+US = User
+OR = Orchestrator agent
+RS = Research agents
+CR = Critic agent
+KB = Knowledge base
+
+US: (Ask a question) --> OR: Split into sub-questions --> OR: [= Dispatch =]
+OR: [= Dispatch =] --> {
+  RS: Search papers
+  Search the web
+  KB: Query the internal wiki
+} --> OR: [= Gather =]
+OR: [= Gather =] --> OR: Draft an answer with sources --> CR: <Every claim supported?>
+CR: <Every claim supported?> --no--> OR: Split into sub-questions
+CR: <Every claim supported?> --yes--> US: <Answer useful?>
+US: <Answer useful?> --yes--> US: ((Done))
+US: <Answer useful?> --refine--> OR: Split into sub-questions
+OR: Draft an answer with sources ..> KB: [(Answer cache)]
+legend ..> = Stored for later questions

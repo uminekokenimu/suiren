@@ -1,0 +1,308 @@
+# suiren
+
+> suiren turns a short text into an SVG swimlane diagram: lanes are who does the work, steps and arrows are what they do and in which order. This page is all you need to write a valid, readable diagram, check it, and fix it.
+
+## A complete diagram
+
+```swimlane
+# An order, from the customer to the warehouse and back
+C = Customer
+S = Sales
+W = Warehouse
+
+C: (Order) --> S: Check order --> <Complete?>
+S: <Complete?> --yes--> W: Pick items --> W: Ship --> C: ((Received))
+S: <Complete?> --no--> C: Fix order --> S: Check order
+```
+
+- `C = Customer` defines a lane: an alias, then the name shown. `C: (Order)` is a step: alias, colon, name.
+- `(…)` is a start, `((…))` an end, `<…>` a decision; `--yes-->` labels an arrow. `<Complete?>` without an alias is in the lane of the step before it.
+- `S: Check order` written again is the same step: branches merge and loops close that way (the arrow back is dashed).
+
+## Grammar
+
+One construct per line.
+
+| Line | Example | Meaning |
+|------|---------|---------|
+| First line (optional) | `swimlane horizontal screen numbered` | Any of `horizontal` (lanes as rows, flow to the right)/`vertical` (default: lanes as columns, flow downward), `document` (default)/`screen` (one step per row)/`overview` (packed), `numbered`; any order, each once. Only comments may precede it. |
+| Lane | `S = Sales` | Lanes stand in the order defined. |
+| Step | `S: Receive order` | Lane and name are its identity. |
+| Arrow | `C: Order --> S: Receive order` | From the first step to the second. |
+| Labeled arrow | `S: <Paid?> --yes--> W: Ship` | Spaces and Japanese are fine: `--差し戻し-->`. |
+| Chain | `C: (Order) --> S: Receive --> W: Ship` | One arrow per `-->`. |
+| Same lane | `S: Receive --> <Paid?> --> W: Ship` | Without `ALIAS:`, the lane of the step before. |
+| List | `S: Receive --> {` … `} --> W: Pack` | One member per line, no commas; arrows into and out of each. Without `ALIAS:`, a member takes the lane of the one above (the first: of the step before `{`). Either side may be left out. |
+| Standalone step | `W: ((Done))` | A step alone on a line. |
+| Phase | `phase Approval` | A band across all lanes for the steps below. |
+| Group | `group S, W = Our company` | A name above lanes that stand next to each other. |
+| Note | `note S: Receive order = Within 3 days` | Small text under the name; several lines, paragraphs. |
+| Emphasis | `mark W: Ship` | Thick outline, bold name. |
+| Title | `title Order handling` | Drawn in bold above the diagram; its accessible name. |
+| Link | `link S: [[ Credit check ]] = credit.svg` | Makes any step clickable (relative path, `http(s):`, `mailto:`). |
+| Legend | `legend ..> = Messages` | A key for one kind of arrow (any below, no label). |
+| Comment | `# text`, or ` # text` after a line | Ignored. `Item #1` and `C#` stay text. |
+
+`note`, `mark`, and `link` lines may stand anywhere outside a list, before or after the flow, and write the step with or without its shape (`note S: <Paid?> = …` = `note S: Paid? = …`).
+
+Shapes (the markers wrap the whole name; written once, a shape holds everywhere):
+
+| Write | Meaning |
+|-------|---------|
+| `S: Name` | Task (rectangle) |
+| `S: (Name)` | Start |
+| `S: ((Name))` | End |
+| `S: <Name?>` | Decision (diamond) |
+| `S: [= Name =]` | Fork or join bar of parallel work; drawn across its own lane and the lanes of its branches |
+| `S: [[ Name ]]` | Subprocess (another diagram) |
+| `S: [(Name)]` | Data store |
+| `S: [/Name/]` | Document |
+| `S: [@ Name @]` | Wait or deadline |
+| `S: [> Name >]` | Message sent or received |
+
+Arrows (a label goes inside: `--yes-->`, `..sync..>`, `==main==>`, `--rec---`, `<--ask-->`):
+
+| Write | Drawn | Use |
+|-------|-------|-----|
+| `-->` | Solid | Control flow |
+| `..>` | Dotted | Information, messages, signals |
+| `==>` | Thick | Main or material flow |
+| `---` | No head | A record or an association |
+| `<-->`, `<..>`, `<==>` | Heads at both ends | Request and reply, exchange |
+
+## Rules
+
+Valid:
+
+- Aliases are ASCII: a letter or `_`, then letters, digits, `_`. Names may be anything.
+- Define a lane before the first line that uses it.
+- The first step of every line names its lane (`S: …`).
+- A step is its lane plus its name, spelled exactly the same every time.
+- One shape per step (`S: <Paid?>` and `S: (Paid?)` is an error).
+- Keep `--`, `..`, `==` out of names: before an arrow they start one.
+- A step without `ALIAS:` whose name starts like `Word:` is read as lane `Word`; write the lane: `S: Note: check`.
+- A note's text begins at the first ` = ` (else the first `=`). Fork/join bars take no note and no mark.
+- A group's lanes are defined above its line and next to each other; a lane is in one group at most.
+- A step belongs to the phase under which it is first written, also mid-chain; a step alone on a line, to the phase above that line (alone under two: error).
+- One `title` line per diagram.
+- A list holds steps only, no nesting; a member may name another lane; a join bar may follow `}`.
+- A `.swim` file holds the diagram itself, with no code fence.
+
+Good:
+
+- Lanes are who does the work: a role, a department, a system.
+- Name steps short, verb and object (`Check order`); put details in a `note`.
+- Every flow begins at a start `(…)`, the event that sets it off, and every path ends at an end `((…))`. An end may still have an arrow out to a record (`C: ((Done)) --> C: [/Report/]`).
+- An arrow joins two steps. Draw a relation between lanes (a sync, a request) between two existing steps, `A: Send order <..sync..> B: Store order`; never invent steps to hold a line.
+- A decision is a question; label every branch; a line without a head (`---`) is no answer.
+- Write the main flow first, the exceptions after: the order of lines decides the drawing and the numbers.
+- A record (data store, document) goes beside the step that writes it, `S: Invoice --- S: [(Ledger)]`; another lane works too.
+- Say in words what a `mark` means.
+- Split a large process: an overview of subprocesses `[[ … ]]` that `link` to detail diagrams.
+
+## Common mistakes
+
+Each line below stands under these lanes; a line that begins with `swimlane` goes above them. Several code spans in a cell are several lines.
+
+```text
+C = Customer
+S = Sales
+W = Warehouse
+```
+
+| Wrong | Right | What suiren does with the wrong form |
+|-------|-------|--------------------------------------|
+| `C: (Order) -> S: ((Paid))` | `C: (Order) --> S: ((Paid))` | Warning `looks-like-arrow`: the rest of the line is one name |
+| `C: (Order) => S: ((Paid))` | `C: (Order) ==> S: ((Paid))` | Warning `looks-like-arrow` |
+| `C: (注文) → S: ((出荷))` | `C: (注文) --> S: ((出荷))` | Warning `looks-like-arrow` |
+| `C: (Order) --> S: Ship <-- W: Pick` | `C: (Order) --> W: Pick --> S: ((Ship))` | Warning `looks-like-arrow`: no backward arrows; the rest is one name |
+| `C: (Order) --> S: <Paid?> -->\|yes\| W: ((Ship))` | `C: (Order) --> S: <Paid?> --yes--> W: ((Ship))` `S: <Paid?> --no--> C: ((Wait))` | Warning `looks-like-label` |
+| `C: [Start] --> S: ((Done))` | `C: (Start) --> S: ((Done))` | Warning `looks-like-shape`: a plain step named `[Start]` |
+| `C: (Order) --> S: {Paid?} --> W: ((Ship))` | `C: (Order) --> S: <Paid?> --yes--> W: ((Ship))` `S: <Paid?> --no--> C: ((Wait))` | Warning `looks-like-shape`: a plain step `{Paid?}` (`Check[x]` too) |
+| `C: (Order) --> S: Receive -- W: ((Pick))` | `C: (Order) --> S: Receive --> W: ((Pick))` | Warning `looks-like-arrow` (`...`, `===` too) |
+| `C: (Order) -- S: Pick --> W: ((Ship))` | `C: (Order) --> S: Pick --> W: ((Ship))` | Warning `looks-like-step`: one arrow labeled `S: Pick` (`<--` too) |
+| `C: (Order) --> S` | `C: (Order) --> S: ((Receive))` | Warning `looks-like-lane`: a step `S` of lane C |
+| `C: (Order) --> S: <Paid?> --> W: ((Ship))` `S: <Paid?> --no--> C: ((Wait))` | `C: (Order) --> S: <Paid?> --yes--> W: ((Ship))` `S: <Paid?> --no--> C: ((Wait))` | Note `unlabeled-branch` |
+| `C: (Order) --> S: Pre--check --> W: ((Ship))` | `C: (Order) --> S: Pre-check --> W: ((Ship))` | Silent: step `Pre`, then an arrow labeled `check` |
+| `C: （注文） --> S: ((出荷))` | `C: (注文) --> S: ((出荷))` | Warning `looks-like-shape`: full-width brackets are text |
+| `C: (依頼) --> S: チェックーー＞ W: ((完了))` | `C: (依頼) --> S: チェック --> W: ((完了))` | Warning `looks-like-arrow`: right after kana `ーー＞` is text |
+| `C：(注文) ーー＞ S：((出荷))` | `C: (注文) --> S: ((出荷))` | Same as the right form: `：` and `ーー＞` between spaces are read as typed |
+| `C: (Order) --> S: Pack` `S: pack --> W: ((Ship))` | `C: (Order) --> S: Pack` `S: Pack --> W: ((Ship))` | Warning `similar-names`: two steps |
+| `Customer: (Order) --> Sales: ((Paid))` | `C: (Order) --> S: ((Paid))` | Error: a display name is no alias |
+| `顧 = 顧客` | `K = 顧客` `K: (注文) --> S: ((受付))` | Error: aliases are ASCII |
+| `lane B: Billing` | `B = Billing` `C: (Order) --> B: ((Billed))` | Error |
+| `participant Billing` | `B = Billing` `C: (Order) --> B: ((Billed))` | Error |
+| `C -> S: Order` | `C: (Order) --> S: ((Receive))` | Error (`C => S: Order` too) |
+| `Order --> Paid` | `C: (Order) --> S: ((Paid))` | Error: no lane |
+| `flowchart TD` | `swimlane` | Error |
+| `swimlane LR` | `swimlane horizontal` | Error |
+| `` ```swimlane `` | `swimlane` | Error: no fence in a `.swim` file |
+| `C: (Order) --> B: ((Billed))` `B = Billing` | `B = Billing` `C: (Order) --> B: ((Billed))` | Error: lane used before defined |
+| `group C, W = Partners` | `group S, W = Us` | Error: `S` stands between |
+| `note S: Pack: in 2 days` | `note S: Pack = In 2 days` | Error: a note needs `=` |
+| `C: (Order) --> S: [= Split =]` `note S: [= Split =] = Both` | `C: (Order) --> S: [= Split =]` `note C: (Order) = Both` | Error: a bar takes no note (nor `mark`) |
+| `title Orders` `title Returns` | `title Orders and returns` | Error: one title |
+| `phase A` `W: ((Done))` `phase B` `W: ((Done))` | `phase A` `W: (Pick) --> W: ((Done))` `phase B` `W: ((Done))` | Error: alone under two phases |
+
+## Examples
+
+Approval in stages, in Japanese, with numbers, notes, and emphasis:
+
+```swimlane
+swimlane numbered
+title 稟議：備品の購入
+A = 申請者
+M = 課長
+F = 経理部
+
+phase 申請
+A: (購入が必要) --> A: 稟議書を作成
+note A: 稟議書を作成 = 見積書を2社分添付する
+
+phase 承認
+A: 稟議書を作成 --> M: <承認する?>
+M: <承認する?> --差し戻し--> A: 稟議書を修正 --> M: <承認する?>
+M: <承認する?> --承認--> F: <予算内?>
+M: <承認する?> --却下--> A: ((却下))
+
+phase 支払い
+F: <予算内?> --はい--> F: 発注して支払う --> A: ((受領))
+F: <予算内?> --いいえ--> A: ((却下))
+A: ((却下))   # alone on a line: the end stands in this phase
+note F: 発注して支払う = 10万円以上は部長の承認も要る
+mark F: 発注して支払う
+note F: 発注して支払う = 太枠：今回変更した手順
+```
+
+A release with parallel checks, lanes as rows:
+
+```swimlane
+swimlane horizontal
+title Release of a mobile app
+D = Developer
+CI = Build server
+Q = QA
+O = Release manager
+
+D: (Merge to main) ==> CI: Build ==> CI: [= Checks =]
+CI: [= Checks =] --> {
+  Unit tests
+  Q: Smoke test on devices
+  Accessibility review   # lane Q, like the member above
+} --> O: [= All passed =]
+O: [= All passed =] ==> O: <Ready?>
+O: <Ready?> --yes--> O: Publish to the store ==> D: ((Released))
+O: <Ready?> --no--> D: Fix defects --> CI: Build
+O: Publish to the store --> O: [@ Wait 24 h for crash reports @] --> O: ((Rollout done))
+legend ==> = The build
+legend --> = Checks and decisions
+```
+
+Systems that talk, for a screen, with a group, records, and a link:
+
+```swimlane
+swimlane screen
+# A payment between a shop and its bank
+title Online payment
+U = Customer
+A = Shop app
+P = Payment service
+B = Bank
+group A, P = Our systems
+
+U: (Pay) --> A: Create payment --> A: [[ Fraud check ]] --> A: <Authorized?>
+A: <Authorized?> --yes--> A: [/Receipt/] --> U: ((Paid))
+A: <Authorized?> --no--> U: ((Try another card))
+A: Create payment <--> P: Authorize
+P: Authorize ..card check..> B: Approve charge
+B: Approve charge ..> P: [> ChargeSettled >]
+P: Authorize --- P: [(Payment log)]
+link A: [[ Fraud check ]] = https://example.com/fraud-check.svg
+legend --> = Flow
+legend <--> = Request and reply
+legend ..> = Message
+legend --- = Record
+```
+
+## Check, fix, render
+
+```sh
+npx github:uminekokenimu/suiren check --json flow.swim   # or: suiren check --json flow.swim
+cat flow.swim | npx github:uminekokenimu/suiren check --json -
+npx github:uminekokenimu/suiren check --json README.md   # every swimlane block of a Markdown file
+```
+
+The output is a JSON array; an empty array `[]` means nothing was found. For `C: (Order) -> S: ((Paid))` under the lanes above, one of the entries is:
+
+```json
+{
+  "file": "<stdin>",
+  "line": 4,
+  "column": 1,
+  "severity": "warning",
+  "kind": "looks-like-arrow",
+  "message": "'Order) -> S: ((Paid)' in lane C is one step: '->' is no arrow; write -->",
+  "nodes": [
+    "C:Order) -> S: ((Paid)"
+  ],
+  "fixes": [
+    {
+      "title": "Write --> for '->'",
+      "preferred": true,
+      "edits": [
+        { "line": 4, "column": 12, "endLine": 4, "endColumn": 14, "text": "-->" }
+      ]
+    }
+  ]
+}
+```
+
+- `severity`: `error` (the text does not parse; nothing is drawn), `warning` (very likely a mistake), `note` (worth a look, sometimes intended).
+- `kind`, the complete list: errors `parse-error`, `unreadable`; findings `similar-names`, `variant-names`, `empty-lane`, `empty-phase`, `similar-phases`, `no-way-in`, `no-way-out`, `looks-like-arrow`, `looks-like-label`, `looks-like-shape`, `looks-like-lane`, `looks-like-step`, `unlabeled-branch`, `single-branch`, `closed-loop`, `repeated-answer`.
+- `line` and `column` count from 1 (absent when unknown); `nodes` are the steps concerned as `ALIAS:Name`; an error has no `nodes` and no `fixes`.
+- `fixes`: ways to resolve the finding, often none (`[]`), each with a `title`, `preferred` (very likely what was meant), and `edits`: replace the text from `line`:`column` up to `endLine`:`endColumn` (not included) by `text`.
+
+Exit status of `suiren check`:
+
+- `0`: no error and no warning (notes do not count)
+- `1`: an error or a warning; with `--strict`, also a note
+- `2`: the command line itself is wrong
+
+The loop: write, run the check, fix the first finding (an error first), and repeat until the list is empty. To apply a fix, make all of its edits together, from the last to the first, so that the positions of the others stay right; take a `preferred` fix unless you meant something else. Then check again: the other findings' positions have moved. When the list is empty, render:
+
+```sh
+npx github:uminekokenimu/suiren flow.swim                  # writes flow.svg next to it
+cat flow.swim | npx github:uminekokenimu/suiren - > flow.svg
+```
+
+In code (`import { checkDiagram, render } from "suiren"`): `checkDiagram(source)` returns the findings (without `file`), `render(source)` the SVG string; both throw `SwimlaneProcessingError` with `line` and `column` on an error.
+
+Without a command to run, check by eye:
+
+- Every lane is defined above its first use, with an ASCII alias, and has a step.
+- Every line's first step has `ALIAS:`; every arrow is `-->`, `..>`, `==>`, `---`, or one with `<` in front.
+- Each step is spelled identically wherever it is written, with one shape.
+- There is a start and an end; every step has an arrow in (except starts, records, timers, messages) and out (except ends, records, subprocesses, messages).
+- Each arrow out of a decision has its own answer.
+- Every loop has a way out: a decision that leaves it, or an end.
+
+## In Markdown
+
+Write the diagram in a fenced block whose info string is `swimlane`, optionally followed by a name (letters, digits, `-`, `_`) for the SVG file:
+
+````md
+```swimlane order-flow
+title Order handling
+C = Customer
+S = Sales
+C: (Order) --> S: ((Shipped))
+```
+````
+
+`npx github:uminekokenimu/suiren markdown README.md` writes the SVG files and an image link after each block. A `.swim` file holds the same text without the fence.
+
+## More
+
+- Full syntax: https://github.com/uminekokenimu/suiren/blob/main/docs/DSL.md
+- Patterns: https://github.com/uminekokenimu/suiren/blob/main/docs/COOKBOOK.md
+- Options, command line, Markdown: https://github.com/uminekokenimu/suiren/blob/main/docs/GUIDE.md

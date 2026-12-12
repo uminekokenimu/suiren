@@ -1,0 +1,31 @@
+/**
+ * The properties of test/sweeps.js over many seeds (the fast tier runs a few):
+ * the check, the scenarios, the policy, the difference of two versions, the
+ * columns of Markdown, and the command line. A failure names its seed.
+ */
+
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkProblems, cliProblems, diffProblems, markdownBlockProblems, markdownProblems, policyProblems, scenarioProblems } from "../sweeps.js";
+
+const seeds = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const sweep = (property, list) => list.flatMap((seed) => property(seed));
+
+describe("properties over random diagrams (heavy tier)", () => {
+  it("the check, 60 seeds, each with four damaged copies", () => assert.deepStrictEqual(sweep(checkProblems, seeds(1, 60)), []));
+  it("the scenarios, 200 seeds and a damaged copy of each", () => assert.deepStrictEqual(sweep(scenarioProblems, [...seeds(1, 200), 210]), []));
+  it("the policy, 3,000 small diagrams", () => assert.deepStrictEqual(sweep(policyProblems, seeds(1, 3000)), []));
+  it("the difference, 300 seeds", () => assert.deepStrictEqual(sweep(diffProblems, seeds(1, 300)), []));
+  it("the difference drawn, 60 seeds in both orientations", () => assert.deepStrictEqual(sweep((seed) => diffProblems(seed, { drawn: true }), seeds(1, 60)), []));
+  it("Markdown, 3,000 documents", () => assert.deepStrictEqual(sweep(markdownProblems, seeds(1, 3000)), []));
+  it("Markdown blocks against markdown-it, 6,000 documents (DD-107)", () => assert.deepStrictEqual(sweep(markdownBlockProblems, seeds(1, 6000)), []));
+  describe("the command line", () => {
+    let dir;
+    before(() => (dir = mkdtempSync(join(tmpdir(), "suiren-sweep-"))));
+    after(() => rmSync(dir, { recursive: true, force: true }));
+    it("40 seeds", () => assert.deepStrictEqual(sweep((seed) => cliProblems(seed, dir), seeds(1, 40)), []));
+  });
+});

@@ -1,0 +1,42 @@
+swimlane
+# Month-end close by working day
+SA = Sales
+PU = Purchasing
+WH = Warehouse
+HR = Payroll
+AC = Accounting
+CT = Controller
+DH = Department Heads
+CF = CFO
+
+phase Last day
+AC: (Announce the calendar) ..> SA: Invoice every shipment
+AC: (Announce the calendar) ..> PU: Enter supplier invoices
+AC: (Announce the calendar) ..> WH: Count the stock
+AC: (Announce the calendar) ..> HR: Run payroll
+PU: Enter supplier invoices --> PU: List goods received, not invoiced
+WH: Count the stock --> WH: Post count differences
+HR: Run payroll --> HR: Post the payroll journal
+
+phase Day 1
+SA: Invoice every shipment --> AC: Close receivables and payables
+PU: List goods received, not invoiced --> AC: Close receivables and payables
+WH: Post count differences --> AC: Close receivables and payables
+HR: Post the payroll journal --> AC: Close receivables and payables
+AC: Close receivables and payables --> AC: Reconcile the banks
+
+phase Day 2
+AC: Reconcile the banks --> AC: Run depreciation --> AC: Book accruals and deferrals --> AC: Revalue foreign currency
+
+phase Day 3
+AC: Revalue foreign currency --> AC: Allocate overheads --> AC: Trial balance --> CT: <Balances explained?>
+CT: <Balances explained?> --no--> AC: Correcting entries --> AC: Trial balance
+
+phase Day 4
+CT: <Balances explained?> --yes--> CT: Compare with budget ..> DH: Explain variances --> CT: Management report
+CT: Management report --> CF: <Sign off?>
+CF: <Sign off?> --changes--> AC: Correcting entries
+
+phase Day 5
+CF: <Sign off?> --approved--> AC: Lock the period --> CT: Report to the group --> CT: ((Closed))
+AC: Lock the period --- AC: [(General ledger)]

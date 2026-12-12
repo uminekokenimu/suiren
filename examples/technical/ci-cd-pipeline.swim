@@ -1,0 +1,19 @@
+swimlane horizontal
+# CI/CD pipeline: parallel jobs, retries, manual approval
+DEV = Developer
+CI = CI runner
+SEC = Security scan
+STG = Staging
+REL = Release manager
+PRD = Production
+DEV: (Push) --> CI: Build --> CI: [= Test =]
+CI: [= Test =] --> CI: Unit tests --> CI: [= Tests done =]
+CI: [= Test =] --> CI: Integration tests --> CI: [= Tests done =]
+CI: [= Test =] --> SEC: Dependency scan --> CI: [= Tests done =]
+CI: [= Tests done =] --> CI: <All green?>
+CI: <All green?> --no--> DEV: Fix --> CI: Build
+CI: <All green?> --yes--> STG: Deploy --> STG: Smoke test --> REL: <Approve?>
+REL: <Approve?> --no--> DEV: Fix
+REL: <Approve?> --yes--> PRD: Canary 5% --> PRD: <Errors up?>
+PRD: <Errors up?> --yes--> PRD: Roll back --> DEV: Fix
+PRD: <Errors up?> --no--> PRD: Full rollout --> PRD: ((Live))

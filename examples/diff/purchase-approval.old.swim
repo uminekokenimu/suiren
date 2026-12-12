@@ -1,0 +1,11 @@
+swimlane
+title Purchase approval
+# The version before the review (the pair of DD-090: suiren diff)
+R = Requester
+M = Manager
+P = Purchasing
+
+R: (Need an item) --> R: Write the request --> M: <Approve?>
+M: <Approve?> --no--> R: ((Request closed))
+M: <Approve?> --yes--> P: Check the budget --> P: Order the item
+P: Order the item --> R: ((Item received))

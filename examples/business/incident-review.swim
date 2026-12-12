@@ -1,0 +1,26 @@
+swimlane
+# Review after an incident (blameless post-incident review)
+IC = Incident Commander
+ENG = On-call Engineers
+OWN = Service Owner
+SRE = Reliability Team
+CS = Customer Support
+MGT = Engineering Management
+
+IC: (Incident resolved) --> IC: <Severity 1 or 2?>
+IC: <Severity 1 or 2?> --no--> IC: ((Closed with ticket notes))
+IC: <Severity 1 or 2?> --yes--> IC: Name the review owner --> OWN: [= Gather =]
+OWN: [= Gather =] --> ENG: Export chat and alerts --> OWN: [= Evidence =]
+OWN: [= Gather =] --> OWN: Collect deploys and changes --> OWN: [= Evidence =]
+OWN: [= Gather =] --> CS: Collect customer impact --> OWN: [= Evidence =]
+OWN: [= Evidence =] --> OWN: Draft the timeline --> ENG: <Timeline accurate?>
+ENG: <Timeline accurate?> --no--> OWN: Draft the timeline
+ENG: <Timeline accurate?> --yes--> SRE: Hold the review meeting --> SRE: Name contributing factors --> SRE: Propose actions --> OWN: <Owners and dates agreed?>
+OWN: <Owners and dates agreed?> --no--> SRE: Propose actions
+OWN: <Owners and dates agreed?> --yes--> OWN: [/Review document/] --> MGT: <Approve?>
+MGT: <Approve?> --changes--> OWN: [/Review document/]
+MGT: <Approve?> --approved--> SRE: Publish to engineering
+SRE: Publish to engineering ..> CS: ((Customer summary sent))
+SRE: Publish to engineering --> SRE: [(Action tracker)] --> SRE: [@ 30 days @] --> SRE: <Actions done?>
+SRE: <Actions done?> --no--> MGT: Escalate overdue actions --> SRE: [@ 30 days @]
+SRE: <Actions done?> --yes--> SRE: Verify the fixes held --> SRE: ((Review closed))

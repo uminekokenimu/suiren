@@ -1,0 +1,23 @@
+swimlane
+# Chemical batch plant: material flow with recycle and waste streams
+RM = Raw materials
+R1 = Reactor
+SEP = Separation
+QC = Quality lab
+PK = Packing
+WT = Waste treatment
+RM: (Feed A and B) ==> R1: Charge reactor ==> R1: React 80 °C ==> SEP: Distill
+SEP: Distill --> SEP: <Purity ≥ 99%?>
+SEP: <Purity ≥ 99%?> --no--> R1: Recycle to reactor ==> R1: React 80 °C
+SEP: <Purity ≥ 99%?> --yes--> QC: Sample --> QC: <Spec OK?>
+QC: <Spec OK?> --yes--> PK: Fill drums ==> PK: ((Ship))
+QC: <Spec OK?> --no--> SEP: Distill
+SEP: Distill ==> WT: Bottoms to waste
+R1: React 80 °C ==> WT: Off-gas scrubber
+WT: Bottoms to waste ==> WT: Neutralize ==> WT: ((Discharge))
+WT: Off-gas scrubber ==> WT: Neutralize
+QC: Sample ..> QC: [/Certificate/] ..> PK: Fill drums
+
+legend ==> = Material
+legend --> = Decisions and handling
+legend ..> = Documents

@@ -1,0 +1,31 @@
+# Example GitHub Actions workflow (copy to .github/workflows/ in your repository):
+# renders the ```swimlane code blocks of your Markdown files to SVG files and
+# commits them, so diagrams on GitHub always match their source.
+name: Swimlane diagrams
+
+on:
+  push:
+    paths: ["**.md"]
+
+permissions:
+  contents: write
+
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Render diagrams
+        run: npx --yes github:uminekokenimu/suiren markdown README.md docs/*.md
+      - name: Commit updated diagrams
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Update swimlane diagrams"
+            git push
+          fi

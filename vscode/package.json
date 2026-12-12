@@ -1,0 +1,325 @@
+{
+  "name": "suiren-swimlane",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "uminekokenimu",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uminekokenimu/suiren.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "swimlane",
+    "diagram",
+    "markdown",
+    "flowchart",
+    "svg"
+  ],
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onLanguage:swimlane",
+    "onLanguage:markdown",
+    "onWebviewPanel:suiren.preview"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "swimlane",
+        "aliases": [
+          "Swimlane",
+          "swimlane"
+        ],
+        "extensions": [
+          ".swim"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "swimlane",
+        "scopeName": "source.swimlane",
+        "path": "./syntaxes/swimlane.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.swimlane.codeblock",
+        "path": "./syntaxes/swimlane-markdown.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.swimlane": "swimlane"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "suiren.showPreview",
+        "title": "%command.showPreview.title%",
+        "category": "Suiren",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "suiren.showPreviewToSide",
+        "title": "%command.showPreviewToSide.title%",
+        "category": "Suiren",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "suiren.saveAsSvg",
+        "title": "%command.saveAsSvg.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.saveAsPng",
+        "title": "%command.saveAsPng.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.showScenarios",
+        "title": "%command.showScenarios.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.compareWithHead",
+        "title": "%command.compareWithHead.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.preview.zoomIn",
+        "title": "%command.preview.zoomIn.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.preview.zoomOut",
+        "title": "%command.preview.zoomOut.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.preview.resetZoom",
+        "title": "%command.preview.resetZoom.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.preview.zoomToFit",
+        "title": "%command.preview.zoomToFit.title%",
+        "category": "Suiren"
+      },
+      {
+        "command": "suiren.preview.zoomToWidth",
+        "title": "%command.preview.zoomToWidth.title%",
+        "category": "Suiren"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "suiren.showPreviewToSide",
+          "when": "editorLangId == swimlane",
+          "group": "navigation"
+        },
+        {
+          "command": "suiren.saveAsSvg",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'",
+          "group": "suiren@1"
+        },
+        {
+          "command": "suiren.saveAsPng",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'",
+          "group": "suiren@2"
+        },
+        {
+          "command": "suiren.showScenarios",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'",
+          "group": "suiren@3"
+        },
+        {
+          "command": "suiren.compareWithHead",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'",
+          "group": "suiren@4"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "suiren.showPreview",
+          "when": "resourceExtname == .swim",
+          "group": "navigation"
+        },
+        {
+          "command": "suiren.saveAsSvg",
+          "when": "resourceExtname == .swim",
+          "group": "suiren@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "suiren.showPreview",
+          "when": "editorLangId == swimlane"
+        },
+        {
+          "command": "suiren.showPreviewToSide",
+          "when": "editorLangId == swimlane"
+        },
+        {
+          "command": "suiren.saveAsSvg",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.saveAsPng",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.showScenarios",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.compareWithHead",
+          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.preview.zoomIn",
+          "when": "activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.preview.zoomOut",
+          "when": "activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.preview.resetZoom",
+          "when": "activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.preview.zoomToFit",
+          "when": "activeWebviewPanelId == 'suiren.preview'"
+        },
+        {
+          "command": "suiren.preview.zoomToWidth",
+          "when": "activeWebviewPanelId == 'suiren.preview'"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "suiren.showPreviewToSide",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorLangId == swimlane"
+      },
+      {
+        "command": "suiren.showPreview",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "editorLangId == swimlane"
+      },
+      {
+        "command": "suiren.preview.zoomIn",
+        "key": "ctrl+=",
+        "mac": "cmd+=",
+        "when": "activeWebviewPanelId == 'suiren.preview'"
+      },
+      {
+        "command": "suiren.preview.zoomOut",
+        "key": "ctrl+-",
+        "mac": "cmd+-",
+        "when": "activeWebviewPanelId == 'suiren.preview'"
+      },
+      {
+        "command": "suiren.preview.resetZoom",
+        "key": "ctrl+0",
+        "mac": "cmd+0",
+        "when": "activeWebviewPanelId == 'suiren.preview'"
+      }
+    ],
+    "markdown.markdownItPlugins": true,
+    "markdown.previewScripts": [
+      "./dist/preview.js"
+    ],
+    "configuration": {
+      "title": "%configuration.title%",
+      "properties": {
+        "suiren.mode": {
+          "type": "string",
+          "enum": [
+            "document",
+            "screen",
+            "overview"
+          ],
+          "enumDescriptions": [
+            "%setting.mode.enum.document%",
+            "%setting.mode.enum.screen%",
+            "%setting.mode.enum.overview%"
+          ],
+          "default": "document",
+          "description": "%setting.mode.description%"
+        },
+        "suiren.theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "light",
+            "dark"
+          ],
+          "default": "auto",
+          "description": "%setting.theme.description%"
+        },
+        "suiren.interactive": {
+          "type": "boolean",
+          "default": true,
+          "description": "%setting.interactive.description%"
+        },
+        "suiren.problems": {
+          "type": "string",
+          "enum": [
+            "all",
+            "warnings",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%setting.problems.enum.all%",
+            "%setting.problems.enum.warnings%",
+            "%setting.problems.enum.off%"
+          ],
+          "default": "all",
+          "description": "%setting.problems.description%"
+        },
+        "suiren.preview.scrollPreviewWithEditor": {
+          "type": "boolean",
+          "default": true,
+          "description": "%setting.preview.scrollPreviewWithEditor.description%"
+        },
+        "suiren.preview.scrollEditorWithPreview": {
+          "type": "boolean",
+          "default": true,
+          "description": "%setting.preview.scrollEditorWithPreview.description%"
+        },
+        "suiren.preview.markEditorSelection": {
+          "type": "boolean",
+          "default": true,
+          "description": "%setting.preview.markEditorSelection.description%"
+        },
+        "suiren.export.pngScale": {
+          "type": "number",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 4,
+          "description": "%setting.export.pngScale.description%"
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[swimlane]": {
+        "editor.acceptSuggestionOnEnter": "off"
+      }
+    }
+  }
+}

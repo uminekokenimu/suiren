@@ -1,0 +1,7 @@
+prepare.mjs
+webview-main.js
+preview-main.js
+zoom.js
+*.vsix
+# Left by an interrupted prepare.mjs
+dist/*.tmp

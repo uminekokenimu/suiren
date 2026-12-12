@@ -1,0 +1,15 @@
+swimlane
+# OAuth 2.0 authorization code flow with PKCE (protocol: many back-and-forth messages)
+U = User
+B = Browser
+A = App server
+S = Auth server
+R = Resource API
+U: (Click login) --> B: Open app --> A: Create verifier --> B: Redirect to /authorize
+B: Redirect to /authorize --> S: Show login --> U: Enter password --> S: <Valid?>
+S: <Valid?> --no--> S: Show login
+S: <Valid?> --yes--> S: Issue code --> B: Redirect with code --> A: Exchange code --> S: <Verifier OK?>
+S: <Verifier OK?> --no--> A: Show error --> B: Error page
+S: <Verifier OK?> --yes--> S: Issue tokens --> A: Store tokens --> R: Call API --> R: <Token valid?>
+R: <Token valid?> --expired--> A: Refresh token --> S: Issue tokens
+R: <Token valid?> --ok--> R: Return data --> A: Render page --> B: Show page --> U: ((Signed in))

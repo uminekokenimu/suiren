@@ -1,0 +1,29 @@
+swimlane numbered
+title Notes, numbers, and marks on every shape: name and note must fit each one, also marked and bold
+# DD-078 to DD-080, and a title that wraps (DD-081)
+A = Applicant
+O = Office 窓口
+A: (Apply) --> O: Receive the application form --> O: <Complete?>
+O: <Complete?> --no--> A: [@ Wait 14 days @] --> O: Receive the application form
+O: <Complete?> --yes--> O: [[ Register ]] --> O: [> Notify the applicant >] --> A: [/ Certificate /]
+O: [[ Register ]] --- O: [( Register of residents )]
+A: [/ Certificate /] --> A: ((Done))
+note A: (Apply) = Online or at the counter
+note O: Receive the application form = Bring the residence card, the moving-out certificate, and a seal
+note O: Receive the application form = 本人確認書類、マイナンバーカード
+note O: <Complete?> = Checked against list B-7
+note A: [@ Wait 14 days @] = 14日以内に再提出
+note O: [[ Register ]] = Clerk on duty, by 17:00
+note O: [> Notify the applicant >] = By mail; WWWWWWWWWW
+note A: [/ Certificate /] = Form A-12 <copy> & "original"
+note O: [( Register of residents )] = 住民基本台帳
+note A: ((Done)) = Archived for five years
+mark A: (Apply)
+mark O: Receive the application form
+mark O: <Complete?>
+mark A: [@ Wait 14 days @]
+mark O: [[ Register ]]
+mark O: [> Notify the applicant >]
+mark A: [/ Certificate /]
+mark O: [( Register of residents )]
+mark A: ((Done))

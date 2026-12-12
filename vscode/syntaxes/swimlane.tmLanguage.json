@@ -1,0 +1,580 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Swimlane",
+  "scopeName": "source.swimlane",
+  "fileTypes": [
+    "swim"
+  ],
+  "patterns": [
+    {
+      "include": "#comment-line"
+    },
+    {
+      "include": "#header"
+    },
+    {
+      "include": "#legend"
+    },
+    {
+      "include": "#title"
+    },
+    {
+      "include": "#phase"
+    },
+    {
+      "include": "#group"
+    },
+    {
+      "include": "#link"
+    },
+    {
+      "include": "#note"
+    },
+    {
+      "include": "#mark"
+    },
+    {
+      "include": "#lane"
+    },
+    {
+      "include": "#list-close"
+    },
+    {
+      "include": "#flow"
+    }
+  ],
+  "repository": {
+    "comment-line": {
+      "name": "comment.line.number-sign.swimlane",
+      "match": "^\\s*([#＃]).*$",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.comment.swimlane"
+        }
+      }
+    },
+    "comment-inline": {
+      "name": "comment.line.number-sign.swimlane",
+      "match": "(?<=\\s)([#＃])(?=\\s|$).*$",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.comment.swimlane"
+        }
+      }
+    },
+    "header": {
+      "comment": "The first line: swimlane and the orientation, mode, and numbered words (DD-043, DD-049, DD-079)",
+      "match": "(?i)^\\s*(swimlane)((?:\\s+(?:horizontal|vertical|document|screen|overview|numbered))*)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.header.swimlane"
+        },
+        "2": {
+          "name": "constant.language.option.swimlane"
+        }
+      }
+    },
+    "legend": {
+      "comment": "legend ARROW = Meaning (DD-048)",
+      "match": "^\\s*(legend)\\s+(<?(?:-->|---|\\.\\.>|==>))\\s*(=)\\s*(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.legend.swimlane"
+        },
+        "2": {
+          "name": "keyword.control.flow.swimlane"
+        },
+        "3": {
+          "name": "keyword.operator.assignment.swimlane"
+        },
+        "4": {
+          "name": "string.unquoted.legend.swimlane"
+        }
+      }
+    },
+    "title": {
+      "comment": "title Text (DD-081); before = or : the word is a lane's alias",
+      "match": "^\\s*(title)\\s+(?![=＝:：])(\\S.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.title.swimlane"
+        },
+        "2": {
+          "name": "markup.heading.title.swimlane"
+        }
+      }
+    },
+    "phase": {
+      "comment": "phase Name (DD-075); before = or : the word is a lane's alias",
+      "match": "^\\s*(phase)\\s+(?![=＝:：])(\\S.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.phase.swimlane"
+        },
+        "2": {
+          "name": "entity.name.section.phase.swimlane"
+        }
+      }
+    },
+    "group": {
+      "comment": "group ALIAS, ALIAS = Name (DD-076)",
+      "match": "^\\s*(group)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\s*[,，、]\\s*[A-Za-z_][A-Za-z0-9_]*)*)\\s*([=＝])\\s*(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.group.swimlane"
+        },
+        "2": {
+          "patterns": [
+            {
+              "match": "[A-Za-z_][A-Za-z0-9_]*",
+              "name": "entity.name.type.lane.swimlane"
+            },
+            {
+              "match": "[,，、]",
+              "name": "punctuation.separator.group.swimlane"
+            }
+          ]
+        },
+        "3": {
+          "name": "keyword.operator.assignment.swimlane"
+        },
+        "4": {
+          "name": "string.unquoted.group-title.swimlane"
+        }
+      }
+    },
+    "link": {
+      "comment": "link ALIAS: Name = target; the target is the last word (DD-024)",
+      "match": "^\\s*(link)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:)\\s*(.+?)\\s*(=)\\s*(\\S+)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.link.swimlane"
+        },
+        "2": {
+          "name": "entity.name.type.lane.swimlane"
+        },
+        "3": {
+          "name": "punctuation.separator.lane.swimlane"
+        },
+        "5": {
+          "name": "keyword.operator.assignment.swimlane"
+        },
+        "6": {
+          "name": "markup.underline.link.swimlane"
+        }
+      }
+    },
+    "note": {
+      "comment": "note ALIAS: Name = Text (DD-078): the text begins at the first = between spaces, else at the first =",
+      "patterns": [
+        {
+          "match": "^\\s*(note)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*([:：])\\s*(.+?)\\s+([=＝])\\s+(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.note.swimlane"
+            },
+            "2": {
+              "name": "entity.name.type.lane.swimlane"
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.swimlane"
+            },
+            "6": {
+              "name": "string.unquoted.note.swimlane"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(note)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*([:：])\\s*(.+?)\\s*([=＝])\\s*(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.note.swimlane"
+            },
+            "2": {
+              "name": "entity.name.type.lane.swimlane"
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.swimlane"
+            },
+            "6": {
+              "name": "string.unquoted.note.swimlane"
+            }
+          }
+        }
+      ]
+    },
+    "mark": {
+      "comment": "mark ALIAS: Name (DD-080)",
+      "match": "^\\s*(mark)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*([:：])\\s*(.+?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.mark.swimlane"
+        },
+        "2": {
+          "name": "entity.name.type.lane.swimlane"
+        },
+        "3": {
+          "name": "punctuation.separator.lane.swimlane"
+        }
+      }
+    },
+    "lane": {
+      "comment": "ALIAS = Display name",
+      "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*([=＝])\\s*(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "entity.name.type.lane.swimlane"
+        },
+        "2": {
+          "name": "keyword.operator.assignment.swimlane"
+        },
+        "3": {
+          "name": "string.unquoted.lane-title.swimlane"
+        }
+      }
+    },
+    "list-close": {
+      "match": "^\\s*([}｝])",
+      "captures": {
+        "1": {
+          "name": "punctuation.section.braces.end.swimlane"
+        }
+      }
+    },
+    "flow": {
+      "patterns": [
+        {
+          "include": "#comment-inline"
+        },
+        {
+          "include": "#lane-ref"
+        },
+        {
+          "include": "#shapes"
+        },
+        {
+          "include": "#arrows"
+        },
+        {
+          "include": "#list-open"
+        }
+      ]
+    },
+    "lane-ref": {
+      "comment": "ALIAS: at the start of a line or after an arrow",
+      "match": "(?:^|(?<=-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)([A-Za-z_][A-Za-z0-9_]*)(\\s*)([:：])",
+      "captures": {
+        "2": {
+          "name": "entity.name.type.lane.swimlane"
+        },
+        "4": {
+          "name": "punctuation.separator.lane.swimlane"
+        }
+      }
+    },
+    "shapes": {
+      "comment": "A shape marker around a whole node name (more specific forms first)",
+      "patterns": [
+        {
+          "name": "meta.shape.end.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\(\\()(.+?)(\\)\\))(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.end.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.end.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.end.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.start.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\()(.+?)(\\))(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.start.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.start.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.start.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.parallel.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\[=)(.+?)(=\\])(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.parallel.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.parallel.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.parallel.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.subprocess.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\[\\[)(.+?)(\\]\\])(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.subprocess.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.subprocess.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.subprocess.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.datastore.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\[\\()(.+?)(\\)\\])(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.datastore.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.datastore.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.datastore.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.document.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\[/)(.+?)(/\\])(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.document.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.document.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.document.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.timer.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\[@)(.+?)(@\\])(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.timer.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.timer.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.timer.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.message.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(\\[>)(.+?)(>\\])(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.message.begin.swimlane"
+            },
+            "3": {
+              "name": "meta.name.message.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.message.end.swimlane"
+            }
+          }
+        },
+        {
+          "name": "meta.shape.decision.swimlane",
+          "match": "(?:^|(?<=:|：|-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)(<)(.+?)(>)(?=\\s*$|\\s+[#＃](?:\\s|$)|\\s*[<＜]?(?:--|\\.\\.|==|ーー|－－|＝＝|。。|．．)|\\s*[{｛]\\s*$)",
+          "captures": {
+            "2": {
+              "name": "storage.type.shape.decision.begin.swimlane"
+            },
+            "3": {
+              "name": "entity.name.decision.swimlane"
+            },
+            "4": {
+              "name": "storage.type.shape.decision.end.swimlane"
+            }
+          }
+        }
+      ]
+    },
+    "arrows": {
+      "comment": "-->, ..>, ==>, ---, a label inside (--Label-->), < in front for heads at both ends (DD-048); arrows typed in full width (ーー＞, ＝＝＞, 。。＞) are read as the half-width ones (DD-065)",
+      "patterns": [
+        {
+          "match": "(<)?(--)(?![->])(.+?)(-->|---)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.swimlane"
+            },
+            "2": {
+              "name": "keyword.control.flow.swimlane"
+            },
+            "3": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "4": {
+              "name": "keyword.control.flow.swimlane"
+            }
+          }
+        },
+        {
+          "match": "(<)?(\\.\\.)(?![.>])(.+?)(\\.\\.>)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.dotted.swimlane"
+            },
+            "2": {
+              "name": "keyword.control.flow.dotted.swimlane"
+            },
+            "3": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "4": {
+              "name": "keyword.control.flow.dotted.swimlane"
+            }
+          }
+        },
+        {
+          "match": "(<)?(==)(?![=>])(.+?)(==>)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.thick.swimlane"
+            },
+            "2": {
+              "name": "keyword.control.flow.thick.swimlane"
+            },
+            "3": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "4": {
+              "name": "keyword.control.flow.thick.swimlane"
+            }
+          }
+        },
+        {
+          "name": "keyword.control.flow.dotted.swimlane",
+          "match": "<?\\.\\.>"
+        },
+        {
+          "name": "keyword.control.flow.thick.swimlane",
+          "match": "<?==>"
+        },
+        {
+          "name": "keyword.control.flow.swimlane",
+          "match": "<?(?:-->|---)"
+        },
+        {
+          "match": "(?<=\\s)([<＜]?ーー)(?![-ー－>＞])(.+?)(ーー[>＞]|ーーー(?![-ー－>＞]))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.swimlane"
+            },
+            "2": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "3": {
+              "name": "keyword.control.flow.swimlane"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\s)([<＜]?－－)(?![-ー－>＞])(.+?)(－－[>＞]|－－－(?![-ー－>＞]))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.swimlane"
+            },
+            "2": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "3": {
+              "name": "keyword.control.flow.swimlane"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\s)([<＜]?--)(?![-ー－>＞])(.+?)((?:ーー|－－)[>＞])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.swimlane"
+            },
+            "2": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "3": {
+              "name": "keyword.control.flow.swimlane"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\s)([<＜]?[=＝]{2})(?![=＝>＞])(.+?)([=＝]{2}[>＞])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.thick.swimlane"
+            },
+            "2": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "3": {
+              "name": "keyword.control.flow.thick.swimlane"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\s)([<＜]?[.．。]{2})(?![.．。>＞])(.+?)([.．。]{2}[>＞])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.dotted.swimlane"
+            },
+            "2": {
+              "name": "string.unquoted.label.swimlane"
+            },
+            "3": {
+              "name": "keyword.control.flow.dotted.swimlane"
+            }
+          }
+        },
+        {
+          "name": "keyword.control.flow.dotted.swimlane",
+          "match": "[<＜]?[.．。]{2}[>＞]"
+        },
+        {
+          "name": "keyword.control.flow.thick.swimlane",
+          "match": "[<＜]?[=＝]{2}[>＞]"
+        },
+        {
+          "name": "keyword.control.flow.swimlane",
+          "match": "[<＜]?(?:--|(?<![\\x{3041}-\\x{30ff}])ーー|－－)[>＞]|(?<=\\s)(?:ーーー|－－－)(?=\\s)"
+        }
+      ]
+    },
+    "list-open": {
+      "match": "([{｛])(?=\\s*$|\\s+[#＃](?:\\s|$))",
+      "captures": {
+        "1": {
+          "name": "punctuation.section.braces.begin.swimlane"
+        }
+      }
+    }
+  }
+}

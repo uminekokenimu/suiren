@@ -1,0 +1,26 @@
+swimlane
+# Procure-to-pay: purchase request through vendor payment
+R = Requester
+D = Department Head
+P = Purchasing
+V = Vendor
+W = Warehouse
+A = Accounts Payable
+T = Treasury
+
+R: Create Purchase Request --> D: <Approve Request?>
+D: <Approve Request?> --No--> R: Revise Request --> D: <Approve Request?>
+D: <Approve Request?> --Yes--> P: <Amount over 1M JPY?>
+P: <Amount over 1M JPY?> --Yes--> P: Request 3 Quotes --> V: Submit Quote --> P: Select Vendor
+P: <Amount over 1M JPY?> --No--> P: Select Vendor
+P: Select Vendor --> P: Issue Purchase Order --> V: Confirm Order --> V: Ship Goods
+V: Ship Goods --> W: Receive Goods --> W: <Inspection OK?>
+W: <Inspection OK?> --No--> V: Replace Goods --> W: Receive Goods
+W: <Inspection OK?> --Yes--> W: Record Receipt
+V: Ship Goods --> V: Send Invoice --> A: <3-Way Match OK?>
+W: Record Receipt --> A: <3-Way Match OK?>
+A: <3-Way Match OK?> --No--> P: Resolve Discrepancy --> A: <3-Way Match OK?>
+A: <3-Way Match OK?> --Yes--> A: Schedule Payment --> T: Execute Payment --> A: Close Invoice
+# Changed in this revision: quotes above 1M JPY, and who resolves a failed match
+mark P: Request 3 Quotes
+mark P: Resolve Discrepancy

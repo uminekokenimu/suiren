@@ -1,0 +1,17 @@
+swimlane horizontal
+# Software release with parallel checks (horizontal lanes)
+DEV = Developer
+CI = CI pipeline
+QA = QA team
+OPS = Operations
+PM = Product manager
+
+DEV: (Feature done) --> DEV: Open pull request --> CI: [= Checks =]
+CI: [= Checks =] --> CI: Unit tests --> CI: [= All green =]
+CI: [= Checks =] --> CI: Lint and types --> CI: [= All green =]
+CI: [= Checks =] --> QA: Exploratory test --> CI: [= All green =]
+CI: [= All green =] --> PM: <Release now?>
+PM: <Release now?> --wait--> PM: Schedule release window --> OPS: Deploy to production
+PM: <Release now?> --yes--> OPS: Deploy to production --> OPS: <Healthy?>
+OPS: <Healthy?> --no--> OPS: Roll back --> DEV: Fix --> DEV: Open pull request
+OPS: <Healthy?> --yes--> PM: Announce --> PM: ((Released))

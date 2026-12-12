@@ -1,0 +1,319 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-n8dw1d" class="suiren-diagram suiren-theme-light" width="2520" height="1278" viewBox="-70 0 2520 1278" role="img" aria-labelledby="suiren-n8dw1d-title suiren-n8dw1d-desc">
+  <title id="suiren-n8dw1d-title">ringi</title>
+  <desc id="suiren-n8dw1d-desc">Swimlane diagram with 8 lanes: 起案者; 係長; 課長; 経理部; 部長; 担当役員; 社長; 総務部. 4 phases: 起案; 回付; 決裁; 決裁後. 17 steps and 27 connections.</desc>
+  <defs>
+    <marker id="suiren-n8dw1d-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+    <marker id="suiren-n8dw1d-arrowhead-start" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="0" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 10 0 L 0 4 L 10 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: 起案者 -->
+  <rect class="suiren-lane" x="0" y="0" width="238" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="238" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="222" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="119" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">起案者</text>
+  <!-- Lane: 係長 -->
+  <rect class="suiren-lane suiren-lane-alt" x="238" y="0" width="232" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="238" y="0" width="232" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="246" y="46" width="216" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="238" y1="50" x2="238" y2="1278" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="354" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">係長</text>
+  <!-- Lane: 課長 -->
+  <rect class="suiren-lane" x="470" y="0" width="406" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="470" y="0" width="406" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="478" y="46" width="390" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="470" y1="50" x2="470" y2="1278" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="673" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">課長</text>
+  <!-- Lane: 経理部 -->
+  <rect class="suiren-lane suiren-lane-alt" x="876" y="0" width="294" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="876" y="0" width="294" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="884" y="46" width="278" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="876" y1="50" x2="876" y2="1278" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1023" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">経理部</text>
+  <!-- Lane: 部長 -->
+  <rect class="suiren-lane" x="1170" y="0" width="416" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1170" y="0" width="416" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1178" y="46" width="400" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1170" y1="50" x2="1170" y2="1278" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1378" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">部長</text>
+  <!-- Lane: 担当役員 -->
+  <rect class="suiren-lane suiren-lane-alt" x="1586" y="0" width="232" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1586" y="0" width="232" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1594" y="46" width="216" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1586" y1="50" x2="1586" y2="1278" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1702" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">担当役員</text>
+  <!-- Lane: 社長 -->
+  <rect class="suiren-lane" x="1818" y="0" width="260" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1818" y="0" width="260" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1826" y="46" width="244" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1818" y1="50" x2="1818" y2="1278" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1948" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">社長</text>
+  <!-- Lane: 総務部 -->
+  <rect class="suiren-lane suiren-lane-alt" x="2078" y="0" width="372" height="1278" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="2078" y="0" width="372" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="2086" y="46" width="356" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="2078" y1="50" x2="2078" y2="1278" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="2264" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">総務部</text>
+  <g class="suiren-phases">
+    <rect class="suiren-phase-header" x="-70" y="0" width="70" height="1278" fill="#ffffff" />
+    <!-- Phase: 起案 -->
+    <rect class="suiren-phase-rule" x="-4" y="58" width="4" height="196" fill="#1f2328" />
+    <text class="suiren-phase-title" x="-37" y="75.9" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">起案</text>
+    <!-- Phase: 回付 -->
+    <line class="suiren-phase-line" x1="-70" y1="262" x2="2450" y2="262" stroke="#d1d9e0" stroke-width="1" />
+    <rect class="suiren-phase-rule" x="-4" y="270" width="4" height="260" fill="#1f2328" />
+    <text class="suiren-phase-title" x="-37" y="287.9" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">回付</text>
+    <!-- Phase: 決裁 -->
+    <line class="suiren-phase-line" x1="-70" y1="538" x2="2450" y2="538" stroke="#d1d9e0" stroke-width="1" />
+    <rect class="suiren-phase-rule" x="-4" y="546" width="4" height="312" fill="#1f2328" />
+    <text class="suiren-phase-title" x="-37" y="563.9" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">決裁</text>
+    <!-- Phase: 決裁後 -->
+    <line class="suiren-phase-line" x1="-70" y1="866" x2="2450" y2="866" stroke="#d1d9e0" stroke-width="1" />
+    <rect class="suiren-phase-rule" x="-4" y="874" width="4" height="396" fill="#1f2328" />
+    <text class="suiren-phase-title" x="-37" y="891.9" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">決裁後</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1">
+  <path class="suiren-edge" d="M 119 120 L 119 180" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2">
+  <path class="suiren-edge" d="M 169 200 L 348 200 Q 354 200 354 206 L 354 325" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n3">
+  <path class="suiren-edge" d="M 288 350 L 232 350 Q 226 350 226 356 L 226 470 Q 226 476 220 476 L 181 476" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="246" y="342" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="262" y="354" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">不備</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n4">
+  <path class="suiren-edge" d="M 420 350 L 520 350" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="430" y="342" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="446" y="354" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">確認</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n3">
+  <path class="suiren-edge" d="M 673 401 L 673 470 Q 673 476 667 476 L 646 476 M 636 476 L 181 476" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="677" y="419" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="699" y="431" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">差戻し</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n5">
+  <path class="suiren-edge" d="M 641 390.33 L 641 922 Q 641 928 635 928 L 179 928" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="625" y="400.33" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="641" y="412.33" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">否認</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n6">
+  <path class="suiren-edge" d="M 826 350 L 960 350" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="836" y="342" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="852" y="354" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">承認</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n3">
+  <path class="suiren-edge" d="M 991 362.3 L 991 408 Q 991 414 985 414 L 679 414 Q 673 414 673 420 L 673 470 Q 673 476 667 476 L 646 476 M 636 476 L 181 476" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="969" y="380.3" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="991" y="392.3" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">予算外</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n7">
+  <path class="suiren-edge" d="M 1023 375 L 1023 451" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1001" y="409" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1023" y="421" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">予算内</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n1">
+  <path class="suiren-edge suiren-edge-loop" d="M 119 456 L 119 220" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n7" data-to="n8">
+  <path class="suiren-edge" d="M 1120 476 L 1176 476 Q 1182 476 1182 482 L 1182 620 Q 1182 626 1188 626 L 1220 626" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1130" y="468" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1152" y="480" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">いいえ</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n8" data-to="n3">
+  <path class="suiren-edge suiren-edge-loop" d="M 151 456 L 151 280 Q 151 274 157 274 L 349 274 M 359 274 L 1372 274 Q 1378 274 1378 280 L 1378 575" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-start="url(#suiren-n8dw1d-arrowhead-start)" />
+  <rect class="suiren-edge-label-bg" x="1330" y="549" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1352" y="561" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">差戻し</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n8" data-to="n5">
+  <path class="suiren-edge" d="M 1346 666.67 L 1346 696 Q 1346 702 1340 702 L 1028 702 M 1018 702 L 647 702 Q 641 702 641 708 L 641 922 Q 641 928 635 928 L 179 928" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1330" y="676.67" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1346" y="688.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">否認</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n8" data-to="n9">
+  <path class="suiren-edge" d="M 1378 677 L 1378 753" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1362" y="711" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1378" y="723" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">承認</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n9" data-to="n10">
+  <path class="suiren-edge" d="M 1482 778 L 1636 778" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1492" y="770" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1514" y="782" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">いいえ</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n10" data-to="n3">
+  <path class="suiren-edge suiren-edge-loop" d="M 151 456 L 151 280 Q 151 274 157 274 L 349 274 M 359 274 L 1372 274 Q 1378 274 1378 280 L 1378 556 Q 1378 562 1384 562 L 1776 562 Q 1782 562 1782 568 L 1782 697 M 1782 707 L 1782 773 M 1782 783 L 1782 836 Q 1782 842 1776 842 L 1708 842 Q 1702 842 1702 836 L 1702 803" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-start="url(#suiren-n8dw1d-arrowhead-start)" />
+  <rect class="suiren-edge-label-bg" x="1680" y="813" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1702" y="825" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">差戻し</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n10" data-to="n5">
+  <path class="suiren-edge" d="M 1702 753 L 1702 708 Q 1702 702 1696 702 L 1383 702 M 1373 702 L 1028 702 M 1018 702 L 647 702 Q 641 702 641 708 L 641 922 Q 641 928 635 928 L 179 928" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1686" y="727" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1702" y="739" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">否認</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n10" data-to="n11">
+  <path class="suiren-edge" d="M 1768 778 L 1868 778" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1786" y="770" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1802" y="782" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">承認</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n11" data-to="n3">
+  <path class="suiren-edge suiren-edge-loop" d="M 151 456 L 151 280 Q 151 274 157 274 L 349 274 M 359 274 L 1372 274 Q 1378 274 1378 280 L 1378 556 Q 1378 562 1384 562 L 1776 562 Q 1782 562 1782 568 L 1782 697 M 1782 707 L 1782 773 M 1782 783 L 1782 836 Q 1782 842 1788 842 L 1942 842 Q 1948 842 1948 836 L 1948 829" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-start="url(#suiren-n8dw1d-arrowhead-start)" />
+  <rect class="suiren-edge-label-bg" x="1894" y="834" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1916" y="846" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">差戻し</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n11" data-to="n5">
+  <path class="suiren-edge" d="M 1948 727 L 1948 708 Q 1948 702 1942 702 L 1383 702 M 1373 702 L 1028 702 M 1018 702 L 647 702 Q 641 702 641 708 L 641 922 Q 641 928 635 928 L 179 928" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1906" y="694" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1922" y="706" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">否決</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n7" data-to="n12">
+  <path class="suiren-edge" d="M 1023 501 L 1023 836 Q 1023 842 1029 842 L 1372 842 Q 1378 842 1378 848 L 1378 922 Q 1378 928 1384 928 L 2128 928" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1007" y="511" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1023" y="523" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">はい</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n9" data-to="n12">
+  <path class="suiren-edge" d="M 1378 803 L 1378 922 Q 1378 928 1384 928 L 2128 928" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1362" y="813" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1378" y="825" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">はい</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n11" data-to="n12">
+  <path class="suiren-edge" d="M 2028 778 L 2140 778 Q 2146 778 2146 784 L 2146 908" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="2038" y="770" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="2054" y="782" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">決裁</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n12" data-to="n13">
+  <path class="suiren-edge suiren-edge-headless" d="M 2228 928 L 2300 928" fill="none" stroke="#59636e" stroke-width="1.5" />
+  </g>
+  <g class="suiren-edge-group" data-from="n12" data-to="n14">
+  <path class="suiren-edge suiren-edge-dotted" d="M 2146 948 L 2146 1022 Q 2146 1028 2140 1028 L 188 1028" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="1 3.5" stroke-linecap="round" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n14" data-to="n15">
+  <path class="suiren-edge" d="M 119 1048 L 119 1108" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n15" data-to="n16">
+  <path class="suiren-edge" d="M 119 1148 L 119 1208" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-n8dw1d-arrowhead)" />
+  </g>
+  <g class="suiren-junctions" aria-hidden="true">
+    <circle cx="226" cy="476" r="3" fill="#59636e" />
+    <circle cx="673" cy="414" r="3" fill="#59636e" />
+    <circle cx="1346" cy="702" r="3" fill="#59636e" />
+    <circle cx="641" cy="702" r="3" fill="#59636e" />
+    <circle cx="1782" cy="842" r="3" fill="#59636e" />
+    <circle cx="1378" cy="562" r="3" fill="#59636e" />
+    <circle cx="1702" cy="702" r="3" fill="#59636e" />
+    <circle cx="1378" cy="842" r="3" fill="#59636e" />
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="AP:起案">
+  <!-- Start: 起案 -->
+  <rect class="suiren-node-shadow" x="59" y="80" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-start" x="59" y="80" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="119" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-anchor="middle">起案</text>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="AP:稟議書">
+  <!-- Document: 稟議書 -->
+  <path class="suiren-node-shadow" d="M 69 180 L 169 180 L 169 215 C 144 205 94 225 69 215 Z" transform="translate(3 3)" fill="#d1d9e0" />
+  <path class="suiren-node suiren-document" d="M 69 180 L 169 180 L 169 215 C 144 205 94 225 69 215 Z" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="119" y="202.17" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">稟議書</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="SL:係長確認">
+  <!-- Decision: 係長確認 -->
+  <polygon class="suiren-node-shadow" points="354,325 420,350 354,375 288,350" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="354,325 420,350 354,375 288,350" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="354" y="354.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">係長確認</text>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="AP:修正・再提出">
+  <!-- Node: 修正・再提出 -->
+  <rect class="suiren-node-shadow" x="57" y="456" width="124" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="57" y="456" width="124" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="119" y="480.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">修正・再提出</text>
+  </g>
+  <g class="suiren-node-group" data-key="n4" data-id="MG:課長承認">
+  <!-- Decision: 課長承認 -->
+  <polygon class="suiren-node-shadow" points="673,299 826,350 673,401 520,350" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="673,299 826,350 673,401 520,350" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="673" y="341.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">課長承認</text>
+  <line class="suiren-note-rule" x1="601" y1="351" x2="745" y2="351" stroke="#1f2328" stroke-width="0.75" />
+  <text class="suiren-node-note" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle"><tspan x="673" y="368">100万円以下はここで決裁</tspan></text>
+  </g>
+  <g class="suiren-node-group" data-key="n5" data-id="AP:否決">
+  <!-- End: 否決 -->
+  <rect class="suiren-node-shadow" x="59" y="908" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="59" y="908" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="62.5" y="911.5" width="113" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="119" y="932.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-anchor="middle">否決</text>
+  </g>
+  <g class="suiren-node-group" data-key="n6" data-id="AC:予算内?">
+  <!-- Decision: 予算内? -->
+  <polygon class="suiren-node-shadow" points="1023,325 1086,350 1023,375 960,350" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1023,325 1086,350 1023,375 960,350" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1023" y="354.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">予算内?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n7" data-id="AC:100万円以下?">
+  <!-- Decision: 100万円以下? -->
+  <polygon class="suiren-node-shadow" points="1023,451 1120,476 1023,501 926,476" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1023,451 1120,476 1023,501 926,476" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1023" y="480.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">100万円以下?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n8" data-id="GM:部長承認">
+  <!-- Decision: 部長承認 -->
+  <polygon class="suiren-node-shadow" points="1378,575 1536,626 1378,677 1220,626" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1378,575 1536,626 1378,677 1220,626" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1378" y="617.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">部長承認</text>
+  <line class="suiren-note-rule" x1="1303" y1="627" x2="1453" y2="627" stroke="#1f2328" stroke-width="0.75" />
+  <text class="suiren-node-note" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle"><tspan x="1378" y="644">1000万円以下はここで決裁</tspan></text>
+  </g>
+  <g class="suiren-node-group" data-key="n9" data-id="GM:1000万円以下?">
+  <!-- Decision: 1000万円以下? -->
+  <polygon class="suiren-node-shadow" points="1378,753 1482,778 1378,803 1274,778" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1378,753 1482,778 1378,803 1274,778" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1378" y="782.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">1000万円以下?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n10" data-id="EX:役員承認">
+  <!-- Decision: 役員承認 -->
+  <polygon class="suiren-node-shadow" points="1702,753 1768,778 1702,803 1636,778" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1702,753 1768,778 1702,803 1636,778" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1702" y="782.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">役員承認</text>
+  </g>
+  <g class="suiren-node-group" data-key="n11" data-id="PR:社長決裁">
+  <!-- Decision: 社長決裁 -->
+  <polygon class="suiren-node-shadow" points="1948,727 2028,778 1948,829 1868,778" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1948,727 2028,778 1948,829 1868,778" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1948" y="769.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">社長決裁</text>
+  <line class="suiren-note-rule" x1="1915" y1="779" x2="1981" y2="779" stroke="#1f2328" stroke-width="0.75" />
+  <text class="suiren-node-note" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle"><tspan x="1948" y="796">1000万円超</tspan></text>
+  </g>
+  <g class="suiren-node-group" data-key="n12" data-id="GA:決裁登録">
+  <!-- Node: 決裁登録 -->
+  <rect class="suiren-node-shadow" x="2128" y="908" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="2128" y="908" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="2178" y="932.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">決裁登録</text>
+  </g>
+  <g class="suiren-node-group" data-key="n13" data-id="GA:稟議台帳">
+  <!-- Data store: 稟議台帳 -->
+  <path class="suiren-node-shadow" d="M 2300 909 L 2300 947 A 50 6 0 0 0 2400 947 L 2400 909 A 50 6 0 0 0 2300 909 Z" transform="translate(3 3)" fill="#d1d9e0" />
+  <path class="suiren-node suiren-datastore" d="M 2300 909 L 2300 947 A 50 6 0 0 0 2400 947 L 2400 909 A 50 6 0 0 0 2300 909 Z" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <ellipse class="suiren-node-detail suiren-node-cap" cx="2350" cy="909" rx="50" ry="6" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="2350" y="935.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">稟議台帳</text>
+  </g>
+  <g class="suiren-node-group" data-key="n14" data-id="AP:決裁通知の受領">
+  <!-- Node: 決裁通知の受領 -->
+  <rect class="suiren-node-shadow" x="50" y="1008" width="138" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="50" y="1008" width="138" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="119" y="1032.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">決裁通知の受領</text>
+  </g>
+  <g class="suiren-node-group" data-key="n15" data-id="AP:発注依頼">
+  <!-- Node: 発注依頼 -->
+  <rect class="suiren-node-shadow" x="69" y="1108" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="69" y="1108" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="119" y="1132.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">発注依頼</text>
+  </g>
+  <g class="suiren-node-group" data-key="n16" data-id="AP:完了">
+  <!-- End: 完了 -->
+  <rect class="suiren-node-shadow" x="59" y="1208" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="59" y="1208" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="62.5" y="1211.5" width="113" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="119" y="1232.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-anchor="middle">完了</text>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+swimlane
+# Narrow letters (DD-046): wide fonts such as Verdana draw i, l, f, t, and r
+# far wider than Helvetica does; the visual check also draws this in DejaVu Sans
+L = filing list of little lilies
+F = fill-in clerk
+L: (fill it in) --> L: illicit little filing list --still filling it, little by little--> F: little ill-fitting lilies, still filling
+F: little ill-fitting lilies, still filling --> F: <fill it in?>
+F: <fill it in?> --fill it--> L: lift it, tilt it, fit it
+F: <fill it in?> --if still ill-fitting--> F: refill
+F: refill --> L: lift it, tilt it, fit it --> L: ((filed))

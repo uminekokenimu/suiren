@@ -1,0 +1,20 @@
+swimlane
+# AI-assisted change: the plan as a diagram, checks before people review
+PO = Product owner
+AI = AI coding agent
+CI = CI
+RV = Reviewer
+RM = Release manager
+
+PO: (Issue written) --> AI: Draft the plan as a swimlane --> AI: Check the diagram --> PO: <Plan approved?>
+PO: <Plan approved?> --no--> AI: Draft the plan as a swimlane
+PO: <Plan approved?> --yes--> AI: Implement with tests --> AI: Run checks locally --> CI: Build and test --> CI: <Green?>
+CI: <Green?> --no--> AI: Fix from the CI log --> CI: Build and test
+CI: <Green?> --yes--> RV: Review the diff and the diagrams --> RV: <Changes requested?>
+RV: <Changes requested?> --yes--> AI: Address the review --> CI: Build and test
+RV: <Changes requested?> --no--> RM: <Approve the release?>
+RM: <Approve the release?> --no--> PO: ((Held for the next release))
+RM: <Approve the release?> --yes--> CI: Deploy --> PO: ((Released))
+AI: Implement with tests ..> CI: [(Agent log)]
+AI: Fix from the CI log ..> CI: [(Agent log)]
+legend ..> = Records

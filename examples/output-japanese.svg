@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-4fovg5" class="suiren-diagram suiren-theme-light" width="642" height="350" viewBox="0 0 642 350" role="img" aria-labelledby="suiren-4fovg5-title suiren-4fovg5-desc">
+  <title id="suiren-4fovg5-title">Swimlane diagram</title>
+  <desc id="suiren-4fovg5-desc">Swimlane diagram with 3 lanes: お客様; 営業部; 倉庫. 6 steps and 5 connections.</desc>
+  <defs>
+    <marker id="suiren-4fovg5-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: お客様 -->
+  <rect class="suiren-lane" x="0" y="0" width="200" height="350" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="200" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="184" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="100" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">お客様</text>
+  <!-- Lane: 営業部 -->
+  <rect class="suiren-lane suiren-lane-alt" x="200" y="0" width="232" height="350" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="200" y="0" width="232" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="208" y="46" width="216" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="200" y1="50" x2="200" y2="350" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="316" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">営業部</text>
+  <!-- Lane: 倉庫 -->
+  <rect class="suiren-lane" x="432" y="0" width="210" height="350" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="432" y="0" width="210" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="440" y="46" width="194" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="432" y1="50" x2="432" y2="350" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="537" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">倉庫</text>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1">
+  <path class="suiren-edge" d="M 150 100 L 266 100" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-4fovg5-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2">
+  <path class="suiren-edge" d="M 316 120 L 316 175" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-4fovg5-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n3">
+  <path class="suiren-edge" d="M 382 200 L 482 200" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-4fovg5-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="392" y="192" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="408" y="204" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">あり</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n4">
+  <path class="suiren-edge" d="M 505 220 L 505 294 Q 505 300 499 300 L 150 300" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-4fovg5-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n5">
+  <path class="suiren-edge" d="M 250 200 L 150 200" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-4fovg5-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="208" y="192" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="224" y="204" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">なし</text>
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="A:注文送信">
+  <!-- Node: 注文送信 -->
+  <rect class="suiren-node-shadow" x="50" y="80" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="50" y="80" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="100" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">注文送信</text>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="S:注文受付">
+  <!-- Node: 注文受付 -->
+  <rect class="suiren-node-shadow" x="266" y="80" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="266" y="80" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="316" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">注文受付</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="S:在庫確認">
+  <!-- Decision: 在庫確認 -->
+  <polygon class="suiren-node-shadow" points="316,175 382,200 316,225 250,200" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="316,175 382,200 316,225 250,200" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="316" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">在庫確認</text>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="W:ピッキング">
+  <!-- Node: ピッキング -->
+  <rect class="suiren-node-shadow" x="482" y="180" width="110" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="482" y="180" width="110" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="537" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">ピッキング</text>
+  </g>
+  <g class="suiren-node-group" data-key="n4" data-id="A:商品受取">
+  <!-- Node: 商品受取 -->
+  <rect class="suiren-node-shadow" x="50" y="280" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="50" y="280" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="100" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">商品受取</text>
+  </g>
+  <g class="suiren-node-group" data-key="n5" data-id="A:欠品通知">
+  <!-- Node: 欠品通知 -->
+  <rect class="suiren-node-shadow" x="50" y="180" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="50" y="180" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="100" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">欠品通知</text>
+  </g>
+</svg>

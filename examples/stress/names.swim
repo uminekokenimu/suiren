@@ -1,0 +1,12 @@
+swimlane
+# Names that are hard on XML (DD-059): double hyphens, markup, quotes, entities
+SE = Sales -- East
+RD = R&D <Lab>
+QA = "QA" & 'Test'
+SE: (Order <new>) --> RD: Check a < b && b > c --> QA: <Is "x" == 'y'?>
+QA: <Is "x" == 'y'?> --yes & no?--> SE: [[ &amp; &lt;b&gt; &#x3C; ]]
+QA: <Is "x" == 'y'?> --a--b--> RD: [(]]> CDATA end)]
+RD: Check a < b && b > c --> SE: Pre--check
+SE: [[ &amp; &lt;b&gt; &#x3C; ]] --> QA: ((Done 100%))
+SE: Sales -- note
+legend --> = Flow <main> & "more" -- text

@@ -1,0 +1,16 @@
+name: Feature request
+description: Something suiren should draw, check, or accept
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The diagram or the task, and where suiren stands in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could look
+      description: A sketch of the syntax, the option, or the drawing, if you have one.

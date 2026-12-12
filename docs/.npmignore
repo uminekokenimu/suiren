@@ -1,0 +1,3 @@
+# The package holds docs/llms.txt ("files" in package.json). npm adds the README of
+# every folder it packs; this index of the documents is for the repository only.
+README.md

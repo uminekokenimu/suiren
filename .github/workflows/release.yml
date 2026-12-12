@@ -1,0 +1,124 @@
+name: Release
+
+# A release is a tag v<version> pushed by a maintainer (DD-077). This workflow
+# checks the tag against package.json, vscode/package.json, and CHANGELOG.md
+# before it builds anything, runs the fast tier, and creates the GitHub release
+# with the changelog's section as its notes and the VS Code extension (.vsix)
+# and the package tarball (npm pack) attached. Locally:
+#   node tools/release-notes.mjs v0.1.0
+#
+# Without a terminal (DD-098): Actions, Release, "Run workflow" with a version
+# and a commit. The job "tag" checks them with tools/release-tag.mjs from this
+# workflow's own commit and creates the tag; a tag made with the workflow's
+# token starts no workflow, so the job "release" then runs here, the same job
+# that a pushed tag runs. A dry run (the default) creates and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the v (such as 0.1.0)"
+        required: true
+        type: string
+      commit:
+        description: "Commit to release (a short hash is enough); empty: the head of the branch chosen above"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Dry run: check and build everything, but create no tag and publish nothing"
+        required: false
+        type: boolean
+        default: true
+
+# Every job names the permissions it needs; none is given by default
+permissions: {}
+
+jobs:
+  tag:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Creating the tag needs contents: write
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      # This workflow's own commit, with the whole history and every tag: the
+      # check comes from here, and the released commit's files are read with git
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check the version and the commit
+        id: check
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+          BRANCH: origin/${{ github.event.repository.default_branch }}
+        # bash with pipefail, so that a refusal is not hidden by tee
+        shell: bash
+        run: node tools/release-tag.mjs "$VERSION" "$COMMIT" "$BRANCH" | tee -a "$GITHUB_OUTPUT"
+      - name: Create the tag
+        if: ${{ !inputs.dry_run && steps.check.outputs.exists == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+          SHA: ${{ steps.check.outputs.sha }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --silent
+
+  # The steps of a release, for a pushed tag and for the button alike
+  release:
+    needs: tag
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.tag.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Creating the release needs contents: write
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+    steps:
+      # The commit that the button checked; for a pushed tag the input is
+      # empty and the checkout takes the tag, as it always has
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the tag against the versions; release notes from the changelog
+        run: node tools/release-notes.mjs "$TAG" > "$RUNNER_TEMP/notes.md"
+      - run: npm ci
+      - run: npm test
+      - name: Package the VS Code extension
+        run: npm run vscode
+      - name: Pack the package
+        run: npm pack
+      - name: Show what a release would hold (dry run)
+        if: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "## Dry run: $TAG on $(git rev-parse HEAD)"
+            echo
+            echo "No tag was created and nothing was published. Files:"
+            echo
+            ls -l vscode/*.vsix suiren-*.tgz | sed 's/^/    /'
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$TAG" --verify-tag
+          --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          vscode/*.vsix suiren-*.tgz
