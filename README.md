@@ -3,6 +3,9 @@
 Swimlane diagrams from text. You write who does what, in which order; suiren draws it
 as an SVG.
 
+**Try it in the browser**, nothing to install: <https://uminekokenimu.github.io/suiren/>
+(the playground; it sends nothing anywhere).
+
 ```swimlane readme-order
 # An order, from the customer to the warehouse and back
 C = Customer
@@ -135,7 +138,8 @@ The other commands (the heavy test tier, the visual check in Chromium, PNG and P
 export, packaging the VS Code extension) are in [CONTRIBUTING.md](CONTRIBUTING.md) and in the scripts of
 `package.json`.
 Open `examples/browser-example.html` through a local web server (`npx serve .`) for a
-live editor in the browser.
+live editor in the browser; it is the page of the
+[playground](https://uminekokenimu.github.io/suiren/) (DD-122).
 
 ## License
 

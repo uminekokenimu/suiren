@@ -26,8 +26,7 @@ the command line refuses today and could take.
 | 7 | Policy rules in VS Code (DD-100) | A rules file beside the diagram (`flow.policy.json` beside `flow.swim`, as the AI samples have) or a setting that names it, its results as problems of the diagram; a decision of its own | M |
 | 8 | Scenarios and changes for ```` ```swimlane ```` blocks in Markdown, in VS Code (DD-100) | **Show Scenarios** and **Show Changes Since the Last Commit** take a `.swim` file only | S–M |
 | 9 | Changes against a chosen commit, and changes that follow the edits, in VS Code (DD-100) | The Git API's `show` takes any ref, so a quick pick of commits could come; the panel of changes is drawn again only when the command runs | S |
-| 10 | A playground on GitHub Pages | `examples/browser-example.html` served as a page, so that the DSL can be tried without installing anything | S |
-| 11 | An absolute `--dir` that works, for `suiren markdown` (DD-107, item 15) | Refused today as wrong usage. It could mean one folder for the images of all the documents, each document linked to it by a relative path; the clash check already sees two documents that write one file | S |
+| 10 | An absolute `--dir` that works, for `suiren markdown` (DD-107, item 15) | Refused today as wrong usage. It could mean one folder for the images of all the documents, each document linked to it by a relative path; the clash check already sees two documents that write one file | S |
 
 ## Notes
 

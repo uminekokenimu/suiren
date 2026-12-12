@@ -6,7 +6,8 @@ editor. The language itself is in [DSL.md](DSL.md); patterns to start from are i
 
 ## Contents
 
-- [Running it](#running-it): the command, pinning a release, `render()` in code
+- [Running it](#running-it): the playground in the browser, the command, pinning a
+  release, `render()` in code
 - [Options](#options): [layout](#layout), [drawing](#drawing), [the scroll box and
   Markdown](#scroll-box-and-markdown), and the bounds of their values
 - The drawing: [text widths, fonts, and line breaks](#text-widths-and-fonts),
@@ -28,6 +29,13 @@ editor. The language itself is in [DSL.md](DSL.md); patterns to start from are i
   [the steps, one by one](#the-steps-one-by-one)
 
 ## Running it
+
+To try the language first, the [playground](https://uminekokenimu.github.io/suiren/) is
+an editor beside the drawing that runs in the browser: pick a sample or type, and it
+draws as you type, with the line and column of an error. Its page allows no connection
+at all, so nothing typed there leaves the browser. It runs the latest `main` and names
+its commit at the bottom; it is `examples/browser-example.html`, which a local web
+server (`npx serve .`) also shows with the library built in the working tree (DD-122).
 
 ```sh
 npx github:uminekokenimu/suiren flow.swim               # flow.svg next to the file

@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- A playground on GitHub Pages, <https://uminekokenimu.github.io/suiren/>: an editor beside the drawing that runs in the browser, with samples in English and Japanese, errors with their line and column, and a layout for narrow screens; its page allows no connection, so nothing typed there leaves the browser (DD-122)
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

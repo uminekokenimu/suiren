@@ -43,7 +43,8 @@ rules and points to the decisions behind them.
 | `vscode/swim.mjs` | The extension's parts that need no VS Code: preview page, problems, outline, places, links (DD-053); what completion offers, the edits of a rename and of quick fixes, the files to save, the queue of the render thread (DD-070) | any |
 | `vscode/render-worker.cjs` | The thread that draws previews and files to save, one job at a time (DD-070) | Node.js worker |
 | `vscode/syntaxes/` | TextMate grammars: `.swim` files and ```` ```swimlane ```` blocks in Markdown (DD-053) | VS Code |
-| `tools/*.mjs` | PNG export, the visual check, and the reader of letter widths from fonts, with headless Chromium (not published) | dev |
+| `tools/*.mjs` | PNG export, the visual check, and the reader of letter widths from fonts, with headless Chromium; `tools/pages.mjs` assembles the playground site and `tools/visual-pages.mjs` checks it in Chromium (DD-122) (not published) | dev |
+| `examples/browser-example.html` | The playground (DD-122): an editor beside the drawing, its script `browser-example.js` and samples `browser-samples.js`; served on GitHub Pages by `.github/workflows/pages.yml` | browser |
 
 `test/boundaries.test.js` enforces the environment column.
 

@@ -27,7 +27,8 @@ export function shownPath(base, path) {
  * The browser needs no network and gets none: its proxy is a stand-in on
  * this machine that refuses every request, so nothing a page or Chromium
  * itself asks for leaves the machine (a full Chrome connects to the origin
- * of each https page it opens, and to Google's services). Every page it opens
+ * of each https page it opens, and to Google's services); only 127.0.0.1 is
+ * reached directly, where a check may serve pages itself. Every page it opens
  * records what it asked for and was not served by the check (see
  * `unservedRequests`).
  *
@@ -41,7 +42,10 @@ export async function launchBrowser() {
     throw new Error('playwright-core is not installed: run "npm install"');
   }
   const standIn = await refusingProxy();
-  const proxy = { server: `http://127.0.0.1:${standIn.address().port}` };
+  // Servers of the checks on this machine's loopback address are reached
+  // directly (the playground check serves its site there, DD-122); Playwright
+  // would otherwise send loopback requests to the proxy too
+  const proxy = { server: `http://127.0.0.1:${standIn.address().port}`, bypass: "127.0.0.1" };
   let browser;
   try {
     if (process.env.CHROMIUM_PATH) browser = await launch(chromium, { executablePath: process.env.CHROMIUM_PATH, proxy });

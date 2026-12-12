@@ -34,6 +34,7 @@ import { pdfCheck, swimPreviewCheck, vscodePreviewCheck } from "./visual-media.m
 import { markdownHorizontalCheck, markdownSyncCheck, markdownZoomCheck, markdownZoomForcedColorsCheck, swimHorizontalCheck, swimSyncCheck, swimZoomCheck } from "./visual-sync.mjs";
 import { changesPageCheck } from "./visual-changes.mjs";
 import { printCheck } from "./visual-print.mjs";
+import { pagesCheck } from "./visual-pages.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -115,6 +116,8 @@ try {
   interaction.push(...(await changesPageCheck(browser, join(outDir, "vscode-changes.png"))));
   // A printed scroll box shows the whole diagram, scaled to the page (DD-114)
   interaction.push(...(await printCheck(browser)));
+  // The playground site as GitHub Pages serves it, under its policy (DD-122)
+  interaction.push(...(await pagesCheck(browser, { shots: outDir })));
   const pct = (v) => `${Math.round(v * 100)}%`;
   console.log(
     `Scroll sync: Markdown preview: first step of the editor's top line in view ${pct(markdownSync.measures.editorToPreview)}, ` +
@@ -126,7 +129,7 @@ try {
     for (const f of interaction) console.error(`interaction: ${f}`);
     throw new Error("The interaction check failed");
   }
-  console.log("Self-test, interaction, PDF, VS Code preview, scroll sync, and zoom checks passed.");
+  console.log("Self-test, interaction, PDF, VS Code preview, scroll sync, zoom, and playground checks passed.");
   if (failures.length > 0) {
     for (const f of failures) console.error(`self-test: ${f}`);
     throw new Error("The visual check's self-test failed");

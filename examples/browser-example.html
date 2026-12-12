@@ -2,8 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <!-- Nothing leaves the browser (DD-122): no connection, scripts only from
+       this site, no resource from anywhere else. Styles may be inline, as the
+       drawing's are; images only from blob: URLs (the PNG download). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Swimlane Diagram - Browser Example</title>
+  <meta name="description" content="Write a swimlane diagram as text and see it drawn as you type. Runs in the browser; nothing is sent anywhere.">
+  <title>suiren playground</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -13,6 +18,7 @@
       --border: #d1d9e0;
       --subtle: #f6f8fa;
       --accent: #0969da;
+      --link: #0969da;
       --error-bg: #ffebe9;
       --error-fg: #d1242f;
     }
@@ -23,7 +29,8 @@
         --muted: #9198a1;
         --border: #3d444d;
         --subtle: #151b23;
-        --accent: #4493f8;
+        --accent: #1f6feb;
+        --link: #4493f8;
         --error-bg: #25171c;
         --error-fg: #ff7b72;
       }
@@ -36,11 +43,14 @@
       margin: 0 auto;
       padding: 16px;
     }
-    h1 { font-size: 1.6em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+    a { color: var(--link); }
+    header { border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    h1 { font-size: 1.6em; margin: 0 0 0.3em; }
+    header p { margin: 0 0 0.6em; color: var(--muted); }
     h2 { font-size: 1.1em; }
     .container { display: flex; gap: 20px; flex-wrap: wrap; }
-    .editor { flex: 1; min-width: 300px; }
-    .preview { flex: 2; min-width: 400px; }
+    .editor { flex: 1 1 300px; min-width: 0; }
+    .preview { flex: 2 1 400px; min-width: 0; }
     textarea {
       width: 100%;
       box-sizing: border-box;
@@ -53,6 +63,7 @@
       background: var(--subtle);
       color: var(--fg);
     }
+    textarea[aria-invalid="true"] { border-color: var(--error-fg); }
     .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
     select, button {
       font: inherit;
@@ -63,6 +74,7 @@
       background: var(--subtle);
       color: var(--fg);
       cursor: pointer;
+      max-width: 100%;
     }
     button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
     label { font-size: 14px; color: var(--muted); }
@@ -78,31 +90,39 @@
       background: var(--error-bg);
       padding: 10px;
       border-radius: 6px;
-      display: none;
+      margin-bottom: 8px;
       white-space: pre-wrap;
+    }
+    footer { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 8px; color: var(--muted); font-size: 13px; }
+    @media (max-width: 720px) {
+      body { padding: 12px; }
+      h1 { font-size: 1.3em; }
+      header p { font-size: 14px; }
+      h2 { margin: 0.4em 0; }
+      .container { flex-direction: column; gap: 8px; }
+      .editor, .preview { flex: none; width: 100%; }
+      textarea { height: 180px; }
     }
   </style>
 </head>
 <body>
-  <h1>Swimlane Diagram Generator</h1>
+  <header>
+    <h1>suiren playground</h1>
+    <p>Write a swimlane diagram as text and see it drawn as you type: who does what, in which order.
+      The language is described in the <a href="https://github.com/uminekokenimu/suiren#readme">README</a>
+      and the <a href="https://github.com/uminekokenimu/suiren/blob/main/docs/GUIDE.md">guide</a>.
+      Everything runs in your browser; nothing you type is sent anywhere.</p>
+  </header>
 
-  <div class="container">
+  <main class="container">
     <div class="editor">
-      <h2>DSL</h2>
-      <textarea id="source" spellcheck="false">swimlane
-# Order processing
-
-A = Customer
-S = Sales
-W = Warehouse
-AC = Accounting
-
-A: (Place Order) --> S: Receive Order --> S: &lt;In Stock?&gt;
-S: &lt;In Stock?&gt; --Yes--> W: Pick Items --> W: Ship --> A: Receive Package
-S: &lt;In Stock?&gt; --No--> A: Backorder Notice --> A: ((Cancelled))
-S: Receive Order --> AC: [/Invoice/] --> A: Pay
-A: Pay --> AC: [(Ledger)]
-A: Receive Package --> A: ((Done))</textarea>
+      <h2><label for="source">Source</label></h2>
+      <div class="toolbar">
+        <label>Sample
+          <select id="sample"></select>
+        </label>
+      </div>
+      <textarea id="source" spellcheck="false" aria-describedby="error"></textarea>
       <div class="toolbar">
         <button class="primary" id="render">Render</button>
         <label>Theme
@@ -127,117 +147,17 @@ A: Receive Package --> A: ((Done))</textarea>
         <button id="downloadPng">Download PNG</button>
         <button id="printPdf">Print / Save as PDF</button>
       </div>
-      <div id="error"></div>
+      <div id="error" role="alert" hidden></div>
       <div id="diagram"></div>
       <p id="selection" aria-live="polite">Point at a step to highlight its arrows; click it (or Tab to it and press Enter) to see its details here.</p>
     </div>
-  </div>
+  </main>
 
-  <script type="module">
-    import { parse, layout, renderLayout, scrollableHtml } from "../dist/index.js";
-    import { attachInteractions } from "../dist/interactive.js";
+  <footer>
+    <!-- tools/pages.mjs replaces this paragraph with the version and the commit of the site -->
+    <p id="stamp">A local copy, drawn with the library built in this working tree; it carries no version stamp.</p>
+  </footer>
 
-    const $ = (id) => document.getElementById(id);
-    let currentSvg = "";
-
-    function renderDiagram() {
-      try {
-        const options = {
-          theme: $("theme").value,
-          laneOrder: $("laneOrder").checked ? "auto" : "source",
-          uniform: $("uniform").checked,
-          packedGroups: $("side").checked ? "side" : "stack",
-          // Unchecked: whatever the source's "swimlane" line says
-          ...($("horizontal").checked ? { orientation: "horizontal" } : {}),
-          // Fit the preview's width: wrap text narrower before scrolling
-          ...($("fit").checked ? { maxWidth: $("diagram").clientWidth - 24 } : {}),
-          title: "Swimlane diagram",
-          interactive: true,
-        };
-        // Lay out once: the whole SVG for downloads, and a scroll box with
-        // sticky lane names for the preview (DD-037)
-        const result = layout(parse($("source").value), options);
-        currentSvg = renderLayout(result, options);
-        $("diagram").innerHTML = scrollableHtml(result, { ...options, maxHeight: "75vh" });
-        $("error").style.display = "none";
-      } catch (e) {
-        const where = e.line ? ` (line ${e.line}${e.column ? `, column ${e.column}` : ""})` : "";
-        $("error").textContent = e.message + where;
-        $("error").style.display = "block";
-      }
-    }
-
-    function download(blob, name) {
-      const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement("a"), { href: url, download: name });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    // PNG: draw the SVG on a canvas at twice its size (zero dependencies)
-    async function downloadPng() {
-      if (!currentSvg) return;
-      const svg = new DOMParser().parseFromString(currentSvg, "image/svg+xml").documentElement;
-      const width = Number(svg.getAttribute("width"));
-      const height = Number(svg.getAttribute("height"));
-      const scale = 2;
-      const url = URL.createObjectURL(new Blob([currentSvg], { type: "image/svg+xml" }));
-      const img = new Image();
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        img.src = url;
-      });
-      const canvas = Object.assign(document.createElement("canvas"), {
-        width: width * scale,
-        height: height * scale,
-      });
-      const ctx = canvas.getContext("2d");
-      ctx.scale(scale, scale);
-      ctx.drawImage(img, 0, 0, width, height);
-      URL.revokeObjectURL(url);
-      canvas.toBlob((blob) => download(blob, "swimlane.png"), "image/png");
-    }
-
-    // PDF: open the SVG alone and use the browser's print dialog ("Save as PDF")
-    function printPdf() {
-      if (!currentSvg) return;
-      const win = window.open("", "_blank");
-      win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Swimlane diagram</title>
-        <style>@page { size: auto; margin: 10mm; } body { margin: 0; } svg { max-width: 100%; height: auto; }</style>
-        </head><body>${currentSvg}</body></html>`);
-      win.document.close();
-      win.focus();
-      win.print();
-    }
-
-    // Report clicked steps and arrows (the listeners stay on the container,
-    // so they keep working after each re-render)
-    attachInteractions($("diagram"), {
-      onNodeClick: (node, event) => {
-        const lane = $("source").value.match(new RegExp(`^\\s*${node.lane}\\s*=\\s*(.+)$`, "m"))?.[1] ?? node.lane;
-        $("selection").textContent = `Step: ${node.label} (lane: ${lane})` + (node.link ? `, links to ${node.link}` : "");
-        if (node.link) event.preventDefault();
-      },
-      onEdgeClick: (edge) => {
-        $("selection").textContent = `Arrow: ${edge.from} → ${edge.to}` + (edge.label ? ` (${edge.label})` : "");
-      },
-    });
-
-    $("render").addEventListener("click", renderDiagram);
-    $("theme").addEventListener("change", renderDiagram);
-    $("laneOrder").addEventListener("change", renderDiagram);
-    $("uniform").addEventListener("change", renderDiagram);
-    $("side").addEventListener("change", renderDiagram);
-    $("horizontal").addEventListener("change", renderDiagram);
-    $("fit").addEventListener("change", renderDiagram);
-    $("downloadSvg").addEventListener("click", () =>
-      download(new Blob([currentSvg], { type: "image/svg+xml" }), "swimlane.svg")
-    );
-    $("downloadPng").addEventListener("click", downloadPng);
-    $("printPdf").addEventListener("click", printPdf);
-
-    renderDiagram();
-  </script>
+  <script type="module" src="browser-example.js"></script>
 </body>
 </html>
