@@ -51,7 +51,7 @@ npx github:uminekokenimu/suiren policy rules.json flow.swim  # approvals that no
 npx github:uminekokenimu/suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
 ```
 
-`npx github:uminekokenimu/suiren#v0.1.0 flow.swim` pins a released version (a tag; see
+`npx github:uminekokenimu/suiren#v0.1.1 flow.swim` pins a released version (a tag; see
 [releases](https://github.com/uminekokenimu/suiren/releases)); without it you get the
 latest `main`.
 

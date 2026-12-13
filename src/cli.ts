@@ -16,7 +16,7 @@
  *                                            diagrams (docs/llms.txt)
  */
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -42,7 +42,9 @@ import type { Locale } from "./accessibility.js";
  * The command line's own words around the findings, errors, and results in
  * one language (DD-106). Help, usage errors, and the lines about files
  * (wrote, unchanged, out of date, watching) stay English: they describe the
- * command, not the diagram, and scripts and the guide quote them.
+ * command, not the diagram, and scripts and the guide quote them. What is
+ * wrong with a file that the command reads or would write follows the
+ * language, as the errors in a diagram do (DD-123).
  */
 interface CliWording {
   /** Before a finding: its severity */
@@ -55,6 +57,22 @@ interface CliWording {
   readonly clash: (first: string, second: string, image: string) => string;
   /** After a refusal of `suiren markdown`: no document and no image was written */
   readonly nothingWritten: string;
+  /** After a failed run of a render or a diff that had files to write: none was written (DD-123) */
+  readonly noFileWritten: string;
+  /** Why a file cannot be read or written, from the system's code; undefined for a code without words */
+  readonly reason: (code: string | undefined) => string | undefined;
+  /** An input whose bytes are not UTF-8 text, at the line of the first byte that is not (DD-123) */
+  readonly notUtf8: string;
+  /** After a missing input without a folder or an extension: it is no command either, and the commands */
+  readonly notCommand: (commands: readonly string[]) => string;
+  /** An input of `suiren markdown` that is not a Markdown file */
+  readonly notMarkdown: string;
+  /** An output that is the same file as an input of the run, which it would destroy */
+  readonly outputIsInput: (input: string) => string;
+  /** A file where the option names a folder: --out with several inputs, or --dir */
+  readonly notFolder: (flag: string) => string;
+  /** An output that cannot be written, and why */
+  readonly cannotWrite: (reason: string) => string;
 }
 
 const CLI_EN: CliWording = {
@@ -66,6 +84,24 @@ const CLI_EN: CliWording = {
   notJson: (message) => `not JSON: ${message}`,
   clash: (first, second, image) => `${first} and ${second} would both be written to ${image}; give one of the blocks a name of its own, or render the documents into different folders`,
   nothingWritten: "Nothing was written.",
+  noFileWritten: "Nothing was written.",
+  reason: (code) => (code === undefined ? undefined : {
+    ENOENT: "no such file",
+    EISDIR: "a folder, not a file",
+    ENOTDIR: "a part of the path is a file, not a folder",
+    EACCES: "permission denied",
+    EPERM: "permission denied",
+    ENAMETOOLONG: "the name is too long for the file system",
+    ENOSPC: "no space left on the device",
+    EROFS: "a file system that is read only",
+    ELOOP: "too many symbolic links",
+  }[code]),
+  notUtf8: "not UTF-8 text (Shift_JIS or another encoding?); save the file in UTF-8",
+  notCommand: (commands) => `, and no command has this name (the commands are ${commands.join(", ")}; a render takes its .swim files without a command)`,
+  notMarkdown: "not a Markdown file (.md, .markdown); a .swim file is drawn without a command, as in suiren flow.swim",
+  outputIsInput: (input) => `the same file as the input ${input}, which writing it would destroy; name another output`,
+  notFolder: (flag) => `a file, not a folder; ${flag} names the folder of the drawings`,
+  cannotWrite: (reason) => `cannot be written: ${reason}`,
 };
 
 const CLI_JA: CliWording = {
@@ -74,6 +110,24 @@ const CLI_JA: CliWording = {
   notJson: (message) => `JSON ではありません：${message}`,
   clash: (first, second, image) => `${first} と ${second} が同じ画像 ${image} に書かれます。どちらかのブロックに別の名前を付けるか、文書を別のフォルダーに描いてください`,
   nothingWritten: "どの文書も書いていません。",
+  noFileWritten: "どのファイルも書いていません。",
+  reason: (code) => (code === undefined ? undefined : {
+    ENOENT: "ファイルがありません",
+    EISDIR: "ファイルではなくフォルダーです",
+    ENOTDIR: "パスの途中にフォルダーではなくファイルがあります",
+    EACCES: "権限がありません",
+    EPERM: "権限がありません",
+    ENAMETOOLONG: "名前がファイルシステムには長すぎます",
+    ENOSPC: "ディスクに空きがありません",
+    EROFS: "読み取り専用のファイルシステムです",
+    ELOOP: "シンボリックリンクが多すぎます",
+  }[code]),
+  notUtf8: "UTF-8 のテキストではありません（Shift_JIS などの別の文字コードでは？）。UTF-8 で保存してください",
+  notCommand: (commands) => `。この名前のコマンドもありません（コマンドは ${commands.join("、")}。描画にはコマンドを付けず .swim ファイルだけを渡します）`,
+  notMarkdown: "Markdown ファイル（.md、.markdown）ではありません。.swim ファイルはコマンドを付けずに描きます（例：suiren flow.swim）",
+  outputIsInput: (input) => `入力 ${input} と同じファイルです。書くと入力が失われます。別の出力を指定してください`,
+  notFolder: (flag) => `フォルダーではなくファイルです。${flag} には図を書くフォルダーを指定します`,
+  cannotWrite: (reason) => `書き込めません：${reason}`,
 };
 
 /** The command line's words for a language that `renderOptions` has checked */
@@ -304,7 +358,12 @@ Run 'suiren <command> --help' for the options of one command and an example.
 Options:
 ${(Object.keys(OPTION_HELP) as Flag[]).map((f) => optionLines(f)).join("\n")}`;
 
-/** Exit codes: success, a problem with the input or outputs, wrong usage */
+/**
+ * Exit codes (DD-123): success; a problem found in what was read (an error in
+ * a diagram, a finding of a check, a rule broken, an output out of date);
+ * the command could not do what it was asked (wrong usage, an input that does
+ * not exist or is not UTF-8 text, an output that cannot be written).
+ */
 const EXIT_OK = 0;
 const EXIT_PROBLEM = 1;
 const EXIT_USAGE = 2;
@@ -331,9 +390,89 @@ const STDIN = "-";
 /** The name of an output that stands for standard output (DD-115) */
 const STDOUT = "-";
 
-/** Reads an input file, or standard input for "-". */
-function readInput(file: string, io: Io): string {
-  return file === STDIN ? (io.stdin ?? (() => readFileSync(0, "utf8")))() : readFileSync(file, "utf8");
+/** A file that the command line names, read as UTF-8 text, or why it cannot be (DD-123) */
+type Read = { readonly text: string } | { readonly problem: string; readonly line?: number };
+
+/**
+ * The text of a file's bytes as UTF-8, or the line of the first byte that is
+ * not UTF-8. A byte order mark is kept in the text, as it always was.
+ */
+function decodeUtf8(bytes: Uint8Array): { text: string } | { line: number } {
+  const decoder = (): TextDecoder => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  try {
+    return { text: decoder().decode(bytes) };
+  } catch {
+    // The shortest start of the bytes that fails, a sequence cut at its end allowed: there is the first byte that is not UTF-8
+    let low = 0;
+    let high = bytes.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      try {
+        decoder().decode(bytes.subarray(0, middle + 1), { stream: true });
+        low = middle + 1;
+      } catch {
+        high = middle;
+      }
+    }
+    let line = 1;
+    for (let k = 0; k < low; k++) if (bytes[k] === 0x0a) line++;
+    return { line };
+  }
+}
+
+/** The system's code of an error of the file system, if it has one */
+function codeOf(e: unknown): string | undefined {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
+/** Why a file cannot be read or written, in words: the system's code in the language's words, or its own message */
+function reasonOf(e: unknown, words: CliWording): string {
+  return words.reason(codeOf(e)) ?? codeOf(e) ?? (e as Error).message;
+}
+
+/** Reads an input file, or standard input for "-", as UTF-8 text (DD-123). */
+function readInput(file: string, io: Io, words: CliWording): Read {
+  if (file === STDIN && io.stdin) return { text: io.stdin() };
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(file === STDIN ? 0 : file);
+  } catch (e) {
+    return { problem: reasonOf(e, words) };
+  }
+  const decoded = decodeUtf8(bytes);
+  return "text" in decoded ? decoded : { problem: words.notUtf8, line: decoded.line };
+}
+
+/**
+ * Reads every input of a run before it does anything (DD-123); a file that
+ * is not there, is a folder, cannot be read, or is not UTF-8 text is
+ * reported, each by its name, and the run stops.
+ *
+ * @returns The text of each input by its name, or null when one cannot be read
+ */
+function readInputs(command: Command, inputs: readonly string[], io: Io, words: CliWording): Map<string, string> | null {
+  const texts = new Map<string, string>();
+  let failed = false;
+  for (const file of inputs) {
+    if (texts.has(file)) continue;
+    const read = readInput(file, io, words);
+    if ("text" in read) {
+      texts.set(file, read.text);
+      continue;
+    }
+    failed = true;
+    // A word without a folder or an extension that is not there may be a command misspelt
+    const word = command === "render" && read.line === undefined && extname(file) === "" && !/[\\/]/.test(file) && !existsSync(file);
+    const commands = (Object.keys(COMMANDS) as Command[]).filter((c) => c !== "render");
+    io.err(`${located(inputName(file), read.problem, read.line)}${word ? words.notCommand(commands) : ""}`);
+  }
+  return failed ? null : texts;
+}
+
+/** Whether a file is Markdown by its name: its swimlane blocks are its diagrams */
+function isMarkdown(file: string): boolean {
+  return [".md", ".markdown"].includes(extname(file).toLowerCase());
 }
 
 /** How errors name an input: the file, or "<stdin>". */
@@ -407,20 +546,187 @@ function renderOptions(values: Record<string, string | boolean | undefined>): Re
   };
 }
 
-/**
- * Writes a file unless it already has this content; in check mode, reports
- * whether it would change instead.
- *
- * @returns true when the file is (or would be) changed
- */
-function writeIfChanged(path: string, content: string, check: boolean): boolean {
-  const same = existsSync(path) && readFileSync(path, "utf8") === content;
-  if (same) return false;
-  if (!check) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content);
+/** A file that a run writes */
+interface Output {
+  readonly path: string;
+  readonly content: string;
+  /** The input that it replaces on purpose: a Markdown document whose links are kept */
+  readonly rewrites?: string;
+}
+
+/** Which file a path is, whatever its spelling: links and case followed; undefined when there is none */
+function identity(path: string): string | undefined {
+  try {
+    const stats = statSync(path);
+    return stats.ino ? `${stats.dev}:${stats.ino}` : `path:${realpathSync.native(path)}`;
+  } catch {
+    return undefined;
   }
-  return true;
+}
+
+/**
+ * The file that writing a path replaces: where a link leads for a file that
+ * is there (writing through it, as before), else the path with its "." and
+ * ".." taken away, as the folders for it are made.
+ */
+function placeOf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/** Whether a file would change: it is not there, or has other bytes */
+function differs(path: string, content: string): boolean {
+  try {
+    return !readFileSync(placeOf(path)).equals(Buffer.from(content));
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * What is wrong with an output before anything is written (DD-123): the
+ * same file as an input, a folder, a path that the system refuses, or a
+ * place that cannot be written (not asked under --check, which writes
+ * nothing).
+ *
+ * @param inputs - The identity of each input file, and its name
+ * @returns The problem, or null
+ */
+function outputProblem(output: Output, inputs: ReadonlyMap<string, string>, check: boolean, words: CliWording): string | null {
+  const place = placeOf(output.path);
+  let stats;
+  try {
+    stats = statSync(place);
+  } catch (e) {
+    if (codeOf(e) !== "ENOENT") return words.cannotWrite(reasonOf(e, words));
+    if (check) return null;
+    // A new file: the nearest folder there is must take it
+    let folder = dirname(place);
+    while (!existsSync(folder) && dirname(folder) !== folder) folder = dirname(folder);
+    try {
+      accessSync(folder, constants.W_OK);
+    } catch (e) {
+      return words.cannotWrite(reasonOf(e, words));
+    }
+    return null;
+  }
+  if (stats.isDirectory()) return words.cannotWrite(reasonOf({ code: "EISDIR" }, words));
+  const input = inputs.get(identity(place) ?? "");
+  if (input !== undefined && (output.rewrites === undefined || identity(output.rewrites) !== identity(place))) return words.outputIsInput(input);
+  if (check) return null;
+  try {
+    accessSync(place, constants.W_OK);
+    accessSync(dirname(place), constants.W_OK);
+  } catch (e) {
+    return words.cannotWrite(reasonOf(e, words));
+  }
+  return null;
+}
+
+/**
+ * Writes the files of a run, all or none as far as files alone allow
+ * (DD-123). Every output is judged first; then each changed file is written
+ * beside its place under a temporary name, and only when all are written are
+ * they renamed into place, in the order given (images before the documents
+ * that link to them). A rename replaces a file whole, so no file is ever left
+ * half written; a failure before the renames leaves every file as it was and
+ * removes the temporary files and the folders made for them. A failure
+ * between two renames, which only the system can cause, leaves the files
+ * renamed so far, each told by its "wrote" line, and the others as they
+ * were. A file that already has the content is not touched; under --check
+ * nothing is written.
+ *
+ * @param inputs - The inputs of the run: none of them may be written, but the document an output rewrites
+ * @returns The status, and the paths that changed (or would change, under check)
+ */
+function writeOutputs(outputs: readonly Output[], inputs: readonly string[], check: boolean, words: CliWording, io: Io): { status: number; changed: ReadonlySet<string> } {
+  const ids = new Map<string, string>();
+  for (const file of inputs) {
+    const id = file === STDIN ? undefined : identity(file);
+    if (id !== undefined && !ids.has(id)) ids.set(id, file);
+  }
+  let refused = false;
+  for (const output of outputs) {
+    const problem = outputProblem(output, ids, check, words);
+    if (problem === null) continue;
+    io.err(located(output.path, problem));
+    refused = true;
+  }
+  if (refused) {
+    if (!check) io.err(words.noFileWritten);
+    return { status: EXIT_USAGE, changed: new Set() };
+  }
+  const changed = outputs.filter((o) => differs(o.path, o.content));
+  if (check) return { status: EXIT_OK, changed: new Set(changed.map((o) => o.path)) };
+  /** Temporary files, each with the file it becomes */
+  const staged: { temp: string; real: string; path: string }[] = [];
+  /** Folders made for the files: the deepest, and the first one made above it */
+  const made: { deepest: string; first: string }[] = [];
+  const places = new Set<string>();
+  let current: { output: Output; temp?: string } | undefined;
+  try {
+    for (const output of changed) {
+      current = { output };
+      // A link is followed, as writing through it did: the file it points to gets the content
+      const real = placeOf(output.path);
+      // The same file named twice with the same content (a document given twice) is written once
+      if (places.has(real)) continue;
+      places.add(real);
+      const folder = dirname(real);
+      const first = mkdirSync(folder, { recursive: true });
+      if (first !== undefined) made.push({ deepest: folder, first });
+      // A name that the system refuses is known only where its folder is: before any file is put in place
+      try {
+        lstatSync(real);
+      } catch (e) {
+        if (codeOf(e) !== "ENOENT") throw e;
+      }
+      const temp = join(folder, `.suiren-${process.pid}-${staged.length}.tmp`);
+      current.temp = temp;
+      const mode = existsSync(real) ? statSync(real).mode & 0o7777 : undefined;
+      writeFileSync(temp, output.content, { flag: "wx" });
+      if (mode !== undefined) chmodSync(temp, mode);
+      staged.push({ temp, real, path: output.path });
+      current = undefined;
+    }
+  } catch (e) {
+    const temps = [...staged.map((s) => s.temp), ...(current?.temp === undefined ? [] : [current.temp])];
+    for (const temp of temps) removeQuietly(() => unlinkSync(temp));
+    for (const { deepest, first } of made.reverse()) {
+      for (let folder = deepest; ; folder = dirname(folder)) {
+        removeQuietly(() => rmdirSync(folder));
+        if (folder === first || dirname(folder) === folder) break;
+      }
+    }
+    io.err(located(current?.output.path ?? "", words.cannotWrite(reasonOf(e, words))));
+    io.err(words.noFileWritten);
+    return { status: EXIT_USAGE, changed: new Set() };
+  }
+  for (const [k, { temp, real, path }] of staged.entries()) {
+    try {
+      renameSync(temp, real);
+    } catch (e) {
+      for (const rest of staged.slice(k)) removeQuietly(() => unlinkSync(rest.temp));
+      // What is in place already is told as a run tells its files; the rest is as it was
+      for (const before of staged.slice(0, k)) io.out(`wrote ${before.path}`);
+      io.err(located(path, words.cannotWrite(reasonOf(e, words))));
+      if (k === 0) io.err(words.noFileWritten);
+      return { status: EXIT_USAGE, changed: new Set() };
+    }
+  }
+  return { status: EXIT_OK, changed: new Set(changed.map((o) => o.path)) };
+}
+
+/** Removes a temporary file or an empty folder, if it can: what is left is told by the error before it */
+function removeQuietly(remove: () => void): void {
+  try {
+    remove();
+  } catch {
+    // Left behind: a folder that is not empty, or a file already gone
+  }
 }
 
 /** Formats an error with its position, like a compiler: "file:line:column: message". */
@@ -535,32 +841,50 @@ function targetClash(files: readonly string[], targets: readonly (string | null)
 }
 
 /**
- * Renders .swim files to SVG.
+ * Renders .swim files to SVG: every drawing is made before any is written,
+ * and a run with an error in one of them writes none (DD-123); under check,
+ * the others are still compared.
  *
+ * @param texts - The text of each input ({@link readInputs})
  * @param targets - Where each drawing goes ({@link renderTargets}): a file, or null for standard output
  */
-function renderFiles(files: readonly string[], targets: readonly (string | null)[], check: boolean, options: RenderOptions, io: Io): number {
+function renderFiles(files: readonly string[], texts: ReadonlyMap<string, string>, targets: readonly (string | null)[], check: boolean, options: RenderOptions, io: Io): number {
   let status = EXIT_OK;
-  for (const [k, file] of files.entries()) {
+  const words = cliWords(options.locale);
+  const drawings: (string | null)[] = [];
+  for (const file of files) {
     const piped = file === STDIN;
-    const target = targets[k];
-    let svg: string;
     try {
-      const source = readInput(file, io);
-      svg = render(source, { ...(piped ? {} : { title: basename(file, extname(file)) }), ...options });
+      const source = texts.get(file)!;
+      drawings.push(render(source, { ...(piped ? {} : { title: basename(file, extname(file)) }), ...options }));
       printWarnings(inputName(file), { source, offset: 0, offsets: [] }, sourceLines(source), options.locale, io);
     } catch (e) {
       status = EXIT_PROBLEM;
+      drawings.push(null);
       if (e instanceof SwimlaneProcessingError) io.err(located(inputName(file), e.message, e.line, e.column));
       else io.err(located(inputName(file), (e as Error).message));
-      continue;
     }
+  }
+  const outputs: Output[] = files.flatMap((_, k) => {
+    const target = targets[k];
+    const svg = drawings[k];
+    return target === null || svg === null ? [] : [{ path: target, content: svg }];
+  });
+  if (status !== EXIT_OK && !check) {
+    if (outputs.some((o) => differs(o.path, o.content))) io.err(words.noFileWritten);
+    return status;
+  }
+  const written = writeOutputs(outputs, files, check, words, io);
+  if (written.status !== EXIT_OK) return written.status;
+  for (const [k, target] of targets.entries()) {
+    const svg = drawings[k];
+    if (svg === null) continue;
     if (target === null) {
       // Standard output: the drawing is the output, and nothing else is
       io.out(svg.trimEnd());
       continue;
     }
-    const changed = writeIfChanged(target, svg, check);
+    const changed = written.changed.has(target);
     if (check && changed) {
       status = EXIT_PROBLEM;
       io.err(`${target}: out of date (run without --check to update)`);
@@ -572,24 +896,30 @@ function renderFiles(files: readonly string[], targets: readonly (string | null)
 }
 
 /**
- * Renders the swimlane code blocks of Markdown files to SVG files and
- * updates the image links in the documents.
+ * The name prefix of a document's unnamed blocks: its file name in letters,
+ * digits, "_" and "-", without a dash at its start (an image named "--1.svg"
+ * reads as an option to other commands), or "diagram".
  */
-function syncMarkdownFiles(files: readonly string[], dir: string, check: boolean, options: RenderOptions, io: Io): number {
+function namePrefixOf(file: string): string {
+  return basename(file, extname(file)).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+/, "") || "diagram";
+}
+
+/**
+ * Renders the swimlane code blocks of Markdown files to SVG files and
+ * updates the image links in the documents: every document is read and
+ * drawn first, and a run with an error in one of them writes nothing
+ * (DD-123); the images are put in place before the documents that link to
+ * them.
+ *
+ * @param texts - The text of each document ({@link readInputs})
+ */
+function syncMarkdownFiles(files: readonly string[], texts: ReadonlyMap<string, string>, dir: string, check: boolean, options: RenderOptions, io: Io): number {
   let status = EXIT_OK;
   // Every document first: two of them whose blocks would write one image are refused before anything is written (DD-107)
   const synced: { file: string; markdown: string; result: ReturnType<typeof syncMarkdownImages> }[] = [];
   for (const file of files) {
-    let markdown: string;
-    try {
-      markdown = readFileSync(file, "utf8");
-    } catch (e) {
-      io.err(located(file, (e as Error).message));
-      status = EXIT_PROBLEM;
-      continue;
-    }
-    const prefix = basename(file, extname(file)).toLowerCase().replace(/[^a-z0-9_-]+/g, "-") || "diagram";
-    synced.push({ file, markdown, result: syncMarkdownImages(markdown, { ...options, imageDir: dir, namePrefix: prefix }) });
+    const markdown = texts.get(file)!;
+    synced.push({ file, markdown, result: syncMarkdownImages(markdown, { ...options, imageDir: dir, namePrefix: namePrefixOf(file) }) });
   }
   /** Where an image is written: its path beside its document; the clash check and the writing both use it (DD-107) */
   const imageFile = (file: string, path: string): string => join(dirname(file), path);
@@ -618,11 +948,24 @@ function syncMarkdownFiles(files: readonly string[], dir: string, check: boolean
       status = EXIT_PROBLEM;
     }
     for (const diagram of markdownDiagrams(markdown, options.locale)) printWarnings(file, diagram, fileLines, options.locale, io);
-    const stale: string[] = [];
-    for (const image of result.images) {
-      if (writeIfChanged(imageFile(file, image.path), image.svg, check)) stale.push(image.path);
-    }
-    if (writeIfChanged(file, result.markdown, check)) stale.push(basename(file));
+  }
+  // The images of every document, then the documents: a document never links to an image that is not there yet
+  const outputs: Output[] = [
+    ...synced.flatMap(({ file, result }) => result.images.map((image) => ({ path: imageFile(file, image.path), content: image.svg }))),
+    ...synced.map(({ file, result }) => ({ path: file, content: result.markdown, rewrites: file })),
+  ];
+  if (status !== EXIT_OK && !check) {
+    if (outputs.some((o) => differs(o.path, o.content))) io.err(cliWords(options.locale).nothingWritten);
+    return status;
+  }
+  const writing = writeOutputs(outputs, files, check, cliWords(options.locale), io);
+  if (writing.status !== EXIT_OK) return writing.status;
+  const reported = new Set<string>();
+  for (const { file, result } of synced) {
+    // A document given twice is told of once
+    if (reported.has(resolve(file))) continue;
+    reported.add(resolve(file));
+    const stale = [...result.images.filter((image) => writing.changed.has(imageFile(file, image.path))).map((image) => image.path), ...(writing.changed.has(file) ? [basename(file)] : [])];
     if (check && stale.length > 0) {
       io.err(`${file}: out of date: ${stale.join(", ")} (run without --check to update)`);
       status = EXIT_PROBLEM;
@@ -666,28 +1009,17 @@ function summary(name: string, errors: number, warnings: number, notes: number, 
  *
  * @returns EXIT_PROBLEM on a parse error or a warning (with strict, also a note)
  */
-function checkFiles(files: readonly string[], strict: boolean, json: boolean, locale: Locale | undefined, io: Io): number {
+function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>, strict: boolean, json: boolean, locale: Locale | undefined, io: Io): number {
   const words = cliWords(locale);
   let status = EXIT_OK;
   /** Every finding and error, for --json */
   const report: Record<string, unknown>[] = [];
   for (const file of files) {
     const name = inputName(file);
-    let text: string;
-    try {
-      text = readInput(file, io);
-    } catch (e) {
-      if (json) report.push({ file: name, severity: "error", kind: "unreadable", message: (e as Error).message });
-      else {
-        io.err(located(name, (e as Error).message));
-        io.out(summary(name, 1, 0, 0, words));
-      }
-      status = EXIT_PROBLEM;
-      continue;
-    }
+    const text = texts.get(file)!;
     // A Markdown file holds several diagrams; lines count from the file's start
     const fileLines = sourceLines(text);
-    const diagrams: Diagram[] = extname(file).toLowerCase() === ".md"
+    const diagrams: Diagram[] = isMarkdown(file)
       ? markdownDiagrams(text, locale)
       : [{ source: text, offset: 0, offsets: [] }];
     let errors = 0;
@@ -726,26 +1058,18 @@ function checkFiles(files: readonly string[], strict: boolean, json: boolean, lo
  * block of Markdown files; as text in the given language, or as JSON.
  *
  * @param cover - The covering set alone
- * @returns EXIT_PROBLEM when an input cannot be read or does not parse
+ * @returns EXIT_PROBLEM when a diagram does not parse (an input that cannot be read stopped the run before, DD-123)
  */
-function scenarioFiles(files: readonly string[], cover: boolean, json: boolean, options: RenderOptions, io: Io): number {
+function scenarioFiles(files: readonly string[], texts: ReadonlyMap<string, string>, cover: boolean, json: boolean, options: RenderOptions, io: Io): number {
   let status = EXIT_OK;
   const report: Record<string, unknown>[] = [];
   /** Text of the diagrams so far, for the blank line between two */
   let printed = false;
   for (const file of files) {
     const name = inputName(file);
-    let text: string;
-    try {
-      text = readInput(file, io);
-    } catch (e) {
-      if (json) report.push({ file: name, error: (e as Error).message });
-      else io.err(located(name, (e as Error).message));
-      status = EXIT_PROBLEM;
-      continue;
-    }
+    const text = texts.get(file)!;
     const fileLines = sourceLines(text);
-    const markdown = extname(file).toLowerCase() === ".md";
+    const markdown = isMarkdown(file);
     const diagrams: Diagram[] = markdown ? markdownDiagrams(text, options.locale) : [{ source: text, offset: 0, offsets: [] }];
     for (const diagram of diagrams) {
       // A block of Markdown is named by its first line in the file
@@ -794,13 +1118,12 @@ function rulesOfDiagrams(policy: Policy, diagrams: readonly ParseResult[]): numb
   return scope;
 }
 
-/** An input of a policy check: a file that cannot be read, or its diagrams, each parsed or with its error */
+/** An input of a policy check: its diagrams, each parsed or with its error */
 interface PolicyInput {
   readonly name: string;
-  readonly error?: string;
-  readonly markdown?: boolean;
-  readonly fileLines?: readonly string[];
-  readonly diagrams?: readonly { readonly diagram: Diagram; readonly parsed?: ParseResult; readonly error?: unknown }[];
+  readonly markdown: boolean;
+  readonly fileLines: readonly string[];
+  readonly diagrams: readonly { readonly diagram: Diagram; readonly parsed?: ParseResult; readonly error?: unknown }[];
 }
 
 /**
@@ -810,18 +1133,18 @@ interface PolicyInput {
  * names, among all the diagrams of the command (DD-103).
  *
  * @param rulesFile - The rules, a JSON file
- * @returns EXIT_PROBLEM when a rule is violated or unchecked, or an input cannot be read, does not parse, or names what is not there
+ * @returns EXIT_PROBLEM when a rule is violated or unchecked, or a diagram does not parse or names what is not there
  */
-function policyFiles(rulesFile: string, files: readonly string[], json: boolean, options: RenderOptions, io: Io): number {
+function policyFiles(rulesFile: string, files: readonly string[], texts: ReadonlyMap<string, string>, json: boolean, options: RenderOptions, io: Io): number {
   const report: Record<string, unknown>[] = [];
   const rulesName = inputName(rulesFile);
   let policy: Policy;
   try {
     let value: unknown;
     try {
-      value = JSON.parse(readInput(rulesFile, io));
+      value = JSON.parse(texts.get(rulesFile)!);
     } catch (e) {
-      throw new PolicyError([e instanceof SyntaxError ? cliWords(options.locale).notJson(e.message) : (e as Error).message]);
+      throw new PolicyError([cliWords(options.locale).notJson((e as Error).message)]);
     }
     policy = readPolicy(value, { locale: options.locale });
   } catch (e) {
@@ -834,15 +1157,9 @@ function policyFiles(rulesFile: string, files: readonly string[], json: boolean,
   const inputs: PolicyInput[] = [];
   for (const file of files) {
     const name = inputName(file);
-    let text: string;
-    try {
-      text = readInput(file, io);
-    } catch (e) {
-      inputs.push({ name, error: (e as Error).message });
-      continue;
-    }
+    const text = texts.get(file)!;
     const fileLines = sourceLines(text);
-    const markdown = extname(file).toLowerCase() === ".md";
+    const markdown = isMarkdown(file);
     const diagrams: Diagram[] = markdown ? markdownDiagrams(text, options.locale) : [{ source: text, offset: 0, offsets: [] }];
     inputs.push({
       name,
@@ -857,18 +1174,12 @@ function policyFiles(rulesFile: string, files: readonly string[], json: boolean,
       }),
     });
   }
-  const parsed = inputs.flatMap((input) => (input.diagrams ?? []).flatMap((d) => (d.parsed ? [d.parsed] : [])));
+  const parsed = inputs.flatMap((input) => input.diagrams.flatMap((d) => (d.parsed ? [d.parsed] : [])));
   const scope = new Map(rulesOfDiagrams(policy, parsed).map((rules, k) => [parsed[k], rules]));
   let status = EXIT_OK;
   let printed = false;
-  for (const { name, error, markdown, fileLines, diagrams } of inputs) {
-    if (error !== undefined) {
-      if (json) report.push({ file: name, error });
-      else io.err(located(name, error));
-      status = EXIT_PROBLEM;
-      continue;
-    }
-    for (const { diagram, parsed, error } of diagrams!) {
+  for (const { name, markdown, fileLines, diagrams } of inputs) {
+    for (const { diagram, parsed, error } of diagrams) {
       const at = markdown ? { line: diagram.offset + 1 } : {};
       const where = `${name}${markdown ? `:${diagram.offset + 1}` : ""}`;
       try {
@@ -890,7 +1201,7 @@ function policyFiles(rulesFile: string, files: readonly string[], json: boolean,
           continue;
         }
         const failure = e instanceof SwimlaneProcessingError ? e : null;
-        const { line, column } = whereInFile(diagram, fileLines!, failure?.line, failure?.column);
+        const { line, column } = whereInFile(diagram, fileLines, failure?.line, failure?.column);
         if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), error: (e as Error).message });
         else io.err(located(name, (e as Error).message, line, column));
       }
@@ -907,24 +1218,16 @@ function policyFiles(rulesFile: string, files: readonly string[], json: boolean,
  *
  * @param oldFile - The earlier version, a .swim file or "-"
  * @param newFile - The new version, a .swim file or "-"
- * @returns EXIT_OK with or without changes; EXIT_PROBLEM when an input cannot be read or does not parse
+ * @returns EXIT_OK with or without changes; EXIT_PROBLEM when a version does not parse; EXIT_USAGE when --out cannot be written
  */
-function diffFiles(oldFile: string, newFile: string, out: string | undefined, json: boolean, options: RenderOptions, io: Io): number {
+function diffFiles(oldFile: string, newFile: string, texts: ReadonlyMap<string, string>, out: string | undefined, json: boolean, options: RenderOptions, io: Io): number {
   const names = { old: inputName(oldFile), new: inputName(newFile) };
   const fail = (file: string, message: string, line?: number, column?: number): number => {
     if (json) io.out(JSON.stringify({ file, ...(line === undefined ? {} : { line, column }), error: message }, null, 2));
     else io.err(located(file, message, line, column));
     return EXIT_PROBLEM;
   };
-  const sources: string[] = [];
-  for (const file of [oldFile, newFile]) {
-    try {
-      sources.push(readInput(file, io));
-    } catch (e) {
-      return fail(inputName(file), (e as Error).message);
-    }
-  }
-  const [oldSource, newSource] = sources;
+  const [oldSource, newSource] = [texts.get(oldFile)!, texts.get(newFile)!];
   try {
     const diff = diffDiagrams(oldSource, newSource, { locale: options.locale });
     if (json) {
@@ -934,14 +1237,16 @@ function diffFiles(oldFile: string, newFile: string, out: string | undefined, js
     // Named as a render names a file: after the new version, else the old one
     const named = [newFile, oldFile].find((f) => f !== STDIN);
     const svg = renderDiff(oldSource, newSource, { ...(named === undefined ? {} : { title: basename(named, extname(named)) }), ...options });
-    io.err(diffText(diff, { locale: options.locale, oldName: names.old, newName: names.new }));
     if (out === undefined || out === STDOUT) {
+      io.err(diffText(diff, { locale: options.locale, oldName: names.old, newName: names.new }));
       io.out(svg.trimEnd());
-    } else {
-      mkdirSync(dirname(out), { recursive: true });
-      writeFileSync(out, svg);
-      io.out(`wrote ${out}`);
+      return EXIT_OK;
     }
+    // The file is judged and written before the changes are told: a run that fails says only why
+    const written = writeOutputs([{ path: out, content: svg }], [oldFile, newFile], false, cliWords(options.locale), io);
+    if (written.status !== EXIT_OK) return written.status;
+    io.err(diffText(diff, { locale: options.locale, oldName: names.old, newName: names.new }));
+    io.out(`wrote ${out}`);
     return EXIT_OK;
   } catch (e) {
     const error = e instanceof SwimlaneProcessingError ? e : null;
@@ -994,15 +1299,18 @@ function usageError(command: Command, reason: string, io: Io): number {
 /**
  * Runs the command line.
  *
+ * Every input is read and judged before anything is written, and a run
+ * that fails writes nothing (DD-123).
+ *
  * @param args - Arguments after the program name
  * @param io - Where to print results and errors
  * @param version - Version to print for --version
- * @returns Exit code: 0 success, 1 a diagram error or out-of-date output, 2 wrong usage
+ * @returns Exit code: 0 success; 1 a problem found (an error in a diagram, a finding, a broken rule, an output out of date); 2 the command could not do what it was asked (wrong usage, an input that is not there or not UTF-8 text, an output that cannot be written)
  */
 export function run(args: readonly string[], io: Io, version: string): number {
   let parsed;
   try {
-    parsed = parseArgs({ args: [...args], allowPositionals: true, options: OPTIONS });
+    parsed = parseArgs({ args: [...args], allowPositionals: true, options: OPTIONS, tokens: true });
   } catch (e) {
     const { positionals } = parseArgs({ args: [...args], allowPositionals: true, options: OPTIONS, strict: false });
     const error = e as Error & { code?: string };
@@ -1010,7 +1318,7 @@ export function run(args: readonly string[], io: Io, version: string): number {
     const unknown = error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? /'([^']*)'/.exec(error.message)?.[1] : undefined;
     return usageError(commandOf(positionals), unknown === undefined ? error.message : `unknown option ${unknown}`, io);
   }
-  const { values, positionals } = parsed;
+  const { values, positionals, tokens } = parsed;
   const command = commandOf(positionals);
   if (values.help) {
     io.out(command === "render" ? USAGE : commandHelp(command));
@@ -1046,6 +1354,11 @@ export function run(args: readonly string[], io: Io, version: string): number {
   if (inputs.filter((f) => f === STDIN).length > 1 || (inputs.includes(STDIN) && (command === "markdown" || values.watch))) {
     return usageError(command, `"-" (standard input) is read once, by a render, a check, a list of scenarios, a policy check, or a diff, and cannot be watched`, io);
   }
+  // Where the outputs go is said once: a second --out or --dir would silently win over the first
+  const repeated = (["out", "dir"] as const).find((flag) => tokens.filter((t) => t.kind === "option" && t.name === flag).length > 1);
+  if (repeated !== undefined) return usageError(command, `--${repeated} is given more than once; a run has one ${repeated === "out" ? "output" : "image folder"}`, io);
+  // A check runs once and tells by its exit status; a watch never ends
+  if (values.check && values.watch) return usageError(command, "--check runs once and exits with its result, and --watch runs until it is stopped; give one of them", io);
   const check = values.check ?? false;
   // "-" as an output is standard output, which holds one drawing (DD-115)
   if (values.dir === STDOUT) return usageError(command, "--dir - would put the drawings of every block on standard output; name a folder", io);
@@ -1053,27 +1366,43 @@ export function run(args: readonly string[], io: Io, version: string): number {
   if (values.dir !== undefined && (isAbsolute(values.dir) || /^(?:[/\\]|[A-Za-z]:)/.test(values.dir))) {
     return usageError(command, `--dir ${values.dir} is absolute or begins with a drive letter; the image folder is next to each document, so that the link in the document leads to it from where the document is: write a relative folder such as diagrams or ../img`, io);
   }
+  const words = cliWords(options.locale);
   let targets: (string | null)[] = [];
   if (command === "render") {
     if (values.out === STDOUT && files.length > 1) return usageError(command, `--out - (standard output) holds one drawing, and ${files.length} inputs are given; name a folder`, io);
+    // Several drawings go into a folder: a file there would be taken for one
+    if (values.out !== undefined && values.out !== STDOUT && files.length > 1 && existsSync(values.out) && !statSync(values.out).isDirectory()) {
+      io.err(located(values.out, words.notFolder("--out")));
+      return EXIT_USAGE;
+    }
     targets = renderTargets(files, values.out);
     if (check && targets.includes(null)) return usageError(command, "--check compares files, and standard output is none; name the file with --out", io);
     const clash = targetClash(files, targets);
     if (clash !== null) return usageError(command, clash, io);
   }
+  if (command === "markdown") {
+    const notMarkdown = files.filter((file) => !isMarkdown(file));
+    for (const file of notMarkdown) io.err(located(file, words.notMarkdown));
+    const folders = [...new Set(files.map((file) => join(dirname(file), values.dir ?? "diagrams")))].filter((folder) => existsSync(folder) && !statSync(folder).isDirectory());
+    for (const folder of folders) io.err(located(folder, words.notFolder("--dir")));
+    if (notMarkdown.length > 0 || folders.length > 0) return EXIT_USAGE;
+  }
+  // Every input is read before anything is done with any (DD-123)
+  const texts = readInputs(command, inputs, io, words);
+  if (texts === null) return EXIT_USAGE;
   switch (command) {
     case "diff":
-      return diffFiles(files[0], files[1], values.out, values.json ?? false, options, io);
+      return diffFiles(files[0], files[1], texts, values.out, values.json ?? false, options, io);
     case "check":
-      return checkFiles(files, values.strict ?? false, values.json ?? false, options.locale, io);
+      return checkFiles(files, texts, values.strict ?? false, values.json ?? false, options.locale, io);
     case "scenarios":
-      return scenarioFiles(files, values.cover ?? false, values.json ?? false, options, io);
+      return scenarioFiles(files, texts, values.cover ?? false, values.json ?? false, options, io);
     case "policy":
-      return policyFiles(positionals[1], files, values.json ?? false, options, io);
+      return policyFiles(positionals[1], files, texts, values.json ?? false, options, io);
     case "markdown":
-      return syncMarkdownFiles(files, values.dir ?? "diagrams", check, options, io);
+      return syncMarkdownFiles(files, texts, values.dir ?? "diagrams", check, options, io);
     default:
-      return renderFiles(files, targets, check, options, io);
+      return renderFiles(files, texts, targets, check, options, io);
   }
 }
 
@@ -1139,7 +1468,14 @@ if (invoked === realpathSync(fileURLToPath(import.meta.url))) {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
   const args = process.argv.slice(2);
   const io: Io = { out: (l) => console.log(l), err: (l) => console.error(l), write: (t) => process.stdout.write(t) };
-  process.exitCode = run(args, io, pkg.version);
-  // The watchers keep the process alive until it is stopped
-  if (process.exitCode !== EXIT_USAGE && (args.includes("--watch") || args.includes("-w"))) watchFiles(args, io, pkg.version);
+  try {
+    process.exitCode = run(args, io, pkg.version);
+    // The watchers keep the process alive until it is stopped
+    if (process.exitCode !== EXIT_USAGE && (args.includes("--watch") || args.includes("-w"))) watchFiles(args, io, pkg.version);
+  } catch (e) {
+    // What the system refuses is told in a line, not as a stack trace (DD-123); a fault of the program keeps its trace
+    if (codeOf(e) === undefined) throw e;
+    io.err(`suiren: ${(e as Error).message}`);
+    process.exitCode = EXIT_USAGE;
+  }
 }

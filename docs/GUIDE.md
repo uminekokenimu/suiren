@@ -52,8 +52,8 @@ npx github:uminekokenimu/suiren guide                   # the guide for writing 
 
 The package is not on npm; `npx` installs it from GitHub and builds it on the way.
 Without a version that is the latest `main`. To pin a released version, name its tag:
-`npx github:uminekokenimu/suiren#v0.1.0 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.1.0`. Each release on
+`npx github:uminekokenimu/suiren#v0.1.1 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.1.1`. Each release on
 [GitHub](https://github.com/uminekokenimu/suiren/releases) lists its changes (the
 section of [CHANGELOG.md](../CHANGELOG.md)) and has the VS Code extension (`.vsix`)
 attached.
@@ -328,8 +328,9 @@ lead to one step). A line of
 another notation that does not parse (`participant Billing`, `flowchart TD`, a code
 fence) is an error that says what to write instead.
 The last line for each file counts what was found, `flow.swim: 1 warning, 2 notes`, and
-first the errors, where something stopped the check (a block that does not parse, a file
-that cannot be read): `flow.swim: 1 error, 0 warnings, 0 notes`.
+first the errors, where a block does not parse: `flow.swim: 1 error, 0 warnings, 0 notes`.
+A file that cannot be read stops the check before it checks any (exit 2, [Command
+line](#command-line)).
 Rendering prints the warnings too; `suiren check --json` prints the findings for a
 program to read, each with `file`, `line`, `column`, `severity`, `kind`, `message`,
 `nodes`, and `fixes` (DD-086): the ways to resolve it, as `checkFixes` gives them below,
@@ -337,7 +338,7 @@ each a `title`, `preferred` (`true` or `false`), and `edits` of the file (`line`
 `column`, `endLine`, `endColumn`, all from 1, the end not included, and the `text` that
 replaces the range; in a Markdown file, positions of the document). Applying all edits
 of one fix, from the last to the first, resolves its finding; check again after it.
-A finding without a fix has `[]`; errors (`parse-error`, `unreadable`) have neither
+A finding without a fix has `[]`; errors (`parse-error`) have neither
 `nodes` nor `fixes`. A language model that writes diagrams gets the grammar, the common
 mistakes, and this loop of checking and fixing on one page: [llms.txt](llms.txt),
 which `suiren guide` prints (DD-087), so that an agent that runs suiren through `npx`
@@ -407,8 +408,8 @@ diagram `file` (and `line`, the block's first line, in Markdown), `scenarios`, `
 `complete`, and `coverComplete`; each scenario has `start`, `answers` (each a
 `decision` and a `label`, both as in the diagram, `to`, and `step`, where the decision
 stands in `steps`), and `steps` (each an `id`, `ALIAS:Name`, and its `branch`). An
-error is `{ file, line, column, error }`. The command exits with 1 when a file cannot be
-read or does not parse, and 2 on wrong usage, as `check` does.
+error is `{ file, line, column, error }`. The command exits with 1 when a diagram does
+not parse, and 2 on wrong usage or a file that cannot be read, as `check` does.
 
 In code, `listScenarios(parse(source), { maxScenarios, maxWork })` returns the same
 listing, and `scenarioText(parseResult, listing, { locale, cover, numbered })` the text.
@@ -511,7 +512,7 @@ from 1), `name`, `kind`,
 `{ file, line, column, error }`, or `{ file, error }` for the rules. The command exits
 with 0 when every rule holds, 1 when one is violated or unchecked or an input is wrong
 (a rules file that is not JSON or not well formed stops it before the diagrams), and 2
-on wrong usage. The work is bounded (DD-073): the rules that a limit leaves are
+on wrong usage or a file that cannot be read. The work is bounded (DD-073): the rules that a limit leaves are
 `unchecked`, never holding.
 
 In code, `checkPolicy(parse(source), rules, { maxWork, rules: [1, 3] })` returns the
@@ -568,8 +569,9 @@ names of the inputs), `same` (no lane, step, or arrow changed), `lanes`, `steps`
 (`version`, `line`, `column`), and `other` (`topic`, `change`, and `name`, `old`,
 `new` where they apply). One input may be `-`, for a version from git:
 `git show HEAD~1:flow.swim | suiren diff - flow.swim > changes.svg`. The command exits
-with 0 whether or not there are differences, 1 when an input cannot be read or does not
-parse (with the file, line, and column of the error), and 2 on wrong usage.
+with 0 whether or not there are differences, 1 when an input does not parse (with the
+file, line, and column of the error), and 2 on wrong usage, an input that cannot be
+read, or an `--out` that cannot be written.
 
 In code, `diffDiagrams(oldSource, newSource)` gives the difference as data,
 `diffText(diff, { locale, oldName, newName })` the summary,
@@ -621,6 +623,12 @@ as well, in one document or in two whose images would be one file (two of one fo
 or `x/a.md y/a.md --dir ../img`), also under `--watch`: the command names both places and
 what to do (a name of its own for one of them, or another folder), writes no document at
 all, and exits with 1, as for any document that is not in order (also with `--check`).
+Any error in a block of any document of the run writes nothing at all, no image and no
+document, and exits with 1 (DD-123): fix it and run again. `markdown` takes Markdown
+files (`.md`, `.markdown`); a `.swim` file is refused, with a word on how to draw it.
+Unnamed blocks are named after the document's file name in Latin letters, digits, `_`
+and `-`, without a dash first; a name with none of them (`手順.md`) gives
+`diagram-1.svg`.
 A block in an
 HTML comment (or a script) is hidden, as from a reader: commenting a diagram out stops
 its check and its image; one inside `<details>` is found after a blank line, and is text
@@ -759,6 +767,52 @@ document, since the link in it is that path; an absolute one (`/img`, `C:\img`) 
 usage too (DD-107). Two inputs whose drawings would be written
 to one file (`a/x.swim b/x.swim -o out`, both `out/x.svg`) are refused before anything
 is written, naming both.
+
+**One rule for every command (DD-123).** Every input is read and judged before
+anything is written, and a run that fails writes nothing:
+
+- An input must be a file that is there and holds UTF-8 text (a byte order mark and
+  CRLF line ends are fine). A file that is not there, a folder, a file that cannot be
+  read, and text in another encoding (Shift_JIS) are told by name (and, for an encoding,
+  the line of the first byte that is not UTF-8) before any file is read further.
+- An output must not be an input of the run, however it is spelled (`./x/../a.swim`,
+  a symbolic link): `suiren a.swim -o a.swim` is refused. A folder where a file is
+  wanted (`-o .` for one drawing of `diff`), a file where a folder is wanted (`-o
+  doc.md` for several inputs, `--dir img` when `img` is a file), a name the file system
+  refuses (too long, a file in the middle of the path), and a place without permission
+  to write are refused too, each in one line, never with a stack trace.
+- A diagram with an error stops the run: `suiren a.swim bad.swim` writes neither SVG;
+  `suiren markdown a.md b.md` with a broken block in `b.md` writes no image and no
+  document. `--check` still compares every output and names those out of date.
+- What is written goes into place whole: each file is written beside its place under a
+  temporary name (`.suiren-<process>-<n>.tmp`), and only when all are written are they
+  renamed into place, images before the documents that link to them. A failure while
+  they are written (a full disk, a name too long) leaves every file as it was, and
+  removes the temporary files and the folders made for them. A rename replaces a file
+  whole, so an interruption never leaves half a file; what files alone cannot give is
+  one step for several files: if the system fails between two renames, or the process
+  is killed then, the files renamed so far are new (each told by its `wrote` line) and
+  the others old, and a kill while the temporary files are written can leave them
+  behind. A file keeps its permissions, and a symbolic link to an output is written
+  through, as before; a file with several hard links becomes a new file, and its
+  other links keep the old content.
+- `--out` and `--dir` are given once (a second one is wrong usage, not a silent
+  replacement), and `--check` does not go with `--watch`.
+
+The exit status is the same for every command:
+
+| Status | Meaning |
+|--------|---------|
+| `0` | Success (`diff` with or without changes) |
+| `1` | A problem found in what was read: an error in a diagram, a warning of `check` (with `--strict`, also a note), a rule violated or unchecked, an output out of date under `--check`, two blocks that would write one image |
+| `2` | The command could not do what it was asked: wrong usage, an input that is not there, is a folder, cannot be read, or is not UTF-8 text, and an output that cannot be written (nothing is drawn, checked, or written) |
+
+Text in another encoding is `2`, not `1` and not a status of its own: the command never
+read a diagram, so it found nothing in one; like a file that is not there, it is fixed
+by what the command is given, and a script that tells "the diagram has a problem" from
+"the command did not run" needs only the two (DD-123). The messages about the files of
+a run, those it reads and those it would write, follow `--locale`; the lines `wrote`,
+`unchanged`, and `out of date`, and the usage errors, stay English.
 
 `suiren --help` lists the commands and every option; `suiren <command> --help` prints
 one command's usage, the options it takes, and an example. Each command takes only the

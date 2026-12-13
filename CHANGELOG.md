@@ -6,8 +6,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
 ### Added
 - A playground on GitHub Pages, <https://uminekokenimu.github.io/suiren/>: an editor beside the drawing that runs in the browser, with samples in English and Japanese, errors with their line and column, and a layout for narrow screens; its page allows no connection, so nothing typed there leaves the browser (DD-122)
+
+### Changed
+- The command line has one rule for its files (DD-123): every input is read and judged before anything is written, a run that fails writes nothing, and what it writes is put in place whole (written under a temporary name, then renamed), images before the documents that link to them; a person's Markdown document is no longer truncated by an interrupted run
+- Exit statuses that a script may notice, each old → new:
+  - an input that is not there, is a folder, or cannot be read, in every command (render, `markdown`, `check`, `scenarios`, `policy` with its rules file and its diagrams, `diff`): 1 → 2, with a line such as `x.swim: no such file` instead of Node's `ENOENT …`, and without the other inputs' results; `check --json` no longer reports the kind `unreadable`, and `scenarios --json` and `diff --json` print no JSON then
+  - an input that is not UTF-8 text (Shift_JIS): 0 with garbled text → 2, naming the file and the line
+  - an output that is an input (`suiren a.swim -o a.swim`, by any spelling or link): 0, and the source lost → 2, nothing written
+  - an output that cannot be written (`-o doc.md` for several inputs, `markdown --dir img` where `img` is a file, a name too long, a folder as the `--out` of `diff`, no permission): 1 with a stack trace → 2 with one line
+  - `suiren markdown a.swim` (not Markdown): 0 → 2
+  - `--out` or `--dir` given twice: 0, the last kept → 2; `--check` with `--watch`: watching → 2
+- A run with an error in one diagram writes no file at all (exit 1 as before): `suiren a.swim bad.swim` no longer writes `a.svg`, and `suiren markdown a.md b.md` with a broken block in `b.md` (or a document with one broken block) writes no image and no document; it says "Nothing was written." `--check` still names every output that is out of date
+- `suiren markdown` names the images of unnamed blocks without a dash first: `手順.md` gives `diagram-1.svg` (was `--1.svg`), `-v2.md` gives `v2-1.svg`; run it once to move the links, and remove the old images
+- `.markdown` files are Markdown for `markdown`, `check`, `scenarios`, and `policy`, as `.md` files are
+
+### Fixed
+- A word that is no command (`suiren rendr a.swim`) says that the file is not there and names the commands, and writes nothing
+- No stack trace for anything a person can cause; the messages about the files of a run follow `--locale ja`
 
 ## [0.1.0] - 2026-12-12
 
@@ -25,5 +44,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.1
 [0.1.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.0
