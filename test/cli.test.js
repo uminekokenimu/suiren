@@ -4,8 +4,8 @@
 
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert";
-import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -125,9 +125,10 @@ describe("cli: rendering .swim files", () => {
     const r = suiren(join(dir, "bad.swim"));
     assert.strictEqual(r.code, 1);
     assert.match(r.err, /bad\.swim:2:1: Undefined lane alias 'B'/);
+    // A file that is not there is wrong usage (DD-123)
     const missing = suiren(join(dir, "missing.swim"));
-    assert.strictEqual(missing.code, 1);
-    assert.match(missing.err, /missing\.swim: ENOENT/);
+    assert.strictEqual(missing.code, 2);
+    assert.strictEqual(missing.err, `${join(dir, "missing.swim")}: no such file`);
   });
 
   it("prints the check's warnings where the drawing is made, and still succeeds (DD-065)", () => {
@@ -151,7 +152,7 @@ describe("cli: rendering .swim files", () => {
     // In an indented block the columns are the file's too, for warnings and errors (DD-086)
     writeFileSync(join(dir, "list.md"), "- Item\n\n  ```swimlane\n  A = L\n  B = Unused\n  A: (S) --> A: ((E))\n  ```\n\n  ```swimlane x\n  A = L\n  Q: x\n  ```\n");
     const listed = suiren("markdown", join(dir, "list.md"));
-    assert.deepStrictEqual(listed.err.split("\n").map((l) => l.slice(dir.length + 1)), ["list.md:11:3: x: Undefined lane alias 'Q' in node 'Q: x'", "list.md:5:3: warning: Lane B (Unused) has no steps"]);
+    assert.deepStrictEqual(listed.err.split("\n"), [`${join(dir, "list.md")}:11:3: x: Undefined lane alias 'Q' in node 'Q: x'`, `${join(dir, "list.md")}:5:3: warning: Lane B (Unused) has no steps`, "Nothing was written."]);
   });
 
   it("checks without writing", () => {
@@ -203,7 +204,7 @@ describe("cli: Markdown", () => {
     const r = suiren("markdown", md);
     assert.strictEqual(r.code, 1);
     assert.match(r.err, /doc\.md:3:1: x: Undefined lane alias 'B'/);
-    assert.strictEqual(suiren("markdown", join(dir, "none.md")).code, 1);
+    assert.strictEqual(suiren("markdown", join(dir, "none.md")).code, 2);
   });
 });
 
@@ -264,12 +265,12 @@ describe("cli: check (DD-047)", () => {
     assert.match(r.out, /doc\.md: 1 warning, 0 notes/);
   });
 
-  it("reports parse errors and missing files", () => {
+  it("reports parse errors, and stops at a missing file before it checks any (DD-123)", () => {
     writeFileSync(join(dir, "bad.md"), "```swimlane\nA = L\nX: a\n```\n");
-    const r = suiren("check", join(dir, "bad.md"), join(dir, "missing.swim"));
+    const r = suiren("check", join(dir, "bad.md"));
     assert.strictEqual(r.code, 1);
     assert.match(r.err, /bad\.md:3:1: Undefined lane alias 'X'/);
-    assert.match(r.err, /missing\.swim: ENOENT/);
+    assert.deepStrictEqual(suiren("check", join(dir, "bad.md"), join(dir, "missing.swim")), { code: 2, out: "", err: `${join(dir, "missing.swim")}: no such file` });
     assert.strictEqual(suiren("check").code, 2);
   });
 });
@@ -334,7 +335,7 @@ describe("cli: pipes, JSON, and watching (DD-069)", () => {
     writeFileSync(join(dir, "typo.swim"), "A = L\nB = Unused\nA: (Start) --> A: サーバー --> A: ((Done))\nA: (Start) --> A: サーバ\n");
     writeFileSync(join(dir, "bad.swim"), "A = L\nQ: x\n");
     writeFileSync(join(dir, "doc.md"), "# Doc\n\n```swimlane\nA = L\nB = Unused\nA: (S) --> A: ((E))\n```\n");
-    const r = suiren("check", "--json", join(dir, "typo.swim"), join(dir, "bad.swim"), join(dir, "doc.md"), join(dir, "missing.swim"));
+    const r = suiren("check", "--json", join(dir, "typo.swim"), join(dir, "bad.swim"), join(dir, "doc.md"));
     assert.strictEqual(r.code, 1);
     assert.strictEqual(r.err, "");
     const report = JSON.parse(r.out);
@@ -346,7 +347,6 @@ describe("cli: pipes, JSON, and watching (DD-069)", () => {
         ["typo.swim", 4, 16, "note", "no-way-out"],
         ["bad.swim", 2, 1, "error", "parse-error"],
         ["doc.md", 5, 1, "warning", "empty-lane"],
-        ["missing.swim", undefined, undefined, "error", "unreadable"],
       ]
     );
     assert.deepStrictEqual(report[1].nodes, ["A:サーバー", "A:サーバ"]);
@@ -568,8 +568,8 @@ describe("cli: the fixes in the JSON of check (DD-086)", () => {
     assert.match(suiren("--help").out, /--json +check: print the findings and their fixes as JSON/);
     assert.match(suiren("check", "--help").out, /\n {6}--json {13}Print the findings and their fixes as JSON on standard output\n/);
     writeFileSync(join(dir, "bad.swim"), "A = L\nQ: x\n");
-    const errors = JSON.parse(suiren("check", "--json", join(dir, "bad.swim"), join(dir, "missing.swim")).out);
-    assert.deepStrictEqual(errors.map((e) => [e.kind, "fixes" in e]), [["parse-error", false], ["unreadable", false]]);
+    const errors = JSON.parse(suiren("check", "--json", join(dir, "bad.swim")).out);
+    assert.deepStrictEqual(errors.map((e) => [e.kind, "fixes" in e]), [["parse-error", false]]);
     const text = suirenWith("A = L\nB = Unused\nA: x\n", "check", "-");
     assert.deepStrictEqual(text, {
       code: 1,
@@ -650,21 +650,22 @@ describe("cli: scenarios (DD-088)", () => {
     assert.strictEqual(JSON.parse(program)[0].scenarios.length, 2);
   });
 
-  it("reports parse errors with their places in the file, and missing files, and goes on with the others", () => {
+  it("reports parse errors with their places in the file and goes on with the others; a missing file stops it first (DD-123)", () => {
     writeFileSync(join(dir, "claim.swim"), CLAIM);
     writeFileSync(join(dir, "bad.md"), "# Doc\n\n  ```swimlane\n  A = L\n  X: a\n  ```\n");
-    const r = suiren("scenarios", join(dir, "bad.md"), join(dir, "missing.swim"), join(dir, "claim.swim"));
+    const r = suiren("scenarios", join(dir, "bad.md"), join(dir, "claim.swim"));
     assert.strictEqual(r.code, 1);
     assert.match(r.err, /bad\.md:5:3: Undefined lane alias 'X'/);
-    assert.match(r.err, /missing\.swim: ENOENT/);
     assert.match(r.out, /claim\.swim: 2 scenarios/);
-    const json = suiren("scenarios", "--json", join(dir, "bad.md"), join(dir, "missing.swim"));
+    const json = suiren("scenarios", "--json", join(dir, "bad.md"));
     assert.strictEqual(json.code, 1);
     assert.strictEqual(json.err, "");
-    const [bad, missing] = JSON.parse(json.out);
+    const [bad] = JSON.parse(json.out);
     assert.deepStrictEqual([bad.line, bad.column], [5, 3]);
     assert.match(bad.error, /Undefined lane alias 'X'/);
-    assert.match(missing.error, /ENOENT/);
+    for (const flags of [[], ["--json"]]) {
+      assert.deepStrictEqual(suiren("scenarios", ...flags, join(dir, "bad.md"), join(dir, "missing.swim"), join(dir, "claim.swim")), { code: 2, out: "", err: `${join(dir, "missing.swim")}: no such file` });
+    }
   });
 
   it("separates the text of two diagrams by a blank line", () => {
@@ -773,18 +774,20 @@ describe("cli: policy (DD-089)", () => {
     const form = suiren("policy", join(dir, "form.json"), join(dir, "flow.swim"));
     assert.deepStrictEqual([form.code, form.out, form.err], [1, "", `${join(dir, "form.json")}: rule 1: unknown kind "must-pas" (the kinds are must-pass and branch-to)`]);
     assert.deepStrictEqual(JSON.parse(suiren("policy", "--json", join(dir, "form.json"), join(dir, "flow.swim")).out), [{ file: join(dir, "form.json"), error: 'rule 1: unknown kind "must-pas" (the kinds are must-pass and branch-to)' }]);
-    const names = suiren("policy", join(dir, "names.json"), join(dir, "flow.swim"), join(dir, "bad.swim"), join(dir, "missing.swim"));
+    const names = suiren("policy", join(dir, "names.json"), join(dir, "flow.swim"), join(dir, "bad.swim"));
     assert.strictEqual(names.code, 1);
     assert.strictEqual(
       names.err,
-      [`${join(dir, "flow.swim")}: rule 1, to: no step "Ship" in lane D (Dev)`, `${join(dir, "flow.swim")}: rule 1, pass: no lane "Q"`, `${join(dir, "bad.swim")}:2:1: Undefined lane alias 'X' in node 'X: a'`].join("\n") + `\n${join(dir, "missing.swim")}: ENOENT: no such file or directory, open '${join(dir, "missing.swim")}'`
+      [`${join(dir, "flow.swim")}: rule 1, to: no step "Ship" in lane D (Dev)`, `${join(dir, "flow.swim")}: rule 1, pass: no lane "Q"`, `${join(dir, "bad.swim")}:2:1: Undefined lane alias 'X' in node 'X: a'`].join("\n")
     );
+    // A diagram or a rules file that is not there is wrong usage, before any rule is checked (DD-123)
+    assert.deepStrictEqual(suiren("policy", join(dir, "names.json"), join(dir, "flow.swim"), join(dir, "missing.swim")), { code: 2, out: "", err: `${join(dir, "missing.swim")}: no such file` });
     const json = JSON.parse(suiren("policy", "--json", join(dir, "names.json"), join(dir, "flow.swim"), join(dir, "bad.swim")).out);
     assert.deepStrictEqual(json, [
       { file: join(dir, "flow.swim"), error: 'rule 1, to: no step "Ship" in lane D (Dev)\nrule 1, pass: no lane "Q"' },
       { file: join(dir, "bad.swim"), line: 2, column: 1, error: "Undefined lane alias 'X' in node 'X: a'" },
     ]);
-    assert.strictEqual(suiren("policy", join(dir, "missing.json"), join(dir, "flow.swim")).code, 1);
+    assert.strictEqual(suiren("policy", join(dir, "missing.json"), join(dir, "flow.swim")).code, 2);
   });
 
   it("is used wrongly without a rules file or without diagrams, with --cover, and with standard input twice", () => {
@@ -953,8 +956,8 @@ describe("cli: diff (DD-090)", () => {
     write();
     writeFileSync(join(dir, "bad.swim"), "A = One\nA: X -->\n");
     const missing = suiren("diff", join(dir, "missing.swim"), join(dir, "new.swim"));
-    assert.strictEqual(missing.code, 1);
-    assert.match(missing.err, /missing\.swim: ENOENT/);
+    assert.strictEqual(missing.code, 2);
+    assert.strictEqual(missing.err, `${join(dir, "missing.swim")}: no such file`);
     assert.strictEqual(missing.out, "");
     const bad = suiren("diff", join(dir, "old.swim"), join(dir, "bad.swim"));
     assert.strictEqual(bad.code, 1);
@@ -965,7 +968,7 @@ describe("cli: diff (DD-090)", () => {
     assert.strictEqual(error.file, join(dir, "bad.swim"));
     assert.strictEqual(error.line, 2);
     assert.ok(error.error.length > 0);
-    assert.strictEqual(JSON.parse(suiren("diff", "--json", join(dir, "nope.swim"), join(dir, "new.swim")).out).file, join(dir, "nope.swim"));
+    assert.deepStrictEqual(suiren("diff", "--json", join(dir, "nope.swim"), join(dir, "new.swim")), { code: 2, out: "", err: `${join(dir, "nope.swim")}: no such file` });
   });
 
   it("is used wrongly without two diagrams, with flags of other commands, and with standard input twice", () => {
@@ -1008,8 +1011,9 @@ describe("cli: the help of each command and usage errors (DD-102)", () => {
         const r = suiren(...given);
         const where = command === "render" ? "a render" : command;
         if (TAKES[command].includes(flag)) {
+          // Taken: the run gets as far as its inputs, which are not there (DD-123)
           assert.doesNotMatch(r.err, /does not apply|no files and no options/, given.join(" "));
-          assert.notStrictEqual(r.code, 2, given.join(" "));
+          assert.match(r.err, /^none2?\.(swim|md|json): (no such file|ファイルがありません)$/m, given.join(" "));
         } else {
           assert.strictEqual(r.code, 2, given.join(" "));
           assert.strictEqual(r.out, "");
@@ -1059,12 +1063,12 @@ describe("cli: the help of each command and usage errors (DD-102)", () => {
 });
 
 describe("cli: the summary of a check counts what stopped it (DD-102)", () => {
-  it("counts a parse error and a file that cannot be read, in a .swim file and in Markdown", () => {
+  it("counts a parse error, in a .swim file and in Markdown", () => {
     writeFileSync(join(dir, "bad.swim"), "A = L\nfoo bar\n");
     writeFileSync(join(dir, "doc.md"), "# Doc\n\n```swimlane\nA = L\nfoo bar\n```\n\n```swimlane\nA = L\nB = Unused\nX: y\n```\n\n```swimlane\nA = L\nB = Unused\nA: (S) --> A: ((E))\n```\n");
-    const r = suiren("check", join(dir, "bad.swim"), join(dir, "doc.md"), join(dir, "missing.swim"));
+    const r = suiren("check", join(dir, "bad.swim"), join(dir, "doc.md"));
     assert.strictEqual(r.code, 1);
-    assert.deepStrictEqual(r.out.split("\n"), [`${join(dir, "bad.swim")}: 1 error, 0 warnings, 0 notes`, `${join(dir, "doc.md")}: 2 errors, 1 warning, 0 notes`, `${join(dir, "missing.swim")}: 1 error, 0 warnings, 0 notes`]);
+    assert.deepStrictEqual(r.out.split("\n"), [`${join(dir, "bad.swim")}: 1 error, 0 warnings, 0 notes`, `${join(dir, "doc.md")}: 2 errors, 1 warning, 0 notes`]);
     assert.match(r.err, /bad\.swim:2:1: Invalid syntax: 'foo bar'/);
     // Without an error the summary is as it was
     assert.strictEqual(suirenWith("A = L\nA: (S) --> A: ((E))\n", "check", "-").out, "<stdin>: 0 warnings, 0 notes");
@@ -1195,5 +1199,207 @@ describe("cli: standard output as --out -, and drawings that would land in one f
     assert.strictEqual(suiren(join(dir, "a/x.swim"), join(dir, "a/x.swim"), "-o", out).code, 0);
     assert.strictEqual(suiren(join(dir, "a/x.swim"), join(dir, "stdin.swim"), "-o", out).code, 0);
     assert.deepStrictEqual(readdirSync(out).sort(), ["stdin.svg", "x.svg"]);
+  });
+});
+
+describe("cli: every input read and judged before anything is written (DD-123)", () => {
+  /** "A = 受付" and a step, in Shift_JIS: the bytes of a file saved in another encoding */
+  const SJIS = Buffer.concat([Buffer.from("A = "), Buffer.from([0x8e, 0xf3, 0x95, 0x74]), Buffer.from("\nA: x\n")]);
+  /** Every file under the folder, by its path from it, with its bytes */
+  const snapshot = (folder = dir) => Object.fromEntries(readdirSync(folder, { recursive: true }).sort().map((f) => [f, statSync(join(folder, f)).isDirectory() ? "/" : readFileSync(join(folder, f)).toString("base64")]));
+  /** Runs the built program as a person does, in the folder */
+  const program = (...args) => spawnSync("node", [cli, ...args], { cwd: dir, encoding: "utf8", timeout: 10000 });
+
+  it("refuses an output that is an input, by any spelling or through a link, and leaves the input as it was (fault 1)", () => {
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    writeFileSync(join(dir, "b.swim"), SWIM);
+    symlinkSync("a.swim", join(dir, "link.swim"));
+    const before = snapshot();
+    for (const [args, input] of [
+      [["a.swim", "-o", "a.swim"], "a.swim"],
+      [["a.swim", "-o", "./nowhere/../a.swim"], "a.swim"],
+      [["a.swim", "-o", "link.swim"], "a.swim"],
+      [["link.swim", "-o", "a.swim"], "link.swim"],
+      [["diff", "a.swim", "b.swim", "-o", "b.swim"], "b.swim"],
+    ]) {
+      const r = program(...args);
+      assert.strictEqual(r.status, 2, args.join(" "));
+      assert.strictEqual(r.stderr, `${args.at(-1)}: the same file as the input ${input}, which writing it would destroy; name another output\nNothing was written.\n`, args.join(" "));
+      assert.deepStrictEqual(snapshot(), before, args.join(" "));
+    }
+    // The drawing of one input over another input of the run, through a link in the folder
+    mkdirSync(join(dir, "out"));
+    symlinkSync("../b.swim", join(dir, "out", "a.svg"));
+    const r = program("a.swim", "b.swim", "-o", "out");
+    assert.strictEqual(r.status, 2);
+    assert.match(r.stderr, /^out\/a\.svg: the same file as the input b\.swim/);
+    assert.strictEqual(readFileSync(join(dir, "b.swim"), "utf8"), SWIM);
+    assert.ok(!existsSync(join(dir, "out", "b.svg")));
+  });
+
+  it("refuses an input that is not UTF-8 text, naming the file and the line, in every command that reads one (fault 2)", () => {
+    writeFileSync(join(dir, "sjis.swim"), SJIS);
+    writeFileSync(join(dir, "late.swim"), Buffer.concat([Buffer.from("A = L\n"), SJIS]));
+    writeFileSync(join(dir, "ok.swim"), SWIM);
+    writeFileSync(join(dir, "sjis.md"), Buffer.concat([Buffer.from("```swimlane\n"), SJIS, Buffer.from("```\n")]));
+    writeFileSync(join(dir, "rules.json"), JSON.stringify({ rules: [{ kind: "branch-to", from: { lanes: ["A"] } }] }));
+    const message = "not UTF-8 text (Shift_JIS or another encoding?); save the file in UTF-8";
+    const before = snapshot();
+    for (const args of [["sjis.swim"], ["check", "sjis.swim"], ["scenarios", "sjis.swim"], ["policy", "rules.json", "sjis.swim"], ["diff", "ok.swim", "sjis.swim"], ["markdown", "sjis.md"], ["ok.swim", "sjis.swim", "-o", "out"]]) {
+      const r = program(...args);
+      assert.strictEqual(r.status, 2, args.join(" "));
+      assert.strictEqual(r.stderr, `${args.find((a) => a.startsWith("sjis"))}:${args.includes("sjis.md") ? 2 : 1}: ${message}\n`, args.join(" "));
+      assert.strictEqual(r.stdout, "");
+    }
+    assert.strictEqual(program("check", "late.swim").stderr, `late.swim:2: ${message}\n`);
+    assert.deepStrictEqual(snapshot(), before);
+    // Standard input, as a pipe gives it
+    const piped = spawnSync("node", [cli, "-"], { input: SJIS, encoding: "utf8" });
+    assert.deepStrictEqual([piped.status, piped.stdout, piped.stderr], [2, "", `<stdin>:1: ${message}\n`]);
+  });
+
+  it("reads a byte order mark and CRLF line ends as before", () => {
+    mkdirSync(join(dir, "plain"));
+    mkdirSync(join(dir, "marked"));
+    writeFileSync(join(dir, "plain", "flow.swim"), SWIM);
+    writeFileSync(join(dir, "marked", "flow.swim"), "\uFEFF" + SWIM.replace(/\n/g, "\r\n"));
+    assert.strictEqual(suiren(join(dir, "plain", "flow.swim")).code, 0);
+    assert.strictEqual(suiren(join(dir, "marked", "flow.swim")).code, 0);
+    assert.strictEqual(readFileSync(join(dir, "marked", "flow.svg"), "utf8"), readFileSync(join(dir, "plain", "flow.svg"), "utf8"));
+    assert.strictEqual(suiren("check", join(dir, "marked", "flow.swim")).code, 0);
+    // A Markdown document keeps its mark and its line ends
+    writeFileSync(join(dir, "doc.md"), "\uFEFF# Doc\r\n\r\n```swimlane\r\nA = L\r\nA: x\r\n```\r\n");
+    assert.strictEqual(suiren("markdown", join(dir, "doc.md")).code, 0);
+    assert.match(readFileSync(join(dir, "doc.md"), "utf8"), /^\uFEFF# Doc\r\n\r\n```swimlane\r\n[^]*\r\n<!-- suiren:begin doc-1 -->\r\n/);
+  });
+
+  it("exits 2 for an input that is not there, in every command, in the language of --locale, and names the commands after a word (fault 3)", () => {
+    writeFileSync(join(dir, "ok.swim"), SWIM);
+    writeFileSync(join(dir, "rules.json"), JSON.stringify({ rules: [{ kind: "branch-to", from: { lanes: ["A"] } }] }));
+    for (const args of [["x.swim"], ["markdown", "x.md"], ["check", "x.swim"], ["check", "--json", "x.swim"], ["scenarios", "x.swim"], ["policy", "rules.json", "x.swim"], ["policy", "x.json", "ok.swim"], ["diff", "ok.swim", "x.swim"], ["diff", "--json", "x.swim", "ok.swim"]]) {
+      const r = program(...args);
+      assert.deepStrictEqual([r.status, r.stdout, r.stderr], [2, "", `${args.find((a) => a.startsWith("x."))}: no such file\n`], args.join(" "));
+      assert.strictEqual(program(...args, "--locale", "ja").stderr, `${args.find((a) => a.startsWith("x."))}: ファイルがありません\n`, args.join(" "));
+    }
+    // A folder is no input either
+    mkdirSync(join(dir, "folder.swim"));
+    assert.deepStrictEqual([program("check", "folder.swim").status, program("check", "folder.swim").stderr], [2, "folder.swim: a folder, not a file\n"]);
+    // A misspelt command is a file that is not there: the commands are named
+    const typo = program("rendr", "ok.swim");
+    assert.strictEqual(typo.status, 2);
+    assert.strictEqual(typo.stderr, "rendr: no such file, and no command has this name (the commands are markdown, check, scenarios, policy, diff, guide; a render takes its .swim files without a command)\n");
+  });
+
+  it("writes nothing when the run fails: an input missing, a word that is no command, a diagram with an error (fault 4)", () => {
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    writeFileSync(join(dir, "bad.swim"), "A = L\nQ: x\n");
+    const before = snapshot();
+    assert.strictEqual(program("a.swim", "missing.swim").status, 2);
+    assert.strictEqual(program("rendr", "a.swim").status, 2);
+    const bad = program("a.swim", "bad.swim");
+    assert.strictEqual(bad.status, 1);
+    assert.strictEqual(bad.stderr, "bad.swim:2:1: Undefined lane alias 'Q' in node 'Q: x'\nNothing was written.\n");
+    assert.strictEqual(bad.stdout, "");
+    assert.deepStrictEqual(snapshot(), before);
+    // --check still compares the others and tells what is out of date
+    const checked = program("a.swim", "bad.swim", "--check");
+    assert.strictEqual(checked.status, 1);
+    assert.match(checked.stderr, /^a\.svg: out of date \(run without --check to update\)$/m);
+    assert.match(checked.stderr, /^bad\.swim:2:1: /m);
+    assert.deepStrictEqual(snapshot(), before);
+  });
+
+  it("leaves every document and image as it was when one block of a run is broken (fault 5)", () => {
+    writeFileSync(join(dir, "m1.md"), "# One\n\n```swimlane\nA = L\nA: x\n```\n");
+    writeFileSync(join(dir, "m2.md"), "# Two\n\n```swimlane\nA = L\nQ: x\n```\n");
+    writeFileSync(join(dir, "m3.md"), "# Three\n\n```swimlane\nA = L\nA: x\n```\n\n```swimlane\nA = L\nQ: x\n```\n");
+    const before = snapshot();
+    for (const args of [["markdown", "m1.md", "m2.md"], ["markdown", "m3.md"]]) {
+      const r = program(...args);
+      assert.strictEqual(r.status, 1, args.join(" "));
+      assert.match(r.stderr, /Undefined lane alias 'Q'[^]*\nNothing was written\.\n$/, args.join(" "));
+      assert.strictEqual(r.stdout, "");
+      assert.deepStrictEqual(snapshot(), before, args.join(" "));
+    }
+  });
+
+  it("tells what is wrong with an output in a line, with no stack trace, and leaves no folder or file behind (fault 6)", () => {
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    writeFileSync(join(dir, "b.swim"), SWIM);
+    writeFileSync(join(dir, "doc.md"), "```swimlane\nA = L\nA: x\n```\n");
+    writeFileSync(join(dir, "img"), "");
+    const long = "x".repeat(300);
+    const before = snapshot();
+    for (const [args, err] of [
+      [["a.swim", "b.swim", "-o", "doc.md"], "doc.md: a file, not a folder; --out names the folder of the drawings\n"],
+      [["markdown", "doc.md", "--dir", "img"], "img: a file, not a folder; --dir names the folder of the drawings\n"],
+      [["a.swim", "-o", `${long}.svg`], `${long}.svg: cannot be written: the name is too long for the file system\nNothing was written.\n`],
+      [["a.swim", "-o", `new/deeper/${long}.svg`], `new/deeper/${long}.svg: cannot be written: the name is too long for the file system\nNothing was written.\n`],
+      [["a.swim", "-o", "a.swim/x.svg"], "a.swim/x.svg: cannot be written: a part of the path is a file, not a folder\nNothing was written.\n"],
+      [["diff", "a.swim", "b.swim", "-o", "."], ".: cannot be written: a folder, not a file\nNothing was written.\n"],
+    ]) {
+      const r = program(...args);
+      assert.deepStrictEqual([r.status, r.stdout, r.stderr], [2, "", err], args.join(" ").slice(0, 80));
+      assert.deepStrictEqual(snapshot(), before, args.join(" ").slice(0, 80));
+    }
+  });
+
+  it("says that a file given to markdown is not Markdown (fault 7)", () => {
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    const before = snapshot();
+    const r = program("markdown", "a.swim");
+    assert.deepStrictEqual([r.status, r.stdout, r.stderr], [2, "", "a.swim: not a Markdown file (.md, .markdown); a .swim file is drawn without a command, as in suiren flow.swim\n"]);
+    assert.deepStrictEqual(snapshot(), before);
+    // .markdown is Markdown, for markdown and for check alike
+    writeFileSync(join(dir, "doc.markdown"), "```swimlane\nA = L\nA: (S) --> A: ((E))\n```\n");
+    assert.strictEqual(program("markdown", "doc.markdown").status, 0);
+    assert.ok(existsSync(join(dir, "diagrams", "doc-1.svg")));
+    assert.strictEqual(program("check", "doc.markdown").stdout, "doc.markdown: 0 warnings, 0 notes\n");
+  });
+
+  it("names the images of a document named in Japanese without a dash first; refuses a second --out and --check with --watch (fault 8)", () => {
+    writeFileSync(join(dir, "手順.md"), "```swimlane\nA = L\nA: x\n```\n");
+    assert.strictEqual(program("markdown", "手順.md").status, 0);
+    assert.deepStrictEqual(readdirSync(join(dir, "diagrams")), ["diagram-1.svg"]);
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    const twice = program("a.swim", "-o", "x.svg", "-o", "y.svg");
+    assert.deepStrictEqual([twice.status, twice.stderr], [2, "--out is given more than once; a run has one output\nRun 'suiren --help' for the commands and their options.\n"]);
+    assert.strictEqual(program("markdown", "手順.md", "--dir", "a", "--dir", "b").status, 2);
+    // A check in CI ends: it is not left watching
+    const watched = program("a.swim", "-w", "--check");
+    assert.deepStrictEqual([watched.status, watched.signal], [2, null]);
+    assert.match(watched.stderr, /^--check runs once and exits with its result, and --watch runs until it is stopped; give one of them\n/);
+    assert.ok(!existsSync(join(dir, "x.svg")) && !existsSync(join(dir, "y.svg")) && !existsSync(join(dir, "a.svg")));
+  });
+
+  it("keeps what held: -o makes its folders, a rerun changes no byte, a link is written through, a file keeps its mode, no temporary file is left", () => {
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    assert.strictEqual(program("a.swim", "-o", "deep/er/a.svg").status, 0);
+    const first = readFileSync(join(dir, "deep/er/a.svg"));
+    const again = program("a.swim", "-o", "deep/er/a.svg");
+    assert.deepStrictEqual([again.status, again.stdout], [0, "unchanged deep/er/a.svg\n"]);
+    assert.ok(readFileSync(join(dir, "deep/er/a.svg")).equals(first));
+    // A link to the output: the file it leads to gets the drawing, the link stays
+    writeFileSync(join(dir, "target.svg"), "old");
+    chmodSync(join(dir, "target.svg"), 0o640);
+    symlinkSync("target.svg", join(dir, "shown.svg"));
+    assert.strictEqual(program("a.swim", "-o", "shown.svg").status, 0);
+    assert.ok(readFileSync(join(dir, "target.svg")).equals(first));
+    assert.ok(statSync(join(dir, "shown.svg"), { throwIfNoEntry: true }) && readdirSync(dir).includes("shown.svg"));
+    assert.strictEqual(statSync(join(dir, "target.svg")).mode & 0o777, 0o640);
+    // A document and its images, twice: no byte changes, and nothing temporary is left anywhere
+    writeFileSync(join(dir, "doc.md"), "```swimlane\nA = L\nA: x\n```\n");
+    assert.strictEqual(program("markdown", "doc.md").status, 0);
+    const written = snapshot();
+    assert.strictEqual(program("markdown", "doc.md").stdout, "doc.md: 1 diagram, unchanged\n");
+    assert.deepStrictEqual(snapshot(), written);
+    assert.deepStrictEqual(Object.keys(written).filter((f) => /\.tmp$/.test(f)), []);
+  });
+
+  it("refuses an output that is an input in --check too, and passes a check that is current", () => {
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    assert.strictEqual(program("a.swim", "-o", "a.swim", "--check").status, 2);
+    assert.strictEqual(program("a.swim").status, 0);
+    assert.deepStrictEqual([program("a.swim", "--check").status, program("a.swim", "--check").stderr], [0, ""]);
   });
 });

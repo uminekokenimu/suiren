@@ -408,8 +408,10 @@ difference the united diagram is the new version's parse result itself.
 
 `markdown.ts` finds ```` ```swimlane [NAME] ```` fences (skipping other fences) and either
 replaces them with scroll boxes (`renderMarkdown`) or returns SVG files plus the document
-with `<!-- suiren:begin NAME -->` image regions (`syncMarkdownImages`). `cli.ts` writes
-the files; `--check` only compares, for CI; `-` stands for standard input and output,
+with `<!-- suiren:begin NAME -->` image regions (`syncMarkdownImages`). `cli.ts` reads
+every input as UTF-8 first (`readInputs`), draws or checks, and then writes the files of
+a run all at once (`writeOutputs`: judged, written under temporary names, renamed into
+place; DD-123); `--check` only compares, for CI; `-` stands for standard input and output,
 `check --json` prints findings for programs, `scenarios` lists scenarios (as text or `--json`), `policy`
 checks the rules of a JSON file on diagrams (DD-089), `diff` draws two versions as one picture
 with the changes in words on standard error (DD-090), and `--watch` runs a command again when a

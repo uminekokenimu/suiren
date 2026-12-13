@@ -7,7 +7,7 @@
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findSwimlaneBlocks, renderMarkdown, syncMarkdownImages } from "../dist/index.js";
@@ -380,14 +380,17 @@ describe("blocks that cannot be drawn keep their image's name (DD-107)", () => {
     assert.strictEqual(checked.err[1], "Nothing was written.");
   });
 
-  it("finds no clash within one document: its error is told, and its other images are written", () => {
+  it("finds no clash within one document: its errors are told, and nothing is written (DD-123)", () => {
     const c = join(dir, "c.md");
-    writeFileSync(c, "```swimlane bad\nA = A\nA: one --> Z: nowhere\n```\n\n```swimlane two\nA = A\nA: one\n```\n\n```swimlane two\nB = B\nB: two\n```\n\n```swimlane good\nA = A\nA: one\n```\n");
+    const text = "```swimlane bad\nA = A\nA: one --> Z: nowhere\n```\n\n```swimlane two\nA = A\nA: one\n```\n\n```swimlane two\nB = B\nB: two\n```\n\n```swimlane good\nA = A\nA: one\n```\n";
+    writeFileSync(c, text);
     const { code, err } = markdown(c);
     assert.strictEqual(code, 1);
-    assert.ok(!err.some((l) => /would both be written/.test(l) || l === "Nothing was written."), err.join("\n"));
+    assert.ok(!err.some((l) => /would both be written/.test(l)), err.join("\n"));
     assert.strictEqual(err.filter((l) => /c\.md:\d+/.test(l)).length, 3, err.join("\n"));
-    assert.ok(readFileSync(join(dir, "diagrams", "good.svg"), "utf8").startsWith("<svg"));
-    assert.match(readFileSync(c, "utf8"), /suiren:begin good/);
+    // A run with an error writes nothing: no image of the good block, the document as it was
+    assert.strictEqual(err.at(-1), "Nothing was written.");
+    assert.ok(!existsSync(join(dir, "diagrams", "good.svg")));
+    assert.strictEqual(readFileSync(c, "utf8"), text);
   });
 });

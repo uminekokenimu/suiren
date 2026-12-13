@@ -471,9 +471,11 @@ describe("the command line in Japanese (DD-106)", () => {
     assert.deepStrictEqual(r.err.split("\n"), [
       `${join(dir, "a.swim")}:2:1: 警告：レーン B（「空」）にステップがありません`,
       `${join(dir, "bad.swim")}:2:10: ステップ「Q: y」のレーンの別名「Q」は定義されていません`,
+      "どのファイルも書いていません。",
     ]);
+    assert.strictEqual(r.out, "");
     // What a render says of its files stays English
-    assert.match(r.out, /^wrote /);
+    assert.match(suiren(join(dir, "a.swim"), "--locale", "ja", "-o", join(dir, "out")).out, /^wrote /);
     assert.match(suiren("markdown", "--locale", "ja", join(dir, "doc.md")).err, /doc\.md:3:1: 警告：レーン B（「空」）にステップがありません$/);
   });
 
@@ -501,9 +503,37 @@ describe("the command line in Japanese (DD-106)", () => {
     assert.match(suiren("diff", join(dir, "ok.swim"), join(dir, "bad.swim")).err, /:2:10: Undefined lane alias 'Q'/);
   });
 
+  it("the files of a run: an input that is not there or not UTF-8, an output that cannot be written, in Japanese (DD-123)", () => {
+    const dir = files({ "a.swim": "A = 受付\nA: 受付\n", "doc.md": "```swimlane\nA = L\nA: x\n```\n", img: "" });
+    writeFileSync(join(dir, "sjis.swim"), Buffer.from([0x41, 0x20, 0x3d, 0x20, 0x8e, 0xf3, 0x0a]));
+    const ja = (...args) => suiren(...args, "--locale", "ja");
+    const texts = [];
+    const expect = (r, code, err) => {
+      assert.deepStrictEqual([r.code, r.err], [code, err]);
+      texts.push(...r.err.split("\n").map((line) => line.replace(/^[^:]*(:\d+)?: /, "")));
+    };
+    expect(ja(join(dir, "none.swim")), 2, `${join(dir, "none.swim")}: ファイルがありません`);
+    expect(ja("rendr"), 2, "rendr: ファイルがありません。この名前のコマンドもありません（コマンドは markdown、check、scenarios、policy、diff、guide。描画にはコマンドを付けず .swim ファイルだけを渡します）");
+    expect(ja("check", join(dir, "sjis.swim")), 2, `${join(dir, "sjis.swim")}:1: UTF-8 のテキストではありません（Shift_JIS などの別の文字コードでは？）。UTF-8 で保存してください`);
+    expect(ja("markdown", join(dir, "a.swim")), 2, `${join(dir, "a.swim")}: Markdown ファイル（.md、.markdown）ではありません。.swim ファイルはコマンドを付けずに描きます（例：suiren flow.swim）`);
+    expect(ja(join(dir, "a.swim"), "-o", join(dir, "a.swim")), 2, `${join(dir, "a.swim")}: 入力 ${join(dir, "a.swim")} と同じファイルです。書くと入力が失われます。別の出力を指定してください\nどのファイルも書いていません。`);
+    expect(ja("markdown", join(dir, "doc.md"), "--dir", "img"), 2, `${join(dir, "img")}: フォルダーではなくファイルです。--dir には図を書くフォルダーを指定します`);
+    expect(ja(join(dir, "a.swim"), "-o", join(dir, `${"x".repeat(300)}.svg`)), 2, `${join(dir, `${"x".repeat(300)}.svg`)}: 書き込めません：名前がファイルシステムには長すぎます\nどのファイルも書いていません。`);
+    // The same in English, word for word where the language has no say
+    assert.strictEqual(suiren(join(dir, "a.swim"), "-o", join(dir, "a.swim")).err, `${join(dir, "a.swim")}: the same file as the input ${join(dir, "a.swim")}, which writing it would destroy; name another output\nNothing was written.`);
+    for (const text of texts) assert.deepStrictEqual(japaneseProblems(text), [], text);
+  });
+
   it("covers every entry of the command line's table", () => {
-    // clash and nothingWritten: in test/markdown-blocks.test.js, in both languages
-    assertCovered([{ covers: ["severity", "summary", "notJson", "clash", "nothingWritten"] }], wordingKeys("cli.ts", "CLI_EN"), "cli.ts");
+    // clash and nothingWritten: in test/markdown-blocks.test.js, in both languages; the files of a run (DD-123) above
+    assertCovered(
+      [
+        { covers: ["severity", "summary", "notJson", "clash", "nothingWritten"] },
+        { covers: ["noFileWritten", "reason", "notUtf8", "notCommand", "notMarkdown", "outputIsInput", "notFolder", "cannotWrite"] },
+      ],
+      wordingKeys("cli.ts", "CLI_EN"),
+      "cli.ts"
+    );
   });
 });
 

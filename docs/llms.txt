@@ -258,7 +258,7 @@ The output is a JSON array; an empty array `[]` means nothing was found. For `C:
 ```
 
 - `severity`: `error` (the text does not parse; nothing is drawn), `warning` (very likely a mistake), `note` (worth a look, sometimes intended).
-- `kind`, the complete list: errors `parse-error`, `unreadable`; findings `similar-names`, `variant-names`, `empty-lane`, `empty-phase`, `similar-phases`, `no-way-in`, `no-way-out`, `looks-like-arrow`, `looks-like-label`, `looks-like-shape`, `looks-like-lane`, `looks-like-step`, `unlabeled-branch`, `single-branch`, `closed-loop`, `repeated-answer`.
+- `kind`, the complete list: errors `parse-error`; findings `similar-names`, `variant-names`, `empty-lane`, `empty-phase`, `similar-phases`, `no-way-in`, `no-way-out`, `looks-like-arrow`, `looks-like-label`, `looks-like-shape`, `looks-like-lane`, `looks-like-step`, `unlabeled-branch`, `single-branch`, `closed-loop`, `repeated-answer`.
 - `line` and `column` count from 1 (absent when unknown); `nodes` are the steps concerned as `ALIAS:Name`; an error has no `nodes` and no `fixes`.
 - `fixes`: ways to resolve the finding, often none (`[]`), each with a `title`, `preferred` (very likely what was meant), and `edits`: replace the text from `line`:`column` up to `endLine`:`endColumn` (not included) by `text`.
 
@@ -266,7 +266,7 @@ Exit status of `suiren check`:
 
 - `0`: no error and no warning (notes do not count)
 - `1`: an error or a warning; with `--strict`, also a note
-- `2`: the command line itself is wrong
+- `2`: the command line is wrong, or a file it names is missing or not UTF-8
 
 The loop: write, run the check, fix the first finding (an error first), and repeat until the list is empty. To apply a fix, make all of its edits together, from the last to the first, so that the positions of the others stay right; take a `preferred` fix unless you meant something else. Then check again: the other findings' positions have moved. When the list is empty, render:
 
