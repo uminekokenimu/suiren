@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
 ### Added
 - A playground on GitHub Pages, <https://uminekokenimu.github.io/suiren/>: an editor beside the drawing that runs in the browser, with samples in English and Japanese, errors with their line and column, and a layout for narrow screens; its page allows no connection, so nothing typed there leaves the browser (DD-122)
 
@@ -42,5 +44,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.1
 [0.1.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.0
