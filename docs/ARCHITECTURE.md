@@ -94,6 +94,13 @@ full-width patterns are applied only up to their last closing, and link lines an
 that look like a lane are read by hand (`linkParts`, `laneLike`). `test/limits.test.js`
 holds each of these to its pattern on random lines.
 
+A step across lanes (`S+L: Name`, DD-124) is read by `spanMatch` only when every part
+is a defined alias; its node keeps the home lane in `lane` and gets `lanes`. A second
+pass reads the text again with a map from each covered lane and name to the step: every
+reference writes all its lanes (in any order), and one that names a covered lane alone,
+or another set, is an error (`spanLanes`). The allowed shapes are checked there too; the
+lanes need not stand next to each other (DD-124).
+
 ## Layout (`layout.ts` and its stages)
 
 `layout.ts` runs the steps below and decides how often; the steps themselves live in
@@ -197,6 +204,22 @@ as late as possible, right above that step (DD-042), when both are in one phase.
 of equivalent steps and records beside their steps are made within one phase only
 (DD-075).
 
+A step across lanes (DD-124) takes the first row that is free in every lane it covers
+and marks the cell of each taken (`ranks.ts`), so no step and no grid (`packing.ts`
+leaves it out) lands beside it. `placement.ts` stretches its box from half a step before
+the line of its first lane to half a step beyond that of its last; the first lane needs
+the left half of a step beside its line, the last the right half, the lanes between
+nothing of their own. When its lanes are not neighbours, its row is taken over its whole
+reach, the lanes in between included, and each run of neighbouring lanes (`laneRuns`,
+`utils.ts`) is a box (`PositionedNode.parts`), with the name wrapped at that box's width;
+what joins two boxes is a stretch at the middle of the row (`PositionedNode.joins`,
+`spanStrip` thick), where the tie is drawn. The renderer draws the boxes in the layer of
+the boxes and the tie under the arrows: two thin lines in `spanTie`, with the gaps where
+arrows cross from `tiePieces` in `linemarks.ts`. Across vertical lanes `layout.ts` places the lanes once
+before the rows are sized and gives `metrics.ts` the width of each such box
+(`spanWrapEm`, the narrowest part's with lanes in between): the name wraps at it, and `nodeSize` keeps a step's width with the
+height of those lines.
+
 ## Routing (`router.ts`, `routegrid.ts`, `routesearch.ts`, `routemend.ts`)
 
 `router.ts` routes the arrows one after another: `startRouting` builds the grid and an
@@ -285,6 +308,18 @@ packed columns), corridor tracks (between rows), and the lines through node port
   line) is made straight where no other arrow runs on that line, when that leaves fewer
   steps aside and wrongs no more arrows, crosses no more arrows of its own steps, and no
   more at heads (`straightenAsides`, DD-097; no search).
+- A step across lanes (DD-124) gets the lanes from the layout (`RouterInput.lanes`, given
+  only then). `meetingPart` (`routegrid.ts`) says where it meets each connected node:
+  over the lane of a step under it, at that step's line; over the lanes another such
+  step covers too; over the lane at the end that faces a step beside it. The usual
+  spread of top and bottom ports stands around each such point (`connectedOffsets`),
+  and `overItsLane` keeps an arrow to the ports there, falling back to every port when
+  none reaches. The box blocks passing arrows as any box. With lanes in between, only the
+  solid parts are boxes (`solidBoxes`) and carry ports; `meetingPart` picks the part
+  under the other node or the nearest one (the earlier of two as near). Each join
+  is a fork/join bar to the grid (`bandBoxes`, DD-036): crossed upright at the cost of
+  crossing an arrow (`BAND_CROSSING_COST`) and 200 more outside its middle, where the
+  tint is full (`bandEdgeCost`), never along, and not by the step's own arrows.
 
 ## Renderer (`renderer.ts`)
 

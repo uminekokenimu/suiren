@@ -45,6 +45,12 @@ export interface RouterInput {
    */
   readonly packed?: ReadonlyMap<string, number>;
   /**
+   * The lanes across the flow, from left to right; given only when a step
+   * lies across lanes, so that an arrow between it and a step of a covered
+   * lane meets it over that lane
+   */
+  readonly lanes?: readonly { readonly x: number; readonly width: number }[];
+  /**
    * Steps of the search after which the routing gives up with a
    * LayoutError (DD-073); default: no limit
    */
@@ -164,6 +170,12 @@ export interface Grid {
    * instead of five arrays per move (DD-091)
    */
   readonly moves: Uint8Array;
+  /**
+   * The nodes (indices) whose "bar" is the thin part of a step across lanes
+   * that are not neighbours (DD-124): crossed as a bar is, at a smaller cost;
+   * each with the middle of each stretch along the row (0.3 to 0.7)
+   */
+  readonly bands: ReadonlyMap<number, readonly (readonly [number, number])[]>;
 }
 
 /** Occupancy of grid elements by already routed edges (-1 = free). */
@@ -235,6 +247,38 @@ function nodeBox(node: PositionedNode, margin: number): Box {
 }
 
 /**
+ * The boxes of what a node draws solid, grown by the given margin: its own
+ * box, or the solid parts of a step across lanes that are not neighbours
+ * (DD-124), whose thin parts are no wall (see {@link bandBoxes}).
+ */
+function solidBoxes(node: PositionedNode, margin: number): Box[] {
+  if (!node.parts) return [nodeBox(node, margin)];
+  return node.parts.map((p) => ({ left: p.x - margin, right: p.x + p.width + margin, top: p.y - margin, bottom: p.y + p.height + margin }));
+}
+
+/**
+ * What joins the solid parts of a step across lanes that are not neighbours
+ * (DD-124), grown by the given margin across them: arrows cross them as they
+ * cross a fork/join bar (DD-036), but never run along them, bend or end on them.
+ */
+function bandBoxes(node: PositionedNode, margin: number): Box[] {
+  return (node.joins ?? []).map((b) => ({ left: b.x, right: b.x + b.width, top: b.y - margin, bottom: b.y + b.height + margin }));
+}
+
+/**
+ * Whether a point across the flow lies under a solid part of a step across
+ * lanes (its whole box when its lanes are neighbours), keeping `inset` px
+ * from the ends of the part.
+ *
+ * @param node - The step across lanes
+ * @param x - The point across the flow
+ * @param inset - Distance to keep from the ends of the part
+ */
+export function underSolid(node: PositionedNode, x: number, inset: number): boolean {
+  return solidBoxes(node, -inset).some((b) => x > b.left && x < b.right);
+}
+
+/**
  * Sorts numbers ascending and removes near-duplicates.
  */
 function uniqueSorted(values: readonly number[]): number[] {
@@ -298,6 +342,62 @@ function portPoint(node: PositionedNode, side: Dir, offset: number): Point {
 }
 
 /**
+ * The offsets of the extra top and bottom ports of a node: a fork/join bar
+ * offers one straight above or below each connected node, and a step across
+ * lanes the usual spread of ports around the point where it meets each
+ * connected node (see {@link meetingPart}). None for any other node.
+ */
+export function connectedOffsets(n: PositionedNode, edges: readonly RouteRequest[], nodeMap: ReadonlyMap<string, PositionedNode>, lanes?: RouterInput["lanes"]): number[] {
+  if (n.type !== "parallel" && !n.lanes) return [];
+  const others = edges
+    .filter((e) => (n.lanes ? (e.from === n.id) !== (e.to === n.id) : e.from === n.id || e.to === n.id))
+    .map((e) => nodeMap.get(e.from === n.id ? e.to : e.from)!);
+  if (!n.lanes) return others.map((o) => o.x - n.x);
+  return others.flatMap((o) => {
+    const part = meetingPart(n, o, lanes);
+    return part ? END_PORT_OFFSETS.map((d) => part.at - n.x + d) : [];
+  });
+}
+
+/**
+ * Where a step across lanes meets another node, across the flow: over the
+ * lane of a step that stands under it, at that step's line; over the lanes
+ * that another step across lanes covers too, at their middle; for a step
+ * beside it, over the lane at its end that faces that step, so that the
+ * arrow need not run along under it. Null for a fork/join bar, for a node
+ * that lies in one lane, and without the lanes.
+ *
+ * @param node - The node whose ports are meant
+ * @param other - The node at the arrow's other end
+ * @param lanes - The lanes across the flow (see {@link RouterInput.lanes})
+ * @returns The stretch the ports should lie in and the point to meet at
+ */
+function meetingPart(node: PositionedNode, other: PositionedNode, lanes: RouterInput["lanes"]): { lo: number; hi: number; at: number } | null {
+  if (!node.lanes || other === node || other.type === "parallel" || !lanes) return null;
+  const solid = solidBoxes(node, 0);
+  if (other.lanes) {
+    // Over the lanes both cover: where their solid parts overlap, the first such stretch
+    for (const a of solid) {
+      for (const b of solidBoxes(other, 0)) {
+        const [lo, hi] = [Math.max(a.left, b.left), Math.min(a.right, b.right)];
+        if (hi > lo) return { lo, hi, at: (lo + hi) / 2 };
+      }
+    }
+  }
+  // The solid part under the other node, else the nearest one (of two as
+  // near, the earlier), at its end that faces the other node (DD-124)
+  const distance = (b: Box): number => Math.max(0, b.left - other.x, other.x - b.right);
+  const part = solid.reduce((best, b) => (distance(b) < distance(best) ? b : best));
+  const [left, right] = [part.left, part.right];
+  const under = other.x > left && other.x < right;
+  const point = under ? other.x : other.x < (left + right) / 2 ? left + 0.5 : right - 0.5;
+  const lane = lanes.find((l) => point >= l.x && point <= l.x + l.width);
+  if (!lane) return null;
+  const [lo, hi] = [Math.max(left, lane.x), Math.min(right, lane.x + lane.width)];
+  return { lo, hi, at: under ? other.x : (lo + hi) / 2 };
+}
+
+/**
  * Lists all candidate ports of a node. `extraOffsets` adds top and bottom
  * ports (used to line up a fork/join bar with each of its branches).
  */
@@ -325,6 +425,8 @@ export function nodePorts(node: PositionedNode, extraOffsets: readonly number[] 
           : node.width / 2 - (long ? 12 : 8);
     for (const offset of offsets) {
       if (Math.abs(offset) > limit) continue;
+      // A step across lanes that are not neighbours is met on its solid parts only (DD-124)
+      if (node.parts && !horizontalSide && !underSolid(node, node.x + offset, long ? 12 : 8)) continue;
       // On the grid's 0.01 px precision, so that a stub meets the grid exactly
       const exact = portPoint(node, side, offset);
       ports.push({
@@ -396,11 +498,15 @@ export function buildGrid(input: RouterInput, ports: readonly Port[]): Grid {
   const nx = xs.length;
   const ny = ys.length;
   // Fork/join bars are thin: other arrows may cross them vertically (DD-036)
-  const boxes = input.nodes.filter((n) => n.type !== "parallel").map((n) => nodeBox(n, NODE_CLEARANCE));
-  const allBoxes = input.nodes.map((n) => nodeBox(n, NODE_CLEARANCE));
+  // and so may they cross the thin part of a step across lanes (DD-124)
+  const boxes = input.nodes.filter((n) => n.type !== "parallel").flatMap((n) => solidBoxes(n, NODE_CLEARANCE));
+  const allBoxes = input.nodes.flatMap((n) => [...solidBoxes(n, NODE_CLEARANCE), ...bandBoxes(n, NODE_CLEARANCE)]);
   const bars = input.nodes
     .map((n, k) => ({ n, k, b: nodeBox(n, NODE_CLEARANCE) }))
-    .filter((x) => x.n.type === "parallel");
+    .filter((x) => x.n.type === "parallel")
+    .concat(input.nodes.flatMap((n, k) => bandBoxes(n, NODE_CLEARANCE).map((b) => ({ n, k, b }))));
+  const full = (n: PositionedNode): [number, number][] => (n.joins ?? []).map((b) => [b.x + 0.3 * b.width, b.x + 0.7 * b.width]);
+  const bands = new Map(input.nodes.flatMap((n, k) => (n.parts ? [[k, full(n)] as const] : [])));
 
   const xCost = new Float64Array(nx);
   const yCost = new Float64Array(ny);
@@ -471,7 +577,7 @@ export function buildGrid(input: RouterInput, ports: readonly Port[]): Grid {
     }
   }
   return {
-    xs, ys, xCost, yCost, validPoint, hBlocked, vBlocked, barAt, vBar, moves,
+    xs, ys, xCost, yCost, validPoint, hBlocked, vBlocked, barAt, vBar, moves, bands,
     reserved: new Int32Array(nx * ny).fill(-1),
     reservedIn: new Int32Array(nx * ny).fill(-1),
     closeX: closeLines(xs),
@@ -496,23 +602,22 @@ function segmentHitsNode(
   const boxes = clearanceBoxes(nodes);
   for (let k = 0; k < nodes.length; k++) {
     if (nodes[k].id === excludeId) continue;
-    const box = boxes[k];
-    if (left < box.right && right > box.left && top < box.bottom && bottom > box.top) return true;
+    for (const box of boxes[k]) if (left < box.right && right > box.left && top < box.bottom && bottom > box.top) return true;
   }
   return false;
 }
 
 /** The boxes of {@link clearanceBoxes}, per list of nodes */
-const boxesOf = new WeakMap<readonly PositionedNode[], readonly Box[]>();
+const boxesOf = new WeakMap<readonly PositionedNode[], readonly (readonly Box[])[]>();
 
 /**
  * The box of every node grown by NODE_CLEARANCE, in the order of the list,
  * computed once per list (the nodes of a routing do not move while it runs).
  */
-function clearanceBoxes(nodes: readonly PositionedNode[]): readonly Box[] {
+function clearanceBoxes(nodes: readonly PositionedNode[]): readonly (readonly Box[])[] {
   let boxes = boxesOf.get(nodes);
   if (!boxes) {
-    boxes = nodes.map((n) => nodeBox(n, NODE_CLEARANCE));
+    boxes = nodes.map((n) => solidBoxes(n, NODE_CLEARANCE));
     boxesOf.set(nodes, boxes);
   }
   return boxes;
@@ -532,6 +637,26 @@ export interface Anchor {
   readonly stubLength: number;
   /** Fixed cost of using this port */
   readonly cost: number;
+}
+
+/**
+ * The anchors of a step across lanes that an arrow between it and another
+ * node may use: those in the part where it meets that node (see
+ * {@link meetingPart}), its sides included where they stand there. Every
+ * anchor for a fork/join bar, for a node that lies in one lane, or when
+ * none there reach.
+ *
+ * @param anchors - The usable anchors of the node
+ * @param node - The node they belong to
+ * @param other - The node at the arrow's other end
+ * @param lanes - The lanes across the flow (see {@link RouterInput.lanes})
+ * @returns The anchors to use
+ */
+export function overItsLane(anchors: Anchor[], node: PositionedNode, other: PositionedNode, lanes: RouterInput["lanes"]): Anchor[] {
+  const part = meetingPart(node, other, lanes);
+  if (!part) return anchors;
+  const over = anchors.filter((a) => a.port.point.x >= part.lo - 0.5 && a.port.point.x <= part.hi + 0.5);
+  return over.length > 0 ? over : anchors;
 }
 
 /**
@@ -617,3 +742,15 @@ function portReach(port: Port, grid: Grid, nodes: readonly PositionedNode[], sla
 
   return { point: idx, stubLength: Math.abs(end.x - point.x) + Math.abs(end.y - point.y) };
 }
+
+/**
+ * What crossing the tie of step `k` at `x` costs on top of crossing
+ * an arrow: nothing in the middle of its stretch, more near its ends, where the
+ * arrow could be taken for an edge of the box (DD-124)
+ */
+export function bandEdgeCost(grid: Grid, k: number, x: number): number {
+  return grid.bands.get(k)!.some(([lo, hi]) => x >= lo - 0.5 && x <= hi + 0.5) ? 0 : BAND_EDGE_COST;
+}
+
+/** Crossing a tie outside the middle 0.3 to 0.7 of its stretch */
+const BAND_EDGE_COST = 200;

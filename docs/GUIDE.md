@@ -107,7 +107,7 @@ since one object often carries other settings too; inside `limits`, `colors`, an
 | `staircase` | `false` | Every step one row below the one before, also across lanes (by default a handoff stays on its row) |
 | `evenRows` | `false` | Every row as tall as the tallest, so steps follow at equal distances (set by the screen mode) |
 | `uniform` | `false` | One size for all boxes, one for all decisions, one width for all lanes: the diagram reads like a table |
-| `laneOrder` | `"source"` | `"auto"` reorders the lanes so that lanes with many handoffs sit side by side; the lanes of a [group](DSL.md#groups-of-lanes) stay together |
+| `laneOrder` | `"source"` | `"auto"` reorders the lanes so that lanes with many handoffs sit side by side; the lanes of a [group](DSL.md#groups-of-lanes) stay together, and so do the lanes of a step across lanes when they are written together (written apart, they may stay apart) |
 | `packedGroups` | `"stack"` | `"side"` puts packed groups of one lane side by side: much shorter and wider, for very large diagrams |
 | `textMetrics` | `"proportional"` | How text widths are estimated: `"proportional"`, `"wide"` (Verdana-like), or `"monospace"`. Chosen from `fontFamily` when not given |
 | `textWidthScale` | `1` | Multiplies the estimated width of Latin text, for fonts wider or narrower than the metrics assume: a number from 0.1 to 5 |
@@ -176,7 +176,8 @@ colors. A theme that you chose stays as chosen.
 colored look: lane bands, yellow decisions, green start and end) are exported. The color
 keys: `laneFill`, `laneAltFill`, `headerFill`, `headerText`, `separator`, `nodeFill`,
 `decisionFill`, `terminalFill`, `terminalText`, `nodeStroke`, `edgeStroke`, `text`,
-`labelFill`, `link`, `shadow` (`"none"` removes the shadows).
+`labelFill`, `link`, `shadow` (`"none"` removes the shadows), `spanTie` (the two thin lines
+that tie the boxes of a [step across lanes](DSL.md#steps-across-lanes) over lanes in between).
 
 ```js
 render(source, { colors: { decisionFill: "#cfe2ff" } });
@@ -275,7 +276,8 @@ const detach = attachInteractions(container, {
 
 The arrow keys walk the flow: forward, back, and to alternatives such as the other
 branch of a decision. Every step is a `<g class="suiren-node-group"
-data-id="ALIAS:Name">` and every arrow a `<g class="suiren-edge-group">` with
+data-id="ALIAS:Name">` (a step across lanes also has the class `suiren-span` and
+`data-lanes`, which `node.lanes` reports) and every arrow a `<g class="suiren-edge-group">` with
 `data-from` and `data-to`, so a page can find them. Where the SVG is shown as an image
 (`<img>`, GitHub Markdown) nothing can be clicked.
 
@@ -313,8 +315,8 @@ three also Markdown files, block by block), `-` for standard input, `--json` for
 
 `suiren check file.swim` (or a Markdown file) looks for likely mistakes that still draw:
 one name written two ways (full-width and half-width, spaces, case, an invisible
-character, a look-alike letter; `サーバー` and `サーバ`), lanes and phases without
-steps, a name that holds what was meant as syntax (`受付 -> B: 出荷`, `（開始）`, and the
+character, a look-alike letter; `サーバー` and `サーバ`; in each lane a step across lanes
+covers; a finding names a step across lanes with all its lanes, `in lane S+L`), lanes and phases without steps (a lane that a step across lanes covers has one), a name that holds what was meant as syntax (`受付 -> B: 出荷`, `（開始）`, and the
 shapes and arrows of Mermaid and PlantUML: `{Paid?}`, `[Start]`, `Check[x]`, `<--`, a
 bare `--`; a list written as JSON writes it, a member `B: Pick,` that ends in a comma or
 `;`, or `{ B: Pick, B: Pack }` on one line, with a fix that takes the comma off or
@@ -412,7 +414,8 @@ error is `{ file, line, column, error }`. The command exits with 1 when a diagra
 not parse, and 2 on wrong usage or a file that cannot be read, as `check` does.
 
 In code, `listScenarios(parse(source), { maxScenarios, maxWork })` returns the same
-listing, and `scenarioText(parseResult, listing, { locale, cover, numbered })` the text.
+listing, and `scenarioText(parseResult, listing, { locale, cover, numbered })` the text,
+where a step across lanes is named with all its lanes (`Sales + Legal: Review`).
 
 ### Policy checks
 
@@ -483,7 +486,10 @@ Two kinds of rules:
   A violation names the decisions without one.
 
 A set of steps (`to`, `pass`, `from`, `decisions`) has `steps`, `lanes` (every step of
-each), or both. A rule may have a `name`; without one it is "rule 1", "rule 2", ...
+each), or both. A step across lanes is named with all its lanes, in any order
+(`S+L: Review` or `L+S: Review`); `L: Review` alone is an error, as in the diagram. It
+is a step of every lane it covers: `lanes: ["L"]` holds it, and the results name it with
+all its lanes. A rule may have a `name`; without one it is "rule 1", "rule 2", ...
 
 A rule that names something the diagram does not have is an error, never a rule that
 holds, so that renaming a step cannot switch a gate off: an unknown lane or step, a step
@@ -533,8 +539,10 @@ old.swim new.swim` draws what changed as one picture of the new version (DD-090)
   dashed outline and no shadow, its name struck through; an arrow at half its width,
   its label struck through; a lane's rule hollow and dashed, its name struck through;
   each with a badge **−**.
-- **Changed** steps (another shape, note, link, or emphasis) and lanes (another name)
-  carry a badge **~**, and are drawn as they are now.
+- **Changed** steps (another shape, note, link, or emphasis, or a lane gained or lost by
+  a step across lanes) and lanes (another name) carry a badge **~**, and are drawn as
+  they are now. The words name a step across lanes with all its lanes (`S+L: Review`),
+  and its data carries them (`lanes`, and `fromLanes` and `toLanes` of an arrow).
 
 The marks are line and text alone, so they read in every theme, in print, and under
 forced colors, and they are not the thick outline of a `mark` line (DD-080), which keeps

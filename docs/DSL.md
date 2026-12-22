@@ -405,6 +405,78 @@ W: Pick --> A: Invoice
   `group: Step`), and a line inside a [list](#lists) is a member, also one that begins
   with the word.
 
+## Steps Across Lanes
+
+A step that several actors do together (a joint review, a meeting, a system that two
+departments share) is written with the aliases of all its lanes, joined by `+`, every
+time it is named (DD-124). It says who does one step; work done in turn is two steps and
+an arrow, and different work at the same time, each lane its own, is a fork bar and a
+join bar ([Parallel Work](#parallel-work)):
+
+```
+C = Customer
+S = Sales
+L = Legal
+F = Finance
+
+C: (Ask) --> S: Draft --> C+S+L: Joint review --> F: Book invoice
+C+S+L: Joint review --> L: Finish contract
+```
+
+- `S+L+C: Name` is one step whose box reaches over the lanes `S`, `L` and `C`: from half
+  a step before the line of the first of them to half a step beyond the line of the
+  last (in the order of the lanes, whatever the order written). Its home is the lane
+  written first; its id is `S:Name`.
+- It is written with all its lanes **every time** it is named: in an arrow, a list, a
+  `note`, a `mark`, a `link` and the rules of `suiren policy`. The order of the lanes
+  does not matter: `S+L+C: Name` and `L+S+C: Name` are the same step, before or after
+  each other.
+- The same name with only some of its lanes (`C: Name`, or `S+L: Name`) is an error that
+  names both lines: write all its lanes there too, or give one of the two steps another
+  name. The part before the colon says where a step is, so `C: Name` is never this step,
+  and it does not become a second box of the same name in `C` when the step loses a
+  lane. A step of the same name in a lane that it does not cover is another step.
+- `+` may be typed in full width (`＋`), with spaces around it. Every part must be the
+  alias of a defined lane; otherwise the text stays what it was before (a name), so no
+  diagram written before changes its meaning.
+- The lanes **need not stand next to each other**: `A+C: Name` with `B` between them is
+  one step of `A` and `C`; `B` is a lane in between, not a lane of the step. It is drawn
+  on one row as a whole box over every run of its own lanes, each with the name, tied
+  by two thin lines over the lanes in between (under the arrows, with a gap where one
+  crosses). No step of a lane in between stands on that row; an arrow of a lane in
+  between may cross the tie straight, and meets the step at its nearest box (of two as
+  near, the earlier one). A lane written twice is an error.
+
+  ```
+  S = Sales
+  L = Legal
+  F = Finance
+
+  L: Draft --> S+F: Agree on terms --> L: Review
+  L: Draft --> L: Review
+  ```
+
+- A plain step, a subprocess `[[ ]]`, a data store `[( )]` and a document `[/ /]` may
+  lie across lanes. A decision, a start or an end, a fork/join bar, a timer and a
+  message may not: an error names the step and its shape, also when the shape comes
+  from another line that names it.
+- Written across two different sets of lanes that overlap (`A+B: X` and `B+C: X`) is the
+  same error as a part of its lanes: it names both lines.
+- The step takes a row of its own in every lane it covers: no other step, and no grid
+  of equivalent [list members](#lists), stands beside it on that row. An arrow between
+  it and a step of one of its lanes meets it over that lane; an arrow to a step beside
+  it meets it over the lane at the end that faces that step. An arrow never meets the
+  tie.
+- It may cross the border of a group, be a branch of parallel work, and carry a note, a
+  mark, a link and a number like any step. Its name wraps at the width of its box. With
+  horizontal lanes it reaches down over its lanes and its name wraps as a step's. The texts for screen readers name all its lanes, and a lane it covers is
+  not empty for `suiren check`.
+- In the SVG its group has the class `suiren-span` and `data-lanes` with its lanes
+  (`data-lanes="S L C"`); with lanes in between, the group holds its boxes, and the tie
+  is drawn under the arrows (`suiren-span-under`, `suiren-span-tie`). A mark draws every
+  outline bold; a note stands in every box; each box has the sign of a link and the
+  badge of a difference.
+
 ## Notes on Steps
 
 A note says what a reader needs at a step and what does not belong in its name: a

@@ -1388,10 +1388,33 @@ describe("a visible title (DD-081)", () => {
   const SOURCE = "A = Customer\nB = Sales\nA: (Order) --> B: Ship --> A: ((Done))";
   const titled = (title) => `title ${title}\n${SOURCE}`;
 
+  it("puts the title band and the legend strip on the diagram's own fill, so a page of the other colour does not show through", () => {
+    const source = `${titled("Order handling")}\nA: Ship ==> B: Ship\nlegend ==> = Goods`;
+    for (const [theme, fill] of [["dark", DARK_COLORS.laneFill], ["light", DEFAULT_COLORS.laneFill]]) {
+      for (const orientation of ["vertical", "horizontal"]) {
+        const svg = render(source, { theme, orientation });
+        const [, vx, vy, vw, vh] = svg.match(/viewBox="(\S+) (\S+) (\S+) (\S+)"/).map(Number);
+        const title = svg.match(/<rect class="suiren-title-band" x="(\S+)" y="(\S+)" width="(\S+)" height="(\S+)" fill="([^"]+)"/);
+        const legend = svg.match(/<rect class="suiren-legend-band" x="(\S+)" y="(\S+)" width="(\S+)" height="(\S+)" fill="([^"]+)"/);
+        assert.ok(title && legend, `${theme} ${orientation}`);
+        assert.deepStrictEqual([+title[1], +title[2], +title[3], title[5]], [vx, vy, vw, fill]);
+        assert.deepStrictEqual([+legend[1], +legend[2] + +legend[4], +legend[3], legend[5]], [vx, vy + vh, vw, fill]);
+        // Both reach 2 units under the lanes, drawn before them, so no edge is shared (a scaled picture shows none)
+        const lanes = [...svg.matchAll(/<rect class="suiren-lane[ "][^>]* y="(\S+)" width="\S+" height="(\S+)"/g)];
+        const [top, bottom] = [Math.min(...lanes.map((m) => +m[1])), Math.max(...lanes.map((m) => +m[1] + +m[2]))];
+        assert.deepStrictEqual([+title[2] + +title[4] - top, bottom - +legend[2]], [2, 2], `${theme} ${orientation}`);
+        assert.ok(svg.indexOf("suiren-legend-band") < svg.indexOf('class="suiren-lane'));
+      }
+    }
+    const auto = render(source, { theme: "auto" });
+    assert.match(auto, new RegExp(`\\.suiren-title-band, [^{]*\\.suiren-legend-band \\{ fill: ${DARK_COLORS.laneFill}; \\}`));
+    assert.doesNotMatch(render(SOURCE), /-band"/);
+  });
+
   it("draws the title in bold at the top left of the drawing, in the color of text, hidden from assistive technology", () => {
     const result = layout(parse(titled("Order handling")));
     const svg = renderLayout(result, { idPrefix: "t" });
-    const text = /<g class="suiren-title" aria-hidden="true">\n    <text class="suiren-title-text" ([^>]*)>([^<]*)<\/text>\n  <\/g>/.exec(svg);
+    const text = /<g class="suiren-title" aria-hidden="true">\n    <rect class="suiren-title-band" [^>]*\/>\n    <text class="suiren-title-text" ([^>]*)>([^<]*)<\/text>\n  <\/g>/.exec(svg);
     assert.ok(text, svg.slice(0, 600));
     assert.strictEqual(text[2], "Order handling");
     // The baseline in the middle of its line: padding, half a line, a third of the size

@@ -9,6 +9,7 @@
       <path class="suiren-arrowhead" d="M 10 0 L 0 4 L 10 8 z" fill="#59636e" />
     </marker>
   </defs>
+  <rect class="suiren-legend-band" x="0" y="864" width="1618" height="50" fill="#ffffff" />
   <!-- Lane: Product owner -->
   <rect class="suiren-lane" x="0" y="0" width="328" height="866" fill="#ffffff" />
   <rect class="suiren-lane-header" x="0" y="0" width="328" height="50" fill="#ffffff" />

@@ -12,9 +12,11 @@ import type {
   LineStyle,
   ArrowHeads,
   Change,
+  SpanPart,
+  Rect,
 } from "./types.js";
 import { commentText, escapeXml, getTextEm } from "./utils.js";
-import { CROSSING_GAP, lineMarks } from "./linemarks.js";
+import { CROSSING_GAP, lineMarks, tiePieces } from "./linemarks.js";
 import { accessibleTitle, changeWord, defaultTitle, describeDiagram, describeSteps, hasChanges } from "./accessibility.js";
 import type { Locale } from "./accessibility.js";
 import { checkRendererOptions, stated } from "./options.js";
@@ -83,6 +85,8 @@ export interface ColorTheme {
   readonly link: string;
   /** Hard shadow below nodes; "none" draws no shadow */
   readonly shadow: string;
+  /** The tie between the boxes of a step across lanes that are not neighbours: the weakest line of the drawing (DD-124) */
+  readonly spanTie: string;
 }
 
 /**
@@ -109,6 +113,7 @@ export const DEFAULT_COLORS: ColorTheme = {
   labelFill: "#ffffff",
   link: "#0969da",
   shadow: "#d1d9e0",
+  spanTie: "#a8b1bb",
 };
 
 /**
@@ -131,6 +136,7 @@ export const DARK_COLORS: ColorTheme = {
   labelFill: "#0d1117",
   link: "#4493f8",
   shadow: "#3d444d",
+  spanTie: "#454d57",
 };
 
 /**
@@ -154,6 +160,7 @@ export const CLASSIC_COLORS: ColorTheme = {
   labelFill: "#ffffff",
   link: "#0969da",
   shadow: "none",
+  spanTie: "#a8b1bb",
 };
 
 /** Dark counterpart of {@link CLASSIC_COLORS}. */
@@ -173,6 +180,7 @@ export const CLASSIC_DARK_COLORS: ColorTheme = {
   labelFill: "#0d1117",
   link: "#4493f8",
   shadow: "none",
+  spanTie: "#454d57",
 };
 
 /**
@@ -194,6 +202,7 @@ export const MONOCHROME_COLORS: ColorTheme = {
   labelFill: "#ffffff",
   link: "#000000",
   shadow: "#000000",
+  spanTie: "#000000",
 };
 
 /**
@@ -454,6 +463,7 @@ const FORCED_COLORS: ColorTheme = {
   labelFill: "Canvas",
   link: "LinkText",
   shadow: "none",
+  spanTie: "GrayText",
 };
 
 /** The parts only some diagrams have, which get rules only when they are there */
@@ -472,6 +482,8 @@ interface StyledParts {
   readonly title: boolean;
   /** The marks of a difference (DD-090) */
   readonly changes: boolean;
+  /** Steps across lanes that are not neighbours (DD-124) */
+  readonly spans: boolean;
 }
 
 /**
@@ -538,10 +550,12 @@ function colorRules(id: string, c: ColorTheme, has: StyledParts): string[] {
   if (has.connectors) {
     rules.push(`${s} .suiren-connector-tag { fill: ${c.labelFill}; stroke: ${c.edgeStroke}; }`, `${s} .suiren-connector-text { fill: ${c.text}; }`);
   }
-  // The legend is under the lanes, on the page itself
+  // The legend is under the lanes, outside them
   if (has.legend) rules.push(`${s} .suiren-legend-text { fill: ${c.text}; }`);
   // So is the title, above the lanes (DD-081)
   if (has.title) rules.push(`${s} .suiren-title-text { fill: ${c.text}; }`);
+  // Both stand on the diagram's own fill
+  if (has.title || has.legend) rules.push(`${s} .suiren-title-band, ${s} .suiren-legend-band { fill: ${c.laneFill}; }`);
   if (has.phases) {
     rules.push(
       `${s} .suiren-phase-header { fill: ${c.headerFill}; }`,
@@ -559,6 +573,9 @@ function colorRules(id: string, c: ColorTheme, has: StyledParts): string[] {
     );
   }
   if (has.groups) rules.push(`${s} .suiren-group-title { fill: ${c.headerText}; }`, `${s} .suiren-group-rule { fill: ${c.nodeStroke}; }`);
+  if (has.spans) {
+    rules.push(`${s} .suiren-span-tie { stroke: ${c.spanTie}; }`);
+  }
   if (has.changes) {
     // The marks of a difference (DD-090): badges in the ink of outlines, removed steps hollow
     rules.push(
@@ -728,13 +745,13 @@ function renderDefs(ctx: Context, used: ReadonlySet<string>): string {
  * Lays out the legend (DD-048) under the drawing: one entry per kind of
  * arrow, a short sample line and its meaning, in rows as wide as the drawing.
  *
- * @returns Its SVG and the height it adds to the drawing
+ * @returns Its SVG, its background (drawn before the lanes) and the height it adds to the drawing
  */
-function legendLayout(layoutResult: LayoutResult, ctx: Context): { svg: string; height: number } {
+function legendLayout(layoutResult: LayoutResult, ctx: Context): { svg: string; band: string; height: number } {
   const entries = layoutResult.legend ?? [];
   // The marks of a difference that occur (DD-090), after the kinds of arrows
   const changes = CHANGES.filter((change) => [...layoutResult.lanes, ...layoutResult.nodes, ...layoutResult.edges].some((part) => part.change === change));
-  if (entries.length === 0 && changes.length === 0) return { svg: "", height: 0 };
+  if (entries.length === 0 && changes.length === 0) return { svg: "", band: "", height: 0 };
   const left = layoutResult.offsetX + LEGEND_MARGIN;
   const right = layoutResult.width - LEGEND_MARGIN;
   const top = layoutResult.height + LEGEND_MARGIN;
@@ -778,7 +795,9 @@ function legendLayout(layoutResult: LayoutResult, ctx: Context): { svg: string; 
     x += itemWidth + LEGEND_SPACING;
   }
   const height = LEGEND_MARGIN + (row + 1) * LEGEND_ROW + LEGEND_MARGIN / 2;
-  return { svg: `  <g class="suiren-legend">\n${items.join("\n")}\n  </g>`, height };
+  // On the diagram's own fill, not on the page, whatever colour the page has (DD-081)
+  const band = pageBand("legend", { x: layoutResult.offsetX, y: layoutResult.height - BAND_REACH, width: layoutResult.width - layoutResult.offsetX, height: height + BAND_REACH }, ctx);
+  return { svg: `  <g class="suiren-legend">\n${items.join("\n")}\n  </g>`, band: band.slice(2), height };
 }
 
 /**
@@ -788,7 +807,7 @@ function legendLayout(layoutResult: LayoutResult, ctx: Context): { svg: string; 
  *
  * @returns SVG, or "" for a diagram without a title
  */
-function renderTitle(layoutResult: LayoutResult, ctx: Context): string {
+function renderTitle(layoutResult: LayoutResult, ctx: Context, reach = BAND_REACH): string {
   const title = layoutResult.title;
   if (!title) return "";
   const x = layoutResult.offsetX + title.padding;
@@ -799,10 +818,25 @@ function renderTitle(layoutResult: LayoutResult, ctx: Context): string {
     title.lines.length < 2
       ? `x="${x}" y="${first}" ${attrs}>${escapeXml(title.text)}`
       : `${attrs}>${title.lines.map((line, k) => `<tspan x="${x}" y="${first + k * title.lineHeight}">${escapeXml(line)}</tspan>`).join("")}`;
+  const band = pageBand("title", { x: layoutResult.offsetX, y: layoutResult.offsetY ?? 0, width: layoutResult.width - layoutResult.offsetX, height: title.size + reach }, ctx);
   return `  <g class="suiren-title" aria-hidden="true">
+${band}
     <text class="suiren-title-text" ${content}</text>
   </g>`;
 }
+
+/**
+ * The background of the title band or the legend strip (DD-081): they stand
+ * outside the lanes, so without it a page of the other colour shows through.
+ * It reaches {@link BAND_REACH} under the lanes, which cover that part, so no
+ * edge is shared where a scaled picture would let the page through
+ */
+function pageBand(kind: "title" | "legend", r: Rect, ctx: Context): string {
+  return `    <rect class="suiren-${kind}-band" x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="${ctx.colors.laneFill}" />`;
+}
+
+/** How far the title band and the legend strip reach under the lanes (DD-081) */
+const BAND_REACH = 2;
 
 /** Marker kinds an arrow needs (see {@link renderDefs}). */
 function markersOf(line: LineStyle, heads: ArrowHeads, fromHead = false): string[] {
@@ -1401,8 +1435,11 @@ ${renderNodeText(node, ctx, -a / 2)}`;
  * @param ctx - Rendering context
  */
 function renderNode(node: PositionedNode, ctx: Context, describedBy?: string): string {
+  // Every box of a tied step across lanes is whole, with its own badge and link sign (DD-124)
+  const boxes = node.parts ? node.parts.map((p) => ({ ...node, x: p.x + p.width / 2, y: p.y + p.height / 2, width: p.width, height: p.height })) : [node];
   // The badge of a difference (DD-090) at the step's upper left
-  const shape = renderShape(node, ctx) + (node.change ? `\n${renderBadge(node.change, nodeBadgeCenter(node, ctx), ctx)}` : "");
+  const badges = node.change ? boxes.map((b) => `\n${renderBadge(node.change!, nodeBadgeCenter(b, ctx), ctx)}`).join("") : "";
+  const shape = (node.parts ? renderSpanParts(node, node.parts, ctx) : renderShape(node, ctx)) + badges;
   if (node.link === undefined) return shape;
   // The whole shape is clickable; the tooltip shows where it leads
   const href = escapeXml(node.link);
@@ -1410,8 +1447,36 @@ function renderNode(node: PositionedNode, ctx: Context, describedBy?: string): s
   return `  <a class="suiren-link" href="${href}"${described}>
   <title>${escapeXml(node.label)} → ${href}</title>
 ${shape}
-${renderLinkIcon(node, ctx)}
+${boxes.map((b) => renderLinkIcon(b, ctx)).join("\n")}
   </a>`;
+}
+
+/**
+ * The tie of a step across lanes that are not neighbours (DD-124): two thin
+ * lines from one box to the next, under the arrows, with a gap where an
+ * arrow crosses them ({@link tiePieces}).
+ *
+ * @param node - The step
+ * @param ctx - Rendering context
+ * @param edges - Positioned edges, which the tie yields to
+ */
+function renderSpanTie(node: PositionedNode, ctx: Context, edges: readonly PositionedEdge[]): string {
+  const across = node.parts![1].x > node.parts![0].x;
+  const d = node.joins!.flatMap((j) => tiePieces(j, across, edges)).map(([a, b]) => `M ${a.x} ${a.y} L ${b.x} ${b.y}`);
+  return `  <path class="suiren-span-tie" d="${d.join(" ")}" fill="none" stroke="${ctx.colors.spanTie}" stroke-width="1" />`;
+}
+
+/**
+ * Renders the boxes of a step across lanes that are not neighbours (DD-124):
+ * a whole box over each run of its lanes, with the name, the number and the
+ * note, wrapped at its width.
+ *
+ * @param node - The step
+ * @param parts - Its boxes
+ * @param ctx - Rendering context
+ */
+function renderSpanParts(node: PositionedNode, parts: readonly SpanPart[], ctx: Context): string {
+  return parts.map((p) => renderShape({ ...node, x: p.x + p.width / 2, y: p.y + p.height / 2, width: p.width, height: p.height, lines: p.lines ?? node.lines }, ctx)).join("\n");
 }
 
 /**
@@ -1935,11 +2000,12 @@ export function render(layoutResult: LayoutResult, options: RendererOptions = {}
         // Only where the title is drawn
         title: layoutResult.title !== undefined && (part === "all" || part === "title"),
         changes: hasChanges(layoutResult),
+        spans: nodes.some((n) => n.parts),
       })
     );
   }
   if (part === "title") {
-    parts.push(renderTitle(layoutResult, ctx), "</svg>");
+    parts.push(renderTitle(layoutResult, ctx, 0), "</svg>");
     return roundGeometry(parts.join("\n"));
   }
 
@@ -1952,6 +2018,8 @@ export function render(layoutResult: LayoutResult, options: RendererOptions = {}
   // The title only where its band is shown (DD-081)
   if (part === "all" && layoutResult.title) parts.push(renderTitle(layoutResult, ctx));
 
+  // The legend's background, before the lanes that cover its top (DD-081)
+  if (legend.band && part !== "header") parts.push(legend.band);
   // Lane backgrounds and headers
   for (let i = 0; i < lanes.length; i++) {
     parts.push(renderLane(lanes[i], height, i, ctx));
@@ -1977,6 +2045,8 @@ export function render(layoutResult: LayoutResult, options: RendererOptions = {}
   const pathAttr = (keys: readonly string[] | undefined): string =>
     keys && keys.length > 0 ? ` data-path="${keys.join(" ")}"` : "";
 
+  // What lies under the arrows of a step across lanes that are not neighbours (DD-124)
+  nodes.forEach((node, i) => node.parts && parts.push(`  <g class="suiren-span-under" data-key="n${i}" aria-hidden="true">\n${renderSpanTie(node, ctx, edges)}\n  </g>`));
   // Edges (render before nodes so nodes appear on top)
   // Connectors (DD-049) draw only stubs, so their lines neither cross nor join
   const drawn = edges.filter((e) => !e.connector);
@@ -2017,8 +2087,10 @@ export function render(layoutResult: LayoutResult, options: RendererOptions = {}
         ? ` role="img" aria-roledescription="${escapeXml(steps[i].kind)}" aria-label="${escapeXml(steps[i].name)}" aria-describedby="${describedBy}"`
         : "";
     const desc = steps ? `\n  <desc id="${describedBy}">${escapeXml(steps[i].description)}</desc>` : "";
+    // A step across lanes has a class of its own and names its lanes
+    const span = node.lanes ? ` suiren-span" data-lanes="${escapeXml(node.lanes.join(" "))}` : "";
     parts.push(
-      `  <g class="suiren-node-group" data-key="n${i}" data-id="${escapeXml(node.id)}"${pathAttr(paths?.nodePaths[i])}${focus}${access}>${desc}\n${renderNode(node, ctx, describedBy)}\n  </g>`
+      `  <g class="suiren-node-group${span}" data-key="n${i}" data-id="${escapeXml(node.id)}"${pathAttr(paths?.nodePaths[i])}${focus}${access}>${desc}\n${renderNode(node, ctx, describedBy)}\n  </g>`
     );
   });
 

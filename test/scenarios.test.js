@@ -415,3 +415,19 @@ describe("the package exports the scenarios (DD-088)", () => {
     assert.strictEqual(typeof api.scenarioText, "function");
   });
 });
+
+describe("a step across lanes in the scenarios (DD-124)", () => {
+  const SOURCE = "swimlane\nS = Sales\nL = 法務\nS: (Go) --> S: <Ok?>\nS: <Ok?> --yes--> S+L: Review --> S: ((End))\nS: <Ok?> --no--> S: ((End))\n";
+
+  it("is one step of each scenario that passes it, as in a diagram without it", () => {
+    const wide = listScenarios(parse(SOURCE));
+    const narrow = listScenarios(parse(SOURCE.replace("S+L: Review", "S: Review")));
+    assert.deepStrictEqual(wide, narrow);
+  });
+
+  it("is named with the names of all its lanes, in English and in Japanese", () => {
+    const d = parse(SOURCE);
+    assert.match(scenarioText(d, listScenarios(d)), /^ {2}Sales \+ 法務: Review$/m);
+    assert.match(scenarioText(d, listScenarios(d), { locale: "ja" }), /^ {2}Sales＋法務：Review$/m);
+  });
+});

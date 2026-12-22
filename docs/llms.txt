@@ -34,16 +34,17 @@ One construct per line.
 | Same lane | `S: Receive --> <Paid?> --> W: Ship` | Without `ALIAS:`, the lane of the step before. |
 | List | `S: Receive --> {` … `} --> W: Pack` | One member per line, no commas; arrows into and out of each. Without `ALIAS:`, a member takes the lane of the one above (the first: of the step before `{`). Either side may be left out. |
 | Standalone step | `W: ((Done))` | A step alone on a line. |
+| Step across lanes | `S+W: Review` | A box over its lanes; write all its lanes each time. |
 | Phase | `phase Approval` | A band across all lanes for the steps below. |
 | Group | `group S, W = Our company` | A name above lanes that stand next to each other. |
 | Note | `note S: Receive order = Within 3 days` | Small text under the name; several lines, paragraphs. |
 | Emphasis | `mark W: Ship` | Thick outline, bold name. |
-| Title | `title Order handling` | Drawn in bold above the diagram; its accessible name. |
-| Link | `link S: [[ Credit check ]] = credit.svg` | Makes any step clickable (relative path, `http(s):`, `mailto:`). |
+| Title | `title Order handling` | Bold, above the diagram; its accessible name. |
+| Link | `link S: [[ Credit check ]] = credit.svg` | Makes a step clickable (relative, `http(s):`, `mailto:`). |
 | Legend | `legend ..> = Messages` | A key for one kind of arrow (any below, no label). |
 | Comment | `# text`, or ` # text` after a line | Ignored. `Item #1` and `C#` stay text. |
 
-`note`, `mark`, and `link` lines may stand anywhere outside a list, before or after the flow, and write the step with or without its shape (`note S: <Paid?> = …` = `note S: Paid? = …`).
+`note`, `mark`, `link` lines may stand anywhere outside a list and write the step with or without its shape (`note S: <Paid?> = …` = `note S: Paid? = …`).
 
 Shapes (the markers wrap the whole name; written once, a shape holds everywhere):
 
@@ -53,7 +54,7 @@ Shapes (the markers wrap the whole name; written once, a shape holds everywhere)
 | `S: (Name)` | Start |
 | `S: ((Name))` | End |
 | `S: <Name?>` | Decision (diamond) |
-| `S: [= Name =]` | Fork or join bar of parallel work; drawn across its own lane and the lanes of its branches |
+| `S: [= Name =]` | Fork or join bar of parallel work, across its lane and its branches' lanes |
 | `S: [[ Name ]]` | Subprocess (another diagram) |
 | `S: [(Name)]` | Data store |
 | `S: [/Name/]` | Document |
@@ -174,7 +175,7 @@ mark F: 発注して支払う
 note F: 発注して支払う = 太枠：今回変更した手順
 ```
 
-A release with parallel checks, lanes as rows:
+A release: parallel checks, lanes as rows:
 
 ```swimlane
 swimlane horizontal
@@ -190,7 +191,7 @@ CI: [= Checks =] --> {
   Q: Smoke test on devices
   Accessibility review   # lane Q, like the member above
 } --> O: [= All passed =]
-O: [= All passed =] ==> O: <Ready?>
+O: [= All passed =] ==> Q+O: Go/no-go ==> O: <Ready?>
 O: <Ready?> --yes--> O: Publish to the store ==> D: ((Released))
 O: <Ready?> --no--> D: Fix defects --> CI: Build
 O: Publish to the store --> O: [@ Wait 24 h for crash reports @] --> O: ((Rollout done))
@@ -198,7 +199,7 @@ legend ==> = The build
 legend --> = Checks and decisions
 ```
 
-Systems that talk, for a screen, with a group, records, and a link:
+Systems that talk, for a screen, with a group, records, a link:
 
 ```swimlane
 swimlane screen

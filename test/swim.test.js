@@ -251,6 +251,14 @@ function cursor(marked) {
 }
 
 describe("completions (DD-070)", () => {
+  it("offers no step across lanes after one of its lanes: it is written with all of them (DD-124)", () => {
+    const text = "swimlane\nS = Sales\nL = Legal\nS: Go --> S+L: Review\nS: ";
+    const steps = (t, column) => swim.completions(t, "swimlane", 5, column).filter((i) => i.kind === "step").map((i) => i.label);
+    assert.deepStrictEqual(steps(text, 4), ["Go"]);
+    // Nor in the lane of the step before, where a step may leave out its lane
+    assert.deepStrictEqual(steps(`${text}Go --> `, 11), ["Go"]);
+  });
+
   const FLOW = `${SWIM}S: <In stock?> --no--> C: ((Backorder))\n`;
   /** What is offered at the cursor: "kind label@column", with the inserted text where it differs */
   const offered = (marked, languageId = "swimlane") => {
@@ -542,6 +550,101 @@ describe("definition and references (DD-112)", () => {
     const md = "Text\n\n```swimlane\nC = Customer\nC: Pay --> C: Done\n```\n";
     assert.deepStrictEqual(swim.definitionAt(md, "markdown", 5, 12), span(4, 1, 2));
     assert.strictEqual(swim.referencesAt(md, "markdown", 1, 2), null);
+  });
+});
+
+describe("a step across lanes in the editor's helpers (DD-124)", () => {
+  const JOINT = [
+    "S = Sales", "L = Legal", "F = Finance", "group S, L = Front",
+    "S: (Ask) --> S ＋ F: [[Joint review]] --> L: Draft", "L: Draft --> {", "  F+S: Joint review", "  F: Book", "}",
+    "note S+F: Joint review = F: both sign", "mark S＋F: Joint review", "link F + S: Joint review = https://example.com/F", "",
+  ].join("\n");
+  const inMarkdown = (text) => `# Doc\n\n  \`\`\`swimlane\n${text.replace(/^(?=.)/gm, "  ")}  \`\`\`\n`;
+  /** The same diagram in a .swim file and in an indented block of a Markdown file */
+  const FILES = [["swimlane", (text) => text], ["markdown", inMarkdown]];
+  let applyEdits;
+  before(async () => {
+    ({ applyEdits } = await import("../dist/index.js"));
+  });
+  const placeOf = (text, find, offset = 0) => {
+    const before = text.slice(0, text.indexOf(find) + offset).split("\n");
+    return [before.length, before.at(-1).length + 1];
+  };
+  const renamed = (text, languageId, find, offset, name) => {
+    const result = swim.renameEdits(text, languageId, ...placeOf(text, find, offset), name);
+    return "error" in result ? result.error : applyEdits(text, result.edits);
+  };
+
+  it("renames a lane's alias in every list of lanes, from its definition or from inside the form", () => {
+    const expected = JOINT.replace("F = Finance", "Fin = Finance").replace("S ＋ F:", "S ＋ Fin:").replace("F+S:", "Fin+S:").replace("F: Book", "Fin: Book")
+      .replace("S+F:", "S+Fin:").replace("S＋F:", "S＋Fin:").replace("F + S:", "Fin + S:");
+    for (const [languageId, file] of FILES) {
+      for (const [find, offset] of [["F = ", 0], ["S ＋ F", 4], ["F+S", 1], ["S＋F", 2]]) assert.strictEqual(renamed(file(JOINT), languageId, find, offset, "Fin"), file(expected), `${languageId} ${find}`);
+      // The home lane, which is in the step's identity
+      const home = renamed(file(JOINT), languageId, "S＋F", 0, "Sa");
+      assert.strictEqual(home, file(JOINT.replace("S = ", "Sa = ").replace("group S", "group Sa").replace("S: (Ask) --> S ＋", "Sa: (Ask) --> Sa ＋").replace("F+S:", "F+Sa:").replace("S+F:", "Sa+F:").replace("S＋F:", "Sa＋F:").replace("F + S:", "F + Sa:")), languageId);
+    }
+  });
+
+  it("says what is at the cursor inside the form, where it is defined, and where it is written", () => {
+    for (const [languageId, file] of FILES) {
+      const text = file(JOINT);
+      const [line, column] = placeOf(text, "S ＋ F", 4);
+      assert.deepStrictEqual(swim.renameTarget(text, languageId, line, column), { kind: "lane", name: "F", line, column, endColumn: column + 1 });
+      assert.match(swim.renameTarget(text, languageId, line, column - 2).error, /Put the cursor on/, "on the plus");
+      const [definedAt, from] = placeOf(text, "F = ");
+      assert.deepStrictEqual(swim.definitionAt(text, languageId, line, column), { line: definedAt, column: from, endLine: definedAt, endColumn: from + 1 });
+      const wanted = [["F = ", 0], ["S ＋ F", 4], ["F+S", 0], ["F: Book", 0], ["S+F", 2], ["S＋F", 2], ["F + S", 0]].map(([find, offset]) => placeOf(text, find, offset));
+      assert.deepStrictEqual(swim.referencesAt(text, languageId, line, column).map((r) => [r.line, r.column]), wanted);
+    }
+  });
+
+  it("renames the step everywhere, and refuses with a reason that is true", () => {
+    for (const [languageId, file] of FILES) {
+      const text = file(JOINT);
+      assert.strictEqual(renamed(text, languageId, "Joint review", 2, "Joint check"), text.replaceAll("Joint review", "Joint check"));
+      assert.strictEqual(renamed(text, languageId, "S ＋ F", 4, "S"), "Lane alias 'S' is already used");
+      // A name is one step's in each of the lanes, whichever of the two is renamed
+      assert.strictEqual(renamed(text, languageId, "Joint review", 2, "Book"), "Lane F already has a step named 'Book'");
+      assert.strictEqual(renamed(text, languageId, "Book", 1, "Joint review"), "Lane F already has a step named 'Joint review'");
+      assert.strictEqual(renamed(text, languageId, "Draft", 1, "Joint review"), text.replaceAll("Draft", "Joint review"), "lane L is not one of its lanes");
+    }
+  });
+
+  it("completes the lanes not yet in the list, then the steps with exactly these lanes", () => {
+    const text = `${JOINT}L+S: Other\nS: Alone\n`;
+    for (const [languageId, file] of FILES) {
+      const offered = (typed) => {
+        const whole = file(`${text}${typed}@@`);
+        const [line, column] = placeOf(whole, "@@");
+        return swim.completions(whole.replace("@@", languageId === "markdown" ? "\n" : ""), languageId, line, column).filter((c) => c.kind !== "keyword").map((c) => `${c.kind} ${JSON.stringify(c.insertText)} ${column - c.column}`);
+      };
+      assert.deepStrictEqual(offered("S+"), ['lane "L" 0', 'lane "F" 0'], languageId);
+      assert.deepStrictEqual(offered("S ＋ F"), ['lane "L" 1', 'lane "F" 1']);
+      assert.deepStrictEqual(offered("L: Draft --> S+F+"), ['lane "L" 0']);
+      assert.deepStrictEqual(offered("note F+"), ['lane "S" 0', 'lane "L" 0']);
+      assert.deepStrictEqual(offered("S+L+F+"), []);
+      assert.deepStrictEqual(offered("S+F: "), ['step "Joint review" 0']);
+      assert.deepStrictEqual(offered("F＋S:"), ['step " Joint review" 0']);
+      assert.deepStrictEqual(offered("mark L+S: Ot"), ['step "Other" 2']);
+      assert.deepStrictEqual(offered("L+F: "), []);
+      // The lane written first is the one carried over, as the parser reads it
+      assert.deepStrictEqual(offered("S+F: Joint review --> ").filter((c) => c.startsWith("step")), ['step "Ask" 0', 'step "Alone" 0']);
+    }
+  });
+
+  it("lists the step in the outline of each of its lanes, and finds it by the id of the drawing", () => {
+    assert.deepStrictEqual(swim.outline(JOINT).map((l) => [l.detail, l.steps.map((s) => s.name)]), [["S", ["Ask", "Joint review"]], ["L", ["Draft"]], ["F", ["Joint review", "Book"]]]);
+    const [line, column] = placeOf(JOINT, "Joint review");
+    assert.deepStrictEqual(swim.nodeLocation(JOINT, "S:Joint review"), { line, column, endColumn: column + 12 });
+  });
+
+  it("fixes a name written two ways, at the name in a block too", () => {
+    for (const [languageId, file] of FILES) {
+      const text = file("S = Sales\nF = Finance\nS: (Ask) --> S+F: Joint review --> F: ((Book))\nS: Ask --> F+S: Joint Review --> F: Book\n");
+      const fixes = swim.quickFixes(text, languageId, swim.diagnosticsFor(text, languageId)).filter((f) => f.code === "similar-names");
+      assert.deepStrictEqual(fixes.map((f) => applyEdits(text, f.edits)), [text.replace("Joint Review", "Joint review"), text.replace("Joint review", "Joint Review")], languageId);
+    }
   });
 });
 

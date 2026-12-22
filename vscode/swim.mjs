@@ -498,7 +498,8 @@ export function outline(text, locale = "en") {
       nameColumn: defined.column,
       nameEndColumn: defined.column + lane.alias.length,
       steps: parsed.nodes.flatMap((n, k) => {
-        if (n.lane !== lane.alias) return [];
+        // A step across lanes is listed in each of its lanes (DD-124)
+        if (!(n.lanes ?? [n.lane]).includes(lane.alias)) return [];
         const m = firstMention(n.id, places.nodes[k]);
         return [{ name: n.label, detail: n.type === "normal" ? "" : wordsOf(locale).shape[n.type], type: n.type, line: m.line, ...statement(m.line), nameColumn: m.nameColumn, nameEndColumn: m.nameEndColumn }];
       }),
@@ -550,7 +551,12 @@ const ARROW_END = /(?:--|\.\.|==)>|---|(?:ーー|－－|＝＝|。。)[>＞]|ー
 const ARROW_BEGUN = /(?:^|\s)[<＜]?(?:--|\.\.|==|ーー|－－|＝＝|。。)/;
 /** The opening marker of a shape, with the spaces after it */
 const SHAPE_OPENING = /^(?:\(\(|\(|<|\[=|\[\[|\[\(|\[\/|\[@|\[>)\s*/;
-const ALIAS_AT_START = /^([A-Za-z_][A-Za-z0-9_]*)(\s*[:：])(\s*)(.*)$/;
+/** A step's lanes at the start of a reference: one alias, or several joined by "+" (DD-124) */
+const LANES_AT_START = /^([A-Za-z_][A-Za-z0-9_]*(?:\s*[+＋]\s*[A-Za-z_][A-Za-z0-9_]*)*)(\s*[:：])(\s*)(.*)$/;
+/** The lanes of a step across lanes while they are written: what ends with a "+", and the alias begun after it */
+const LANES_BEGUN = /^((?:[A-Za-z_][A-Za-z0-9_]*\s*[+＋]\s*)+)([A-Za-z_][A-Za-z0-9_]*)?$/;
+/** The aliases in a list of them, whatever joins them */
+const aliasesIn = (written) => [...written.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)].map((m) => m[0]);
 /** The arrows a legend line can explain (DSL.md, Kinds of Lines) */
 const LEGEND_ARROWS = ["-->", "..>", "==>", "---", "<-->", "<..>", "<==>"];
 /** The words of the first line, each with what it names (one of each) */
@@ -611,8 +617,10 @@ function lastLaneIn(text, isLane) {
   let lane = null;
   const starts = [0, ...[...text.matchAll(ARROW_END)].map((arrow) => arrow.index + arrow[0].length)];
   for (const from of starts) {
-    const alias = /^\s*(?:[}｝]\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*[:：]/.exec(text.slice(from))?.[1];
-    if (alias && isLane(alias)) lane = alias;
+    const written = LANES_AT_START.exec(text.slice(from).replace(/^\s*(?:[}｝]\s*)?/, ""))?.[1];
+    // After a step across lanes, the first lane written is carried over (DD-124)
+    const aliases = aliasesIn(written ?? "");
+    if (aliases.length > 0 && aliases.every(isLane)) lane = aliases[0];
   }
   return lane;
 }
@@ -645,7 +653,9 @@ function listAround(lines, typing, isLane) {
  * Markdown (DD-070): after an arrow or at the start of a line, the lanes
  * (inserted as "ALIAS: ") and the steps of the lane that is carried over;
  * after "ALIAS:", the steps of that lane, so a step is named again as it
- * was written and not as a new one; the words of the first line; "link" and
+ * was written and not as a new one; after "ALIAS+", the other lanes, and
+ * after "A+B:", the steps across exactly those lanes (DD-124); the words
+ * of the first line; "link" and
  * "legend" with the kinds of arrows; "phase", and after it the phases that
  * exist, so that one is gone on with as it was written (DD-075); "group",
  * and after it the lanes that are in no group yet (DD-076); "note" and
@@ -697,7 +707,9 @@ export function completions(text, languageId, line, column, locale = "en") {
         return m ? [{ alias: m[1], displayName: m[2] }] : [];
       });
   const isLane = (alias) => lanes.some((l) => l.alias === alias);
-  const stepsOf = (alias) => (known ? known.parsed.nodes.filter((n) => n.lane === alias) : []);
+  // A step across lanes is written with all its lanes, in any order (DD-124): one lane alone never names it
+  const lanesOf = (n) => n.lanes ?? [n.lane];
+  const stepsOf = (aliases) => (known ? known.parsed.nodes.filter((n) => lanesOf(n).length === aliases.length && lanesOf(n).every((l) => aliases.includes(l))) : []);
 
   // After "group" and after each comma: the lanes that are in no group yet and not on the line (DD-076);
   // after the "=", the group's name, which is the writer's
@@ -736,16 +748,24 @@ export function completions(text, languageId, line, column, locale = "en") {
   const typed = segment.trimStart();
   const start = at.column - typed.length;
 
-  const stepItems = (alias, prefix, from, glue = "") => {
+  const stepItems = (aliases, prefix, from, glue = "") => {
     const opening = SHAPE_OPENING.exec(prefix)?.[0].length ?? 0;
-    for (const node of stepsOf(alias)) add("step", node.label, node.type === "normal" ? "" : w.shape[node.type], from + opening, (opening ? "" : glue) + node.label);
+    for (const node of stepsOf(aliases)) add("step", node.label, node.type === "normal" ? "" : w.shape[node.type], from + opening, (opening ? "" : glue) + node.label);
   };
 
-  const withLane = ALIAS_AT_START.exec(typed);
-  if (withLane && isLane(withLane[1])) {
-    // After "ALIAS:": the steps of that lane; a space follows the colon
-    const [, alias, colon, space, prefix] = withLane;
-    stepItems(alias, prefix, start + alias.length + colon.length + space.length, space === "" ? " " : "");
+  const withLane = LANES_AT_START.exec(typed);
+  if (withLane && aliasesIn(withLane[1]).every(isLane)) {
+    // After "ALIAS:": the steps of that lane, or of exactly those lanes; a space follows the colon
+    const [, written, colon, space, prefix] = withLane;
+    stepItems(aliasesIn(written), prefix, start + written.length + colon.length + space.length, space === "" ? " " : "");
+    return items;
+  }
+
+  // After "ALIAS+": the lanes that are not in this list yet, the alias alone (DD-124)
+  const begun = LANES_BEGUN.exec(typed);
+  if (begun && aliasesIn(begun[1]).every(isLane)) {
+    const taken = aliasesIn(begun[1]);
+    for (const lane of lanes) if (!taken.includes(lane.alias)) add("lane", lane.alias, lane.displayName, at.column - (begun[2] ?? "").length, lane.alias, { filterText: `${lane.alias} ${lane.displayName}` });
     return items;
   }
 
@@ -754,7 +774,7 @@ export function completions(text, languageId, line, column, locale = "en") {
   // A step without a lane is in the lane of the step before it: on its line, or above it in a list
   const list = refStarts.length === 1 ? listAround(lines, at.line, isLane) : null;
   const carried = list ? list.lane : lastLaneIn(before.slice(0, segmentStart), isLane);
-  if (carried) stepItems(carried, typed, start);
+  if (carried) stepItems([carried], typed, start);
   if (list && !list.inList && /^\w*$/.test(typed)) {
     if (firstContent) add("keyword", "swimlane", w.keyword.swimlane, start, "swimlane ");
     // A diagram has one title (DD-081)
@@ -787,14 +807,20 @@ function namedAt(source, line, column, locale = "en") {
   const parsed = parse(source, { locale });
   const places = locate(source);
   const span = (l, from, to) => ({ line: l, column: from, endLine: l, endColumn: to });
-  const laneOf = (id) => id.slice(0, id.indexOf(":"));
+  const lines = source.split(/\r?\n/);
+  /** The aliases written before a step's name: one, or all of a step across lanes (DD-124) */
+  const aliasesAt = (m) => {
+    if (!m.laneWritten) return [];
+    const written = lines[m.line - 1].slice(m.column - 1, m.nameColumn - 1).split(/[:：]/)[0];
+    return [...written.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)].map((a) => ({ alias: a[0], line: m.line, column: m.column + a.index }));
+  };
   const lane = (alias) => ({
     kind: /** @type {"lane"} */ ("lane"),
     name: alias,
     first: places.lanes.filter((l) => l.alias === alias).map((l) => span(l.line, l.column, l.column + alias.length))[0],
     spans: [
       ...places.lanes.filter((l) => l.alias === alias).map((l) => span(l.line, l.column, l.column + alias.length)),
-      ...places.mentions.filter((m) => m.laneWritten && laneOf(m.id) === alias).map((m) => span(m.line, m.column, m.column + alias.length)),
+      ...places.mentions.flatMap(aliasesAt).filter((a) => a.alias === alias).map((a) => span(a.line, a.column, a.column + alias.length)),
       // and on the line of its group (DD-076)
       ...places.groups.flatMap((g) => g.lanes.filter((l) => l.alias === alias).map((l) => span(g.line, l.column, l.column + alias.length))),
     ],
@@ -810,8 +836,8 @@ function namedAt(source, line, column, locale = "en") {
       const first = mentions.find((o) => o.line === written.line && o.column === written.column) ?? mentions[0];
       return { kind: "step", name: node.label, node, spans: mentions.map((o) => span(o.line, o.nameColumn, o.nameEndColumn)), first: span(first.line, first.nameColumn, first.nameEndColumn), at: span(m.line, m.nameColumn, m.nameEndColumn), parsed };
     }
-    const alias = laneOf(m.id);
-    if (m.laneWritten && m.column <= column && column <= m.column + alias.length) return { ...lane(alias), at: span(m.line, m.column, m.column + alias.length) };
+    const here = aliasesAt(m).find((a) => a.column <= column && column <= a.column + a.alias.length);
+    if (here) return { ...lane(here.alias), at: span(here.line, here.column, here.column + here.alias.length) };
   }
   const defined = places.lanes.find((l) => l.line === line && l.column <= column && column <= l.column + l.alias.length);
   if (defined) return { ...lane(defined.alias), at: span(defined.line, defined.column, defined.column + defined.alias.length) };
@@ -929,9 +955,9 @@ export function referencesAt(text, languageId, line, column, withDefinition = tr
 /**
  * The edits that rename a step, or a lane's alias, everywhere it is written
  * in its diagram (DD-070). The rename is refused unless the diagram stays
- * what it was with only that name changed: a name that another step of the
- * lane has, or that would be read as an arrow, a comment, or a shape, gives
- * an error instead.
+ * what it was with only that name changed: a name that another step in one
+ * of its lanes has, or that would be read as an arrow, a comment, or a
+ * shape, gives an error instead.
  *
  * @param {string} text - Document text
  * @param {string} languageId - "swimlane" or "markdown"
@@ -964,13 +990,22 @@ export function renameEdits(text, languageId, line, column, newName, locale = "e
     expected = {
       ...parsed,
       lanes: parsed.lanes.map((l) => (l.alias === named.name ? { ...l, alias: name } : l)),
-      nodes: parsed.nodes.map((n) => (n.lane === named.name ? { ...n, id: id(n.id), lane: name } : n)),
+      nodes: parsed.nodes.map((n) => {
+        const own = n.lane === named.name ? { ...n, id: id(n.id), lane: name } : n;
+        return n.lanes?.includes(named.name) ? { ...own, lanes: n.lanes.map((alias) => (alias === named.name ? name : alias)) } : own;
+      }),
       edges: parsed.edges.map((e) => ({ ...e, from: id(e.from), to: id(e.to) })),
       ...(parsed.groups ? { groups: parsed.groups.map((g) => ({ ...g, lanes: g.lanes.map((alias) => (alias === named.name ? name : alias)) })) } : {}),
     };
   } else {
     const renamed = `${named.node.lane}:${name}`;
-    if (parsed.nodes.some((n) => n.id === renamed)) return { error: w.stepUsed(named.node.lane, name) };
+    // A name is one step's in each of its lanes, also where one of the two lies across lanes (DD-124)
+    const lanesOf = (n) => n.lanes ?? [n.lane];
+    const own = lanesOf(named.node);
+    for (const n of parsed.nodes) {
+      const shared = n.id !== named.node.id && n.label === name ? own.find((alias) => lanesOf(n).includes(alias)) : undefined;
+      if (shared !== undefined) return { error: w.stepUsed(shared, name) };
+    }
     const id = (old) => (old === named.node.id ? renamed : old);
     expected = {
       ...parsed,

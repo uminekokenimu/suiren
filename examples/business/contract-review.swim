@@ -1,0 +1,15 @@
+swimlane
+# A large contract: sales, legal and finance review it together
+C = Customer
+S = Sales
+L = Legal
+F = Finance
+group S, L, F = Our company
+
+C: (Request a quote) --> S: Draft the proposal --> S+L+F: Joint review of terms, price and risk
+S+L+F: Joint review of terms, price and risk --> S: <Acceptable?>
+S: <Acceptable?> --no--> S: Revise the proposal --> S+L+F: Joint review of terms, price and risk
+S: <Acceptable?> --yes--> C: Sign the contract
+C: Sign the contract --> L+F: Register the contract and the billing plan
+L+F: Register the contract and the billing plan --> L: File the signed copy --> L: ((Done))
+L+F: Register the contract and the billing plan --> F: Send the first invoice --> C: Pay --> F: ((Paid))

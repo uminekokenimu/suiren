@@ -115,3 +115,16 @@ lane names with the title scrolling away in both orientations, the accessibility
 (the name heard once), scroll sync with a title on top, and the size of PDF files and
 saved PNGs with one. A word wider than two lines is cut, as in a name: a title made of
 one URL in a narrow random diagram would otherwise have made it six times as wide.
+
+## Amendment: on the diagram's own fill
+
+The title band and the legend strip stand outside the lanes, on the page. With the dark theme
+on a white page (every PNG and PDF), or the light theme on a dark page, their text could not be
+read. Each now has a background of its own in the theme's `laneFill` (`suiren-title-band`,
+`suiren-legend-band`; `auto` follows through CSS), exactly as wide as the drawing. Each
+reaches 2 units under the lanes and is drawn before them (the legend's background apart
+from its group), so the lanes cover that overlap and share no edge with it, where a picture
+scaled by a factor that is not whole let one row of the page through. A diagram with
+neither a title nor a legend is drawn byte for byte as before. The drawing of a difference
+gets them through the same functions; the title part of the scroll box, an SVG of its own,
+keeps its exact size. This holds for the legend of DD-048 too.

@@ -85,7 +85,7 @@ const RENDER_CHOICES = {
 /** The color keys of a theme, in the order of {@link ColorTheme} */
 const COLOR_KEYS: readonly (keyof ColorTheme)[] = [
   "laneFill", "laneAltFill", "headerFill", "headerText", "separator", "nodeFill", "decisionFill",
-  "terminalFill", "terminalText", "nodeStroke", "edgeStroke", "text", "labelFill", "link", "shadow",
+  "terminalFill", "terminalText", "nodeStroke", "edgeStroke", "text", "labelFill", "link", "shadow", "spanTie",
 ];
 
 /** A value as an error message shows it: texts in quotes, lists and objects as JSON while short */

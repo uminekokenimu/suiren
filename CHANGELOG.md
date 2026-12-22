@@ -6,6 +6,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- A step across lanes: `S+L+C: Name` draws one box over several lanes, for work done together. It is written with all its lanes every time it is named (in the diagram and in the rules of `suiren policy`); the name with only some of them is an error, and the texts of the tool name it with all of them. Its lanes need not stand next to each other: a box stands over each run of its lanes, and two thin lines over a lane in between (`B` in `A+C: Name`) tie them (a new theme colour `spanTie`); the arrows of that lane cross the tie straight, and it leaves them a gap. Arrows to a step of one of its lanes meet it over that lane, and its name wraps at the width of its box. The lane order suggestion, differences, scenarios, policies, checks and the browser helper (`node.lanes`) know it, and the VS Code extension renames and completes it (DD-124).
+
+### Fixed
+- A title and a legend stand on the diagram's own fill, so they can be read with the dark theme on a white page (every PNG and PDF) and with the light theme on a dark page (DD-081).
+
 ## [0.1.1] - 2026-12-13
 
 ### Added

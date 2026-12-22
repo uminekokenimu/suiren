@@ -63,8 +63,15 @@ export type NodeType =
 export interface Node {
   /** Unique identifier in format "ALIAS:NodeName" */
   readonly id: string;
-  /** Lane alias this node belongs to */
+  /** Lane alias this node belongs to; for a step across lanes, the first lane written (its home) */
   readonly lane: string;
+  /**
+   * The lanes a step written across lanes ("S+L+C: Name") covers, in the
+   * order of the lanes; they need not stand next to each other: a lane
+   * between two of them is no lane of the step (DD-124). Absent for a step
+   * in one lane
+   */
+  readonly lanes?: readonly string[];
   /** Text label displayed in the node */
   readonly label: string;
   /**
@@ -257,6 +264,15 @@ export interface Point {
 }
 
 /**
+ * A solid part of a step across lanes that are not neighbours (DD-124): its
+ * box, and its name's lines when they wrap at its own width.
+ */
+export interface SpanPart extends Rect {
+  /** The lines of the name in this part (absent: the step's own lines) */
+  readonly lines?: readonly string[];
+}
+
+/**
  * An axis-aligned rectangle given by its top-left corner and size.
  */
 export interface Rect {
@@ -303,6 +319,19 @@ export interface PositionedNode {
   readonly height: number;
   readonly type: NodeType;
   readonly label: string;
+  /** The lanes a step across lanes covers, in order (absent for a step in one lane) */
+  readonly lanes?: readonly string[];
+  /**
+   * The solid parts of a step across lanes that are not neighbours (DD-124),
+   * in the order of the lanes; a thin part joins each to the next at the
+   * middle of the row. Absent when its lanes stand next to each other
+   */
+  readonly parts?: readonly SpanPart[];
+  /**
+   * What joins each part to the next (DD-124): the stretch at the middle of
+   * the row over the lanes in between, where the tie is drawn
+   */
+  readonly joins?: readonly Rect[];
   /** Link target (URL or relative path), if any */
   readonly link?: string;
   /** Lines of the label when it wraps (DD-034) */

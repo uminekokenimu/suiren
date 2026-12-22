@@ -59,20 +59,22 @@ While you write:
 
 - **Completion**: at the start of a line and after an arrow, the lanes (as `S: `, also
   found by typing the lane's name) and the steps of the lane carried over; after `S:`,
-  the steps of that lane, so a step is named again exactly as it was written. Also the
+  the steps of that lane, so a step is named again exactly as it was written; after
+  `S+`, the other lanes, and after `S+L:`, the steps across exactly those lanes. Also the
   words of the first line (`swimlane screen horizontal`), `link`, `legend` with the
   kinds of arrows, `phase` with the phases that exist, `group` with the lanes that
   are in no group yet, and `note` and `mark` with the lanes and steps as after `link`
   (nothing in the text of a note), and `title` where the diagram has none; the first
-  line also offers `numbered`. The `title` line and its text are highlighted. In `.swim` files the list comes as you type and **Tab** accepts;
+  line also offers `numbered`. The `title` line and its text are highlighted, and so is every lane of a step across lanes (`S+L+C:`). In `.swim` files the list comes as you type and **Tab** accepts;
   **Enter** always starts a new line, because most names you type are new ones (set
   `editor.acceptSuggestionOnEnter` for `[swimlane]` to change that). In Markdown, press
   `Ctrl+Space` inside a block.
 - **Rename** (`F2`) on a step's name changes it everywhere in its diagram; on a lane's
-  alias, at its definition, at every step that names it, and on the line of its group.
+  alias, at its definition, at every step that names it (inside `S+L+C:` too), and on the
+  line of its group.
   Note and mark lines name their step too, so a rename changes them.
-  A name that another step of the lane already has, or that would be read as an arrow,
-  a comment, or a shape, is refused with the reason.
+  A name that another step in one of its lanes already has, or that would be read as an
+  arrow, a comment, or a shape, is refused with the reason.
 - **Go to Definition** (`F12`) on a step leads to where it is first written, on a lane's
   alias to its definition; **Find All References** (`Shift+F12`) lists every place it is
   written. Both also in Markdown blocks. The outline keeps the lanes and steps while a

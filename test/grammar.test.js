@@ -240,3 +240,14 @@ describe("Swimlane grammar", () => {
     assert.ok(ms < 2000, `${ms.toFixed(0)} ms`);
   });
 });
+
+describe("Swimlane grammar: a step across lanes (DD-124)", () => {
+  it("marks every lane of 'S+L+C:' and the '+' between them, also full width and after an arrow", async () => {
+    const lines = await tokenize("A: Draft --> A+B + C: Joint review\nB＋C：合同確認 --> C: Done");
+    assert.deepStrictEqual(texts(lines, "entity.name.type.lane"), ["A", "A", "B", "C", "B", "C", "C"]);
+    assert.deepStrictEqual(texts(lines, "keyword.operator.span"), ["+", "+", "＋"]);
+    assert.deepStrictEqual(texts(lines, "punctuation.separator.lane").length, 4);
+    // The name stays a name
+    assert.ok(lines[0].some(([text, scopes]) => text.includes("Joint review") && !scopes.some((s) => s.startsWith("entity.name.type.lane"))));
+  });
+});

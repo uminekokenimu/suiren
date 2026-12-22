@@ -11,7 +11,7 @@ import { parse, layout, SwimlaneProcessingError } from "../../dist/index.js";
 import { checkLayout } from "../invariants.js";
 import { randomDiagram, richDiagram } from "../generators.js";
 import { wrapProblems } from "../generators.js";
-import { connectorTagCase, fixesShowTogether, groupsCase, heavySeeds, hostileCase, lineEndCase, mutationFailures, notesCase, phasesCase, richCase, SEEDS, titleCase, titleShapes } from "../tiers.js";
+import { connectorTagCase, farSpansCase, fixesShowTogether, groupsCase, spansCase, heavySeeds, hostileCase, lineEndCase, mutationFailures, notesCase, phasesCase, richCase, SEEDS, titleCase, titleShapes } from "../tiers.js";
 
 describe("random diagrams (400 seeds)", () => {
   it("lay out without breaking invariants", () => {
@@ -71,7 +71,7 @@ describe("seeds that broke an invariant before (DD-058, DD-061, DD-063)", () => 
 });
 
 describe("the seeds and samples that the fast tier leaves out (DD-110)", () => {
-  const cases = { rich: richCase, phases: phasesCase, groups: groupsCase, notes: notesCase, title: titleCase, hostile: hostileCase, lineEnds: lineEndCase, connectorTags: connectorTagCase };
+  const cases = { rich: richCase, phases: phasesCase, groups: groupsCase, notes: notesCase, title: titleCase, hostile: hostileCase, lineEnds: lineEndCase, connectorTags: connectorTagCase, spans: spansCase, farSpans: farSpansCase };
   for (const [name, check] of Object.entries(cases)) {
     it(`${name}: ${heavySeeds(name).join(", ")}`, () => heavySeeds(name).forEach((seed) => check(seed)));
   }

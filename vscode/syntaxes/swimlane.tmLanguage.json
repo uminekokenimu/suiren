@@ -253,6 +253,9 @@
           "include": "#comment-inline"
         },
         {
+          "include": "#lane-span-ref"
+        },
+        {
           "include": "#lane-ref"
         },
         {
@@ -265,6 +268,27 @@
           "include": "#list-open"
         }
       ]
+    },
+    "lane-span-ref": {
+      "comment": "ALIAS+ALIAS: a step across lanes (DD-124), at the start of a line or after an arrow",
+      "match": "(?:^|(?<=-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)([A-Za-z_][A-Za-z0-9_]*(?:\\s*[+＋]\\s*[A-Za-z_][A-Za-z0-9_]*)+)(\\s*)([:：])",
+      "captures": {
+        "2": {
+          "patterns": [
+            {
+              "match": "[+＋]",
+              "name": "keyword.operator.span.swimlane"
+            },
+            {
+              "match": "[A-Za-z_][A-Za-z0-9_]*",
+              "name": "entity.name.type.lane.swimlane"
+            }
+          ]
+        },
+        "4": {
+          "name": "punctuation.separator.lane.swimlane"
+        }
+      }
     },
     "lane-ref": {
       "comment": "ALIAS: at the start of a line or after an arrow",

@@ -444,7 +444,7 @@ function mendStretch(
   const edge = r.input.edges[index];
   const fromNode = r.nodeMap.get(edge.from)!;
   const toNode = r.nodeMap.get(edge.to)!;
-  const ownBars = new Set([fromNode, toNode].filter((n) => n.type === "parallel").map((n) => r.nodeIndex.get(n.id)!));
+  const ownBars = new Set([fromNode, toNode].filter((n) => n.type === "parallel" || n.parts).map((n) => r.nodeIndex.get(n.id)!));
   const kin: Foe = (owner) => (occ.steps[owner] ?? []).some((id) => id === edge.from || id === edge.to);
   const allowed = Math.min(AGAIN_STEPS * firstSteps, Math.floor(AGAIN_SHARE * r.steps.first) + AGAIN_FREE - r.steps.again);
   if (allowed <= 0) return null;

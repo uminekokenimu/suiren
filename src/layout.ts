@@ -11,12 +11,12 @@
  * (lanes, rows, steps, tracks), router.ts (routes), and labels.ts.
  */
 
-import type { ParseResult, LayoutResult, PositionedEdge, Point, Mode } from "./types.js";
+import type { ParseResult, LayoutResult, PositionedEdge, Point, Mode, Rect } from "./types.js";
 import { SwimlaneProcessingError } from "./types.js";
 import { isWorkLimitError, routeEdges } from "./router.js";
 import { placeLabels } from "./labels.js";
 import { suggestLaneOrder, withLaneOrder } from "./laneorder.js";
-import { DEFAULT_FONT_SIZE, WRAP_EM, TRACK_MARGIN, resolveMetrics, uniformSizes, nodeLines, noteLines, stepNumbers, titleLines, titleBand, phaseLines, phaseHeaderSize, headerHeightFor, withLaneGroups, nodeSize } from "./metrics.js";
+import { DEFAULT_FONT_SIZE, WRAP_EM, TRACK_MARGIN, resolveMetrics, uniformSizes, nodeLines, noteLines, stepNumbers, titleLines, titleBand, phaseLines, phaseHeaderSize, headerHeightFor, withLaneGroups, nodeSize, spanWrapWidth } from "./metrics.js";
 import type { LayoutLimits, LayoutOptions, Metrics, PhaseRows } from "./metrics.js";
 import { checkLayoutOptions, stated } from "./options.js";
 import { findPackGroups, barExcluded, packGroupNumbers, withRecordSides } from "./packing.js";
@@ -114,6 +114,7 @@ function layoutWithMetrics(
     })),
     trackXs: gutterTracks(positionedLanes, positionedNodes, laneOf, packs),
     packed: packGroupNumbers(packs),
+    ...(nodes.some((n) => n.lanes) ? { lanes: positionedLanes } : {}),
     trackYs: corridorTracks(positionedNodes, ranks, maxRank, m),
     ...(maxWork === Infinity ? {} : { maxWork }),
   });
@@ -394,10 +395,18 @@ function layoutOnce(input: ParseResult, options: LayoutOptions, effort: Effort):
  */
 function transpose(r: LayoutResult): LayoutResult {
   const point = (p: Point): Point => ({ x: p.y, y: p.x });
+  const turn = <T extends Rect>(p: T): T => ({ ...p, x: p.y, y: p.x, width: p.height, height: p.width });
   return {
     ...r,
     lanes: r.lanes.map((l) => ({ ...l, x: 0, width: r.height, y: l.x, height: l.width })),
-    nodes: r.nodes.map((n) => ({ ...n, x: n.y, y: n.x, width: n.height, height: n.width })),
+    nodes: r.nodes.map((n) => ({
+      ...n,
+      x: n.y,
+      y: n.x,
+      width: n.height,
+      height: n.width,
+      ...(n.parts ? { parts: n.parts.map(turn), joins: n.joins!.map(turn) } : {}),
+    })),
     edges: r.edges.map((e) => ({
       ...e,
       from: point(e.from),
@@ -495,6 +504,13 @@ function layoutInFlow(input: ParseResult, options: LayoutOptions, horizontal: bo
     laneIndex,
     new Map(nodes.map((n) => [n.id, n.lane]))
   );
+  // The name of a step across vertical lanes wraps at the width of its box
+  // as the lanes stand before any retry gives them more room (DD-124)
+  if (!horizontal && metrics.wrapEm !== Infinity && !metrics.uniformSizes && nodes.some((n) => n.lanes)) {
+    const placed = positionNodes(nodes, ranks, positionLanes(lanes, calculateLaneWidths(lanes, nodes, metrics, packs), metrics), metrics, packs);
+    const spanWrapEm = new Map(nodes.flatMap((n, k) => (n.lanes ? [[n.id, spanWrapWidth(n, Math.min(...(placed[k].parts ?? [placed[k]]).map((p) => p.width)), metrics)] as const] : [])));
+    metrics = { ...metrics, spanWrapEm };
+  }
   // Rows with wrapped (taller) nodes grow; the others keep the row height
   const rowTallest: number[] = [];
   for (const node of nodes) {

@@ -12,6 +12,8 @@ export interface NodeEventDetail {
   readonly id: string;
   /** Lane alias */
   readonly lane: string;
+  /** The aliases of every lane the node lies across (DD-124), in the order of the lanes; its one lane otherwise */
+  readonly lanes: readonly string[];
   /** Node name */
   readonly label: string;
   /** Link target, if the node has one */
@@ -49,9 +51,11 @@ export interface InteractionHandlers {
 function nodeDetail(group: Element): NodeEventDetail {
   const id = group.getAttribute("data-id") ?? "";
   const colon = id.indexOf(":");
+  const across = group.getAttribute("data-lanes");
   return {
     id,
     lane: id.slice(0, colon),
+    lanes: across ? across.split(" ") : [id.slice(0, colon)],
     label: id.slice(colon + 1),
     link: group.querySelector("a")?.getAttribute("href") ?? null,
     element: group,

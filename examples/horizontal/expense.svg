@@ -7,6 +7,7 @@
     </marker>
   </defs>
   <g class="suiren-title" aria-hidden="true">
+    <rect class="suiren-title-band" x="0" y="-49" width="1358" height="51" fill="#ffffff" />
     <text class="suiren-title-text" x="12" y="-17.85" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="19" font-weight="bold" fill="#1f2328">経費精算</text>
   </g>
   <!-- Lane: 申請者 -->

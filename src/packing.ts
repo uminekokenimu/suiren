@@ -222,6 +222,8 @@ export function findPackGroups(
     if (!quiet || backEdges.has(i) || e.from === e.to) return;
     if (record.type !== "datastore" && record.type !== "document") return;
     if (touching.get(record.id) !== 1 || record.lane !== step.lane || step.type === "parallel") return;
+    // A step across lanes is never a member of a grid, nor gets a record beside it
+    if (step.lanes || record.lanes) return;
     // A record of another phase stands in that phase's rows (DD-075)
     if (record.phase !== step.phase) return;
     if (excluded.has(step.id) && attached.some(([s]) => s.id === step.id)) return;
@@ -235,7 +237,7 @@ export function findPackGroups(
     [n.lane, n.type, [...(preds.get(n.id) ?? [])].sort().join("\u0000"), [...(succs.get(n.id) ?? [])].sort().join("\u0000"), ...(n.phase === undefined ? [] : [n.phase])].join("\u0001");
   const byKey = new Map<string, Node[]>();
   for (const n of nodes) {
-    if (!packable.has(n.type) || excluded.has(n.id)) continue;
+    if (!packable.has(n.type) || excluded.has(n.id) || n.lanes) continue;
     if (!preds.has(n.id) && !succs.has(n.id)) continue;
     const k = key(n);
     if (!byKey.has(k)) byKey.set(k, []);

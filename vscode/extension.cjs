@@ -536,7 +536,7 @@ async function activate(context) {
     vscode.commands.registerCommand("suiren.showScenarios", (uri) => showScenarios(uri)),
     vscode.commands.registerCommand("suiren.compareWithHead", (uri) => showChanges(uri)),
     // In .swim files completion comes while typing and after a lane's colon; in Markdown on request
-    vscode.languages.registerCompletionItemProvider({ language: "swimlane" }, completionProvider, ":", "："),
+    vscode.languages.registerCompletionItemProvider({ language: "swimlane" }, completionProvider, ":", "：", "+", "＋"),
     vscode.languages.registerCompletionItemProvider({ language: "markdown" }, completionProvider),
     vscode.languages.registerRenameProvider(diagrams, {
       prepareRename(document, position) {

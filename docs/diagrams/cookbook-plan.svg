@@ -27,6 +27,7 @@
       #suiren-cookbook-plan .suiren-junctions circle { fill: #9198a1; }
       #suiren-cookbook-plan .suiren-edge-label-bg { fill: #0d1117; stroke: #3d444d; }
       #suiren-cookbook-plan .suiren-legend-text { fill: #f0f6fc; }
+      #suiren-cookbook-plan .suiren-title-band, #suiren-cookbook-plan .suiren-legend-band { fill: #0d1117; }
     }
     @media (forced-colors: active) {
       #suiren-cookbook-plan .suiren-lane { fill: Canvas; }
@@ -53,6 +54,7 @@
       #suiren-cookbook-plan .suiren-junctions circle { fill: CanvasText; }
       #suiren-cookbook-plan .suiren-edge-label-bg { fill: Canvas; stroke: CanvasText; }
       #suiren-cookbook-plan .suiren-legend-text { fill: CanvasText; }
+      #suiren-cookbook-plan .suiren-title-band, #suiren-cookbook-plan .suiren-legend-band { fill: Canvas; }
     }
   </style>
   <defs>
@@ -63,6 +65,7 @@
       <path class="suiren-arrowhead" d="M 10 0 L 0 4 L 10 8 z" fill="#59636e" />
     </marker>
   </defs>
+  <rect class="suiren-legend-band" x="0" y="864" width="1618" height="50" fill="#ffffff" />
   <!-- Lane: Product owner -->
   <rect class="suiren-lane" x="0" y="0" width="328" height="866" fill="#ffffff" />
   <rect class="suiren-lane-header" x="0" y="0" width="328" height="50" fill="#ffffff" />

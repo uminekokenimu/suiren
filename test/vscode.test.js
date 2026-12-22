@@ -619,7 +619,7 @@ describe("VS Code extension: completion, rename, and quick fixes (DD-070)", () =
     const { fake } = await start();
     const [swimlane, markdown] = fake.state.completionProviders;
     // While typing and after a lane's colon in .swim files; in Markdown on request
-    assert.deepStrictEqual([swimlane.selector, swimlane.triggerCharacters], [{ language: "swimlane" }, [":", "："]]);
+    assert.deepStrictEqual([swimlane.selector, swimlane.triggerCharacters], [{ language: "swimlane" }, [":", "：", "+", "＋"]]);
     assert.deepStrictEqual([markdown.selector, markdown.triggerCharacters], [{ language: "markdown" }, []]);
     const doc = fake.open("/w/flow.swim", `${FLOW}S: Ship --> C`);
     const items = swimlane.provider.provideCompletionItems(doc, at(fake, 3, 13));
@@ -642,6 +642,23 @@ describe("VS Code extension: completion, rename, and quick fixes (DD-070)", () =
       swimlane.provider.provideCompletionItems(phased, at(fake, 5, 8)).map((i) => [i.label, i.kind, i.insertText, i.range.start.character, i.range.end.character]),
       [["Day 1", 8, "Day 1", 6, 8]]
     );
+  });
+
+  it("completes and renames the lanes of a step across lanes, in files and in blocks (DD-124)", async () => {
+    const { fake } = await start();
+    const [{ provider: completion }] = fake.state.completionProviders;
+    const [{ provider: rename }] = fake.state.renameProviders;
+    const text = "S = Sales\nL = Legal\nF = Finance\nS+F: Joint review --> L: Draft\n";
+    const md = `\`\`\`swimlane\n${text}\`\`\`\n`;
+    for (const [path, whole, shift] of [["/w/joint.swim", text, 0], ["/w/README.md", md, 1]]) {
+      const typing = fake.open(path, whole.replace("Draft\n", "Draft\nS+\n"));
+      const items = completion.provideCompletionItems(typing, at(fake, 4 + shift, 2));
+      assert.deepStrictEqual(items.map((i) => [i.label, i.insertText, i.range.start.character, i.range.end.character, i.command]), [["L", "L", 2, 2, undefined], ["F", "F", 2, 2, undefined]], path);
+      const doc = fake.open(path, whole);
+      const prepared = rename.prepareRename(doc, at(fake, 3 + shift, 2));
+      assert.deepStrictEqual([prepared.placeholder, prepared.range.start.character, prepared.range.end.character], ["F", 2, 3], path);
+      assert.strictEqual(rename.provideRenameEdits(doc, at(fake, 3 + shift, 2), "Fin").applied(whole), whole.replace("F = ", "Fin = ").replace("S+F:", "S+Fin:"), path);
+    }
   });
 
   it("renames a step or a lane everywhere, and says why it cannot", async () => {

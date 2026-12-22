@@ -9,7 +9,7 @@
  * Pure geometry on positioned edges; the renderer draws the result.
  */
 
-import type { Point, PositionedEdge } from "./types.js";
+import type { Point, PositionedEdge, Rect } from "./types.js";
 
 /** Half width of the gap a line leaves where another line crosses it */
 export const CROSSING_GAP = 5;
@@ -181,4 +181,46 @@ function junctions(edges: readonly PositionedEdge[], horizontals: readonly Segme
     }
   });
   return result;
+}
+
+/** Half width of the gap a tie leaves where an arrow crosses it: one more than between arrows, as two thin lines beside an arrow 1.5 wide look cramped at {@link CROSSING_GAP} */
+const TIE_GAP = CROSSING_GAP + 1;
+
+/**
+ * The pieces of the tie between two boxes of a step across lanes that are
+ * not neighbours (DD-124): two thin lines 5 apart along the middle of the
+ * stretch that joins them, each on the middle of a row (or column) of
+ * pixels. The tie ranks below every arrow, so both its lines leave a gap
+ * where an arrow's line crosses them; an arrow never yields to a tie.
+ *
+ * @param join - The stretch between the two boxes
+ * @param across - The boxes stand side by side (vertical lanes)
+ * @param edges - Positioned edges
+ * @returns The straight pieces of both lines, start and end
+ */
+export function tiePieces(join: Rect, across: boolean, edges: readonly PositionedEdge[]): [Point, Point][] {
+  const [lo, hi, mid] = across ? [join.x, join.x + join.width, join.y + join.height / 2] : [join.y, join.y + join.height, join.x + join.width / 2];
+  const first = Math.floor(mid - 2.5) + 0.5;
+  const cuts: [number, number][] = [];
+  for (const edge of edges) {
+    const points = pointsOf(edge);
+    for (let k = 1; k < points.length; k++) {
+      const [a, b] = [points[k - 1], points[k]];
+      const [along, at0, at1] = across ? [a.x, a.y, b.y] : [a.y, a.x, b.x];
+      if ((across ? a.x !== b.x : a.y !== b.y) || along <= lo || along >= hi) continue;
+      if (Math.min(at0, at1) < first + 5 && Math.max(at0, at1) > first) cuts.push([along - TIE_GAP, along + TIE_GAP]);
+    }
+  }
+  cuts.sort((p, q) => p[0] - q[0]);
+  const pieces: [Point, Point][] = [];
+  for (const at of [first, first + 5]) {
+    const point = (u: number): Point => (across ? { x: u, y: at } : { x: at, y: u });
+    let from = lo;
+    for (const [c0, c1] of cuts) {
+      if (c0 > from) pieces.push([point(from), point(c0)]);
+      from = Math.max(from, c1);
+    }
+    if (from < hi) pieces.push([point(from), point(hi)]);
+  }
+  return pieces;
 }

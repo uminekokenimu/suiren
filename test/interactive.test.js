@@ -289,3 +289,34 @@ describe("connector tags (DD-049)", () => {
     assert.strictEqual(focused.element, end.children[0]);
   });
 });
+
+describe("a step across lanes (DD-124)", () => {
+  it("reports its lanes on a click and with Enter, as a step reports its one lane", async () => {
+    const label = element("text", { class: "suiren-node-label" }, [], "Review");
+    const wide = element("g", { class: "suiren-node-group suiren-span", "data-key": "n0", "data-id": "S:Review", "data-lanes": "S L C", tabindex: "0" }, [label]);
+    const plainLabel = element("text", { class: "suiren-node-label" }, [], "Sign");
+    const plain = element("g", { class: "suiren-node-group", "data-key": "n1", "data-id": "C:Sign", tabindex: "0" }, [plainLabel]);
+    const svg = element("svg", {}, [element("g", { class: "suiren-edge-group", "data-from": "n0", "data-to": "n1", "data-path": "n0 n1" }), wide, plain]);
+    const root = element("div", {}, [svg]);
+    const nodes = [];
+    attachInteractions(root, { onNodeClick: (node) => nodes.push(node) });
+    root.listeners.click(event(label));
+    root.listeners.keydown(event(wide, { key: "Enter" }));
+    root.listeners.click(event(plainLabel));
+    assert.deepStrictEqual(nodes.map(({ id, lane, lanes }) => ({ id, lane, lanes })), [
+      { id: "S:Review", lane: "S", lanes: ["S", "L", "C"] },
+      { id: "S:Review", lane: "S", lanes: ["S", "L", "C"] },
+      { id: "C:Sign", lane: "C", lanes: ["C"] },
+    ]);
+    // The keyboard moves on from it along the flow
+    root.listeners.keydown(event(wide, { key: "ArrowDown" }));
+    assert.strictEqual(focused.element, plain);
+  });
+
+  it("is drawn focusable with the attributes the helper reads", async () => {
+    const { render } = await import("../dist/index.js");
+    const svg = render("swimlane\nS = Sales\nL = Legal\nS: Draft --> S+L: Review --> L: Sign\n", { interactive: true });
+    const group = /<g class="suiren-node-group suiren-span"[^>]*>/.exec(svg)[0];
+    for (const attribute of ['data-lanes="S L"', 'data-id="S:Review"', 'data-key="', 'tabindex="0"']) assert.ok(group.includes(attribute), `${attribute} in ${group}`);
+  });
+});

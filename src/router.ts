@@ -14,7 +14,7 @@
  */
 
 import type { Point, PositionedNode } from "./types.js";
-import { NODE_CLEARANCE, PORT_SPACING, nodePorts, buildGrid, anchorPort } from "./routegrid.js";
+import { NODE_CLEARANCE, PORT_SPACING, nodePorts, connectedOffsets, overItsLane, buildGrid, anchorPort, underSolid } from "./routegrid.js";
 import type { RouteRequest, RouterInput, RouterOutput, Dir, Port, Grid, Occupancy, Anchor, Reach } from "./routegrid.js";
 import { CONFLICT_COST, newQueue, sharable, trunkOwner, searchRoute, growTree } from "./routesearch.js";
 import type { Foe, SearchResult, SearchBuffers, Tree, TreePart, TreePoint, Window } from "./routesearch.js";
@@ -354,16 +354,7 @@ function mergeGroups(input: RouterInput, nodeMap: ReadonlyMap<string, Positioned
 function startRouting(input: RouterInput): Routing {
   const nodeMap = new Map(input.nodes.map((n) => [n.id, n]));
   const nodeIndex = new Map(input.nodes.map((n, k) => [n.id, k]));
-  const portsByNode = new Map(
-    input.nodes.map((n) => {
-      if (n.type !== "parallel") return [n.id, nodePorts(n)];
-      // A bar offers a port straight above or below each connected node
-      const offsets = input.edges
-        .filter((e) => e.from === n.id || e.to === n.id)
-        .map((e) => nodeMap.get(e.from === n.id ? e.to : e.from)!.x - n.x);
-      return [n.id, nodePorts(n, offsets)];
-    })
-  );
+  const portsByNode = new Map(input.nodes.map((n) => [n.id, nodePorts(n, connectedOffsets(n, input.edges, nodeMap, input.lanes))]));
   const group = mergeGroups(input, nodeMap);
   const allPorts = [...portsByNode.values()].flat();
   const grid = buildGrid(input, allPorts);
@@ -457,7 +448,10 @@ function straightLine(r: Routing, e: RouteRequest): boolean {
   if (e.loop || a === b || a.type === "parallel" || b.type === "parallel") return false;
   if (r.input.packed?.has(a.id) || r.input.packed?.has(b.id)) return false;
   const onRow = Math.abs(a.y - b.y) < 0.5;
-  const onLine = Math.abs(a.x - b.x) < 0.5;
+  // A step under a step across lanes stands on a line inside it
+  const wide = a.lanes && !b.lanes ? a : b.lanes && !a.lanes ? b : null;
+  const narrow = wide === a ? b : a;
+  const onLine = wide ? underSolid(wide, narrow.x, 12) : Math.abs(a.x - b.x) < 0.5;
   if (onRow === onLine) return false;
   // The stretch between the two sides, along the row or down the line
   const [first, second] = (onRow ? a.x < b.x : a.y < b.y) ? [a, b] : [b, a];
@@ -466,7 +460,7 @@ function straightLine(r: Routing, e: RouteRequest): boolean {
   if (to <= from) return false;
   return !r.input.nodes.some((n) => {
     if (n === a || n === b) return false;
-    const [along, across, length, breadth] = onRow ? [n.x, n.y - a.y, n.width, n.height] : [n.y, n.x - a.x, n.height, n.width];
+    const [along, across, length, breadth] = onRow ? [n.x, n.y - a.y, n.width, n.height] : [n.y, n.x - narrow.x, n.height, n.width];
     return Math.abs(across) < breadth / 2 + NODE_CLEARANCE && along + length / 2 > from && along - length / 2 < to;
   });
 }
@@ -487,7 +481,7 @@ function routingOrder(r: Routing): number[] {
     const a = r.nodeMap.get(e.from)!;
     const b = r.nodeMap.get(e.to)!;
     // A fork/join bar is wide: measure from its nearest point, not its center
-    const slack = (a.type === "parallel" ? a.width / 2 : 0) + (b.type === "parallel" ? b.width / 2 : 0);
+    const slack = (a.type === "parallel" || a.lanes ? a.width / 2 : 0) + (b.type === "parallel" || b.lanes ? b.width / 2 : 0);
     return Math.max(0, Math.abs(a.x - b.x) - slack) + Math.abs(a.y - b.y);
   };
   return r.input.edges
@@ -567,6 +561,8 @@ function endAnchors(r: Routing, index: number): { sourceAnchors: Anchor[]; targe
   const toNode = r.nodeMap.get(edge.to)!;
   let sourceAnchors = usablePorts(r, index, fromNode, true);
   let targetAnchors = usablePorts(r, index, toNode, false);
+  // A step across lanes meets a step of a covered lane over that lane
+  [sourceAnchors, targetAnchors] = [overItsLane(sourceAnchors, fromNode, toNode, input.lanes), overItsLane(targetAnchors, toNode, fromNode, input.lanes)];
   if (fromNode.type === "decision" && !edge.loop && fromNode !== toNode) {
     // A side tip faces the targets of branches still to be routed; a
     // branch whose own target is not that way leaves the tip to them
@@ -667,7 +663,7 @@ function findRoute(r: Routing, index: number): SearchResult | null {
   const fromNode = r.nodeMap.get(edge.from)!;
   const toNode = r.nodeMap.get(edge.to)!;
   const ownBars = new Set(
-    [fromNode, toNode].filter((n) => n.type === "parallel").map((n) => r.nodeIndex.get(n.id)!)
+    [fromNode, toNode].filter((n) => n.type === "parallel" || n.parts).map((n) => r.nodeIndex.get(n.id)!)
   );
   const { sourceAnchors, targetAnchors } = endAnchors(r, index);
   const { startTree, joinTree } = sharedTrees(r, index);

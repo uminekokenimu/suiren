@@ -166,8 +166,16 @@ function arrow(kind, label) {
  * or at the end: short, Japanese, long enough to wrap, or one word wider
  * than a small drawing; hostile with `hostile`. From a generator of its own.
  *
+ * With `spans`, one or two steps (a plain step, a subprocess, a data store
+ * or a document) lie across two to four lanes that stand next to each other
+ * ("S+L: Name"), written so at every reference;
+ * from a generator of its own, and only under seeds whose fingerprints are
+ * not recorded. With `far` too, its lanes need not stand next to each other
+ * (DD-124): the home lane and one or two others among three or more lanes,
+ * with at least one lane in between.
+ *
  * @param {number} seed
- * @param {{ lanes?: number, nodes?: number, noHeader?: boolean, hostile?: boolean, phases?: boolean, records?: boolean, groups?: boolean, notes?: boolean, marks?: boolean, numbered?: boolean, title?: boolean }} [opts] - Fixed counts, no header line, hostile text, phases, records, groups of lanes, notes, marks, numbers, a title
+ * @param {{ lanes?: number, nodes?: number, noHeader?: boolean, hostile?: boolean, phases?: boolean, records?: boolean, groups?: boolean, notes?: boolean, marks?: boolean, numbered?: boolean, title?: boolean, spans?: boolean, far?: boolean }} [opts] - Fixed counts, no header line, hostile text, phases, records, groups of lanes, notes, marks, numbers, a title, steps across lanes
  * @returns {{ source: string, labels: string[], title?: string }} The source, every step's name, and the title as it is drawn
  */
 export function richDiagram(seed, opts = {}) {
@@ -226,10 +234,51 @@ export function richDiagram(seed, opts = {}) {
     nodes[id] = { lane, name, shape };
     list.push(id);
   }
+  // Steps across lanes, from a generator of their own: a step of a shape that
+  // may lie across lanes covers its lane and one to three lanes beside it
+  const spans = new Map();
+  if (opts.spans && laneCount >= 2) {
+    const sp = rng(seed * 73 + 47);
+    const count = 1 + Math.floor(sp() * 2);
+    // A few tries, as some steps may not lie across lanes
+    for (let k = 0; k < 8 && spans.size < count; k++) {
+      const id = list[Math.floor(sp() * list.length)];
+      const n = nodes[id];
+      const home = lanes.indexOf(n.lane);
+      const width = Math.min(laneCount, 2 + Math.floor(sp() * 3));
+      const first = Math.max(0, home - width + 1) + Math.floor(sp() * (Math.min(home, laneCount - width) - Math.max(0, home - width + 1) + 1));
+      let covered = lanes.slice(first, first + width);
+      if (opts.far && laneCount >= 3) {
+        // Lanes with one in between: the home lane and one or two others, not all neighbours
+        const far = lanes.filter((l, k) => Math.abs(k - home) >= 2);
+        if (far.length === 0) continue;
+        const picked = [n.lane, far[Math.floor(sp() * far.length)]];
+        const more = lanes.filter((l) => !picked.includes(l));
+        if (sp() < 0.4) picked.push(more[Math.floor(sp() * more.length)]);
+        const at = picked.map((l) => lanes.indexOf(l)).sort((a, b) => a - b);
+        covered = at.map((k) => lanes[k]);
+      }
+      // Only these shapes may; no other step in a covered lane may have its name (it would be this step)
+      const clash = Object.entries(nodes).some(([other, o]) => other !== id && covered.includes(o.lane) && asParsed(o.name) === asParsed(n.name));
+      if (!["plain", "sub", "store", "doc"].includes(n.shape) || spans.has(id) || clash) continue;
+      // The home lane is written first, the others in any order
+      const others = covered.filter((l) => l !== n.lane);
+      if (sp() < 0.5) others.reverse();
+      spans.set(id, [n.lane, ...others].join(sp() < 0.2 ? " + " : "+"));
+    }
+  }
+  const spanWritten = new Set();
   const ref = (id, { shapeless = false, sameLane = false } = {}) => {
     const n = nodes[id];
     const text = shapeless && chance(0.5) ? n.name : RICH_SHAPES[n.shape](n.name);
-    return sameLane ? text : `${n.lane}: ${text}`;
+    // A step across lanes is named with all its lanes every time, also where
+    // another step would take the lane of the step before it
+    if (spans.has(id)) {
+      if (!sameLane) spanWritten.add(id);
+      return `${spans.get(id)}: ${text}`;
+    }
+    if (sameLane) return text;
+    return `${n.lane}: ${text}`;
   };
   const lines = [];
   // Main chain in a few lines, with same-lane shorthand sometimes
@@ -248,6 +297,8 @@ export function richDiagram(seed, opts = {}) {
     if (chance(0.1)) line += "   # inline comment";
     lines.push(line);
   }
+  // A step across lanes that the chain only reached where a step may leave out its lane gets a line of its own, as before
+  for (const id of spans.keys()) if (!spanWritten.has(id)) lines.push(ref(id));
   // Extra edges: loops, merges, self loops
   const extra = Math.floor(r() * nodeCount);
   for (let k = 0; k < extra; k++) {
@@ -309,11 +360,12 @@ export function richDiagram(seed, opts = {}) {
     const count = 1 + Math.floor(rec() * 3);
     for (let k = 0; k < count; k++) {
       // The first record belongs to the first step, which nothing leads to in most diagrams
-      const step = nodes[k === 0 ? list[0] : list[Math.floor(rec() * list.length)]];
+      const id = k === 0 ? list[0] : list[Math.floor(rec() * list.length)];
+      const step = nodes[id];
       const lane = rec() < 0.75 ? step.lane : lanes[Math.floor(rec() * lanes.length)];
       const name = `${rec() < 0.5 ? "Ledger" : "台帳"} ${seed}-${k}`;
       const shape = rec() < 0.5 ? `[(${name})]` : `[/${name}/]`;
-      lines.push(`${step.lane}: ${RICH_SHAPES[step.shape](step.name)} ${rec() < 0.5 ? "---" : "..>"} ${lane}: ${shape}`);
+      lines.push(`${spans.get(id) ?? step.lane}: ${RICH_SHAPES[step.shape](step.name)} ${rec() < 0.5 ? "---" : "..>"} ${lane}: ${shape}`);
       recordNames.push(name);
     }
   }

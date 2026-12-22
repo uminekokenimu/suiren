@@ -53,6 +53,10 @@ export const SEEDS = {
   fixPhases: upTo(60),
   fixGroups: upTo(60),
   fixNotations: upTo(40),
+  // Steps across lanes: seeds of their own, far from the fingerprinted ones
+  spans: Array.from({ length: 60 }, (_, i) => 7001 + i),
+  // Steps across lanes that are not neighbours (DD-124): seeds of their own
+  farSpans: Array.from({ length: 60 }, (_, i) => 7501 + i),
 };
 
 /**
@@ -84,6 +88,9 @@ export const FAST = {
   fixPhases: [1, 2, 3, 4, 5, 6],
   fixGroups: [1, 2, 3, 4, 5, 6],
   fixNotations: [1, 2, 3, 4, 5, 6],
+  // Two lanes and four, two steps across lanes in one, groups, records, phases, hostile names
+  spans: [7003, 7004, 7006, 7009, 7011, 7012, 7015],
+  farSpans: [7501, 7502, 7503, 7504, 7505, 7506],
 };
 
 /** The seeds of a case that the heavy tier runs */
@@ -114,6 +121,37 @@ export function phasesCase(seed) {
 export function groupsCase(seed) {
   const { source, labels } = richDiagram(seed, { groups: true, hostile: seed % 3 === 0 });
   drawsCleanly(parse(source), source, labels, [{}, { orientation: "horizontal", interactive: true, theme: "auto" }, { laneOrder: "auto", mode: "screen" }]);
+}
+
+/**
+ * Steps across lanes: also horizontal and for a screen, with phases,
+ * groups, records, notes and hostile names by the seed; the texts for
+ * screen readers and the checks of the source take them too.
+ *
+ * @param {number} seed
+ * @returns {boolean} Whether the diagram has a step across lanes
+ */
+export function spansCase(seed) {
+  const { source, labels } = richDiagram(seed, { spans: true, phases: seed % 2 === 0, groups: seed % 3 === 0, records: seed % 4 === 0, notes: seed % 5 === 0, hostile: seed % 3 === 1 });
+  const parsed = parse(source);
+  drawsCleanly(parsed, source, labels, [{}, { orientation: "horizontal", interactive: true, theme: "auto" }, { mode: "screen", locale: "ja" }]);
+  checkDiagram(source);
+  return parsed.nodes.some((n) => n.lanes);
+}
+
+/**
+ * Steps across lanes that are not neighbours (DD-124): the same as
+ * {@link spansCase}, with lanes in between, in both looks.
+ *
+ * @param {number} seed
+ * @returns {boolean} Whether the diagram has such a step
+ */
+export function farSpansCase(seed) {
+  const { source, labels } = richDiagram(seed, { spans: true, far: true, lanes: 3 + (seed % 3), phases: seed % 2 === 0, groups: seed % 3 === 0, records: seed % 4 === 0, notes: seed % 5 === 0, hostile: seed % 3 === 1 });
+  const parsed = parse(source);
+  drawsCleanly(parsed, source, labels, [{}, { orientation: "horizontal", interactive: true, theme: "auto" }, { mode: "screen", locale: "ja" }, { orientation: seed % 2 ? "horizontal" : "vertical", theme: "auto" }]);
+  checkDiagram(source);
+  return parsed.nodes.some((n) => n.lanes && layout(parsed).nodes.some((m) => m.id === n.id && m.parts));
 }
 
 /** Notes, numbers, and marks (DD-078 to DD-080): also horizontal, uniform, and for a screen */

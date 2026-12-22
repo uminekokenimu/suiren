@@ -6,7 +6,7 @@
  */
 
 import { SwimlaneProcessingError } from "./types.js";
-import { DX, DY } from "./routegrid.js";
+import { DX, DY, bandEdgeCost } from "./routegrid.js";
 import type { Dir, Grid, Occupancy, Anchor } from "./routegrid.js";
 import type { Point } from "./types.js";
 
@@ -769,7 +769,7 @@ export function searchRoute(
         (next === dir ? (reservedIn[idx] >= 0 && next !== 3 ? reservedPass(idx) : 0) : reservedBend(idx)) +
         (!loop && next === 3 ? length * UPWARD_COST_PER_PX : 0) +
         // Charged once per bar: when the segment that starts outside it crosses it
-        (crossedBar >= 0 && barAt[idx] < 0 ? BAR_CROSSING_COST : 0);
+        (crossedBar >= 0 && barAt[idx] < 0 ? (grid.bands.has(crossedBar) ? BAND_CROSSING_COST + bandEdgeCost(grid, crossedBar, xs[i]) : BAR_CROSSING_COST) : 0);
       const nstate = nidx * 4 + next;
       const ng = g + cost;
       if (ng < bestOf(nstate)) {
@@ -793,3 +793,6 @@ const RESERVED_PASS_COST = 15;
 
 /** Passing through a fork/join bar that is not the arrow's own (DD-036) */
 const BAR_CROSSING_COST = 150;
+
+/** Crossing the thin part of a step across lanes that are not neighbours (DD-124): as crossing an arrow */
+const BAND_CROSSING_COST = CROSSING_COST;

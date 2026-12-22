@@ -222,6 +222,10 @@ const ERRORS = [
   { covers: ["noLanes"], source: "# only a comment" },
   { covers: ["barText"], source: "A = L\nA: [= Bar =]\nnote A: Bar = x" },
   { covers: ["barText"], source: "A = L\nA: [= Bar =]\nmark A: Bar" },
+  { covers: ["spanTwice"], source: "A = L\nB = M\nA+B+A: X" },
+  { covers: ["spanShape"], source: "A = L\nB = M\nA+B: <X>" },
+  { covers: ["spanLanes"], source: "A = L\nB = M\nC = N\nA+B: X\nB+C: X" },
+  { covers: ["spanLanes"], source: "A = L\nB = M\nA+B: X\nB: X" },
 ];
 
 /** The error that parsing a source throws */
@@ -369,9 +373,10 @@ describe("the problems of rules in Japanese (DD-106)", () => {
         },
       ],
     },
+    { covers: ["problem.spanLanes"], source: "swimlane\nS = Sales\nL = Legal\nS: (Go) --> S+L: Review --> S: ((End))\n", rules: [{ kind: "must-pass", to: { steps: ["S: End"] }, pass: { steps: ["L: Review"] } }] },
     { covers: ["problem.notDecision", "problem.noDecision"], rules: [{ kind: "branch-to", decisions: { steps: ["S: Ship"] }, to: { lanes: ["S"] } }, { kind: "branch-to", decisions: { lanes: ["E"] }, to: { lanes: ["S"] } }, { kind: "branch-to", decisions: { lanes: ["S"] }, to: { lanes: ["R"] } }] },
   ];
-  const TEXT = [{ covers: ["summary", "rule", "line", "way", "decisions", "name", "step", "answer"] }];
+  const TEXT = [{ covers: ["summary", "rule", "line", "way", "decisions", "name", "step", "plus", "answer"] }];
 
   it("covers every entry of the policy's table", () => {
     assertCovered([...FORMS, ...NAMES, ...TEXT], wordingKeys("policy.ts", "EN"), "policy.ts");
@@ -398,9 +403,10 @@ describe("the problems of rules in Japanese (DD-106)", () => {
   });
 
   it("lists the names a diagram does not have in Japanese, as checkPolicy finds them", () => {
-    for (const { rules } of NAMES) {
-      const en = problems(() => checkPolicy(diagram, { rules }));
-      const ja = problems(() => checkPolicy(diagram, { rules }, { locale: "ja" }));
+    for (const { rules, source } of NAMES) {
+      const d = source === undefined ? diagram : parse(source);
+      const en = problems(() => checkPolicy(d, { rules }));
+      const ja = problems(() => checkPolicy(d, { rules }, { locale: "ja" }));
       assert.strictEqual(ja.length, en.length);
       en.forEach((p, i) => assertJapanese(ja[i], p, p));
     }
