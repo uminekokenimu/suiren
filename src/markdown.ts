@@ -222,12 +222,19 @@ export function diagramErrorText(error: MarkdownDiagramError, locale?: Locale): 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const MARKER_BEGIN = /^<!-- suiren:begin (\S+) -->$/;
 const MARKER_END = "<!-- suiren:end -->";
+/** Whether a line's content (trimmed) is one of the sync's markers */
+const isMarker = (content: string): boolean => content === MARKER_END || MARKER_BEGIN.test(content);
 /** The byte order mark that some editors put at the start of a file */
 const BOM = "﻿";
 /** A line that opens a swimlane block, as an author writes it (DD-107) */
 const SWIMLANE_FENCE = /^[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+|>[ \t]*)*(`{3,}|~{3,})[ \t]*swimlane(?:\s|$)/;
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const SETEXT_UNDERLINE = /^(?:=+|-+)[ \t]*$/;
+/** A line that may be a link reference definition, which is no text that an underline could make a heading */
+const DEFINITION = /^[ \t]*\[[^\]]+\]:/;
+/** Whether a line may be the one below a table's head: what follows, up to a blank line, is rows, not headings */
+const tableRule = (rest: string): boolean => /^[ \t|:-]+$/.test(rest) && rest.includes("|") && rest.includes("-");
 const LIST_MARKER = /^([-+*]|(\d{1,9})[.)])/;
 /** The block-level tags of CommonMark's HTML blocks of type 6 */
 const BLOCK_TAGS = "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul";
@@ -292,10 +299,24 @@ interface FoundBlock extends SwimlaneBlock {
   readonly prefix: string;
   /** What stands before the fence on its own line: the marks of its containers as written there */
   readonly lead: string;
+  /** The containers it stands in, outermost first */
+  readonly containers: readonly Container[];
   /** Whether a closing fence ends it (else the end of its container or of the document does) */
   readonly closed: boolean;
   /** Set on a line that only looks like a block: Markdown shows it as text, and a drawing writes it so (DD-107) */
   readonly text?: true;
+}
+
+/** What {@link scanMarkdown} reads */
+interface MarkdownScan {
+  readonly blocks: FoundBlock[];
+  readonly code: readonly boolean[];
+  readonly hidden: readonly boolean[];
+  readonly inner: readonly string[];
+  /** The containers that each marker of the sync stands in, by its line (0-indexed) */
+  readonly open: ReadonlyMap<number, readonly Container[]>;
+  /** What the reading of the lines after the last depends on, in one text */
+  readonly state: string;
 }
 
 /** The open fence of a scan: its character and length, its indentation, its depth of containers, and the swimlane block it holds */
@@ -304,7 +325,7 @@ interface OpenFence {
   readonly length: number;
   readonly indent: number;
   readonly depth: number;
-  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; column: number; unsure: boolean } | null;
+  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; containers: readonly Container[]; column: number; unsure: boolean } | null;
 }
 
 /** Where a line is read: a character and its column (tabs stop every 4) */
@@ -443,15 +464,26 @@ function startsBlock(text: string, at: Cursor): boolean {
  * it as text, as in `<details>` before a blank line). A fence after a blank
  * line inside `<details>` is a block, as Markdown reads it.
  *
- * @returns The swimlane blocks, which lines are code, which lines an HTML block holds after its first, and each line's content inside its containers
+ * @param within - The containers open before the first line (none at a document's start)
+ * @returns The swimlane blocks, which lines are code, which lines an HTML block holds after its first, each line's content inside its containers, the containers open at the sync's markers, and how the lines after the last are read
  */
-function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: FoundBlock[]; code: boolean[]; hidden: boolean[]; inner: string[] } {
+function scanMarkdown(lines: readonly string[], w: MarkdownWording, within: readonly Container[] = []): MarkdownScan {
   const blocks: FoundBlock[] = [];
   const code = lines.map(() => false);
   const hidden = lines.map(() => false);
   const inner = [...lines];
-  const stack: Container[] = [];
+  // A bare marker among them is not right before the first line: no blank line ends its item any more
+  const stack: Container[] = within.map((c) => ({ ...c, bare: undefined }));
+  const open = new Map<number, readonly Container[]>();
   let leaf: "none" | "paragraph" | "code" | "html" = "none";
+  /** Whether an underline makes the open paragraph a heading: not one that begins with a link reference definition, nor a table */
+  let titled = false;
+  /**
+   * After a mark with a tab before it among a quote's lazy lines: what other
+   * readers have open there, which take the mark for one and so end the
+   * paragraph (DD-107), and the containers of that line; null where all read alike
+   */
+  let beside: { readonly leaf: "none" | "paragraph" | "html"; readonly depth: number } | null = null;
   /** The open HTML block, while `leaf` is "html" */
   let html: (typeof HTML_BLOCKS)[number] = HTML_BLOCKS[0];
   let fence: OpenFence | null = null;
@@ -463,8 +495,8 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
     const offsets = [...b.offsets, closer ?? b.offsets[b.offsets.length - 1] ?? 0];
     blocks.push(
       b.unsure
-        ? { name: b.name, source: "", startLine: b.startLine, endLine, offsets: [0], prefix: b.prefix, lead: b.lead, closed: closer !== null, problem: { message: w.tab, line: b.startLine, column: b.column } }
-        : { name: b.name, source: b.content.join("\n"), startLine: b.startLine, endLine, offsets, prefix: b.prefix, lead: b.lead, closed: closer !== null }
+        ? { name: b.name, source: "", startLine: b.startLine, endLine, offsets: [0], prefix: b.prefix, lead: b.lead, containers: b.containers, closed: closer !== null, problem: { message: w.tab, line: b.startLine, column: b.column } }
+        : { name: b.name, source: b.content.join("\n"), startLine: b.startLine, endLine, offsets, prefix: b.prefix, lead: b.lead, containers: b.containers, closed: closer !== null }
     );
   };
   for (let i = 0; i < lines.length; i++) {
@@ -472,7 +504,11 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
     const at: Cursor = { pos: i === 0 && text.startsWith(BOM) ? 1 : 0, col: 0 };
     // The containers that the line goes on with
     let matched = 0;
+    /** What the line has for the readers of `beside`, in the containers of their line before */
+    const besideDepth = (beside as { readonly depth: number } | null)?.depth;
+    let besideRest = text;
     for (const container of stack) {
+      if (matched === besideDepth) besideRest = text.slice(at.pos);
       if (container.kind === "quote") {
         const next = quoteMarker(text, at);
         if (!next) break;
@@ -487,6 +523,9 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
       }
       matched++;
     }
+    if (matched === besideDepth) besideRest = text.slice(at.pos);
+    // A blank line or the end of its container ends their HTML; not while a fence is open here, whose end is a start for them
+    if (beside !== null && fence === null && (besideRest.trim() === "" || matched < beside.depth)) beside = null;
     if (fence !== null) {
       const f: OpenFence = fence;
       // A tab in the whitespace before a ">": CommonMark counts it to a stop of 4 (no quote mark then), markdown-it
@@ -506,6 +545,7 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
           close(i + 1, closer.pos);
           continue;
         }
+        if (beside?.leaf === "html" && SWIMLANE_FENCE.test(rest)) blocks.push(textBlock(i, at.pos, "html"));
         if (f.block) {
           skip(text, at, f.indent);
           f.block.content.push(text.slice(at.pos));
@@ -540,6 +580,10 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
       if (leaf === "paragraph" && text.slice(at.pos).trim() !== "" && !startsBlock(text, at)) {
         // A lazy line of the paragraph: the containers stay open
         inner[i] = text.slice(at.pos);
+        titled = titled && !tableRule(inner[i]);
+        if (beside === null && endsBeside(text.slice(at.pos).trimStart(), stack.slice(matched).filter((c) => c.kind === "quote").length)) beside = { leaf: "none", depth: 0 };
+        else besideNext(matched, inner[i], indentAt(text, at));
+        if (isMarker(inner[i].trim())) open.set(i, [...stack]);
         if (SWIMLANE_FENCE.test(inner[i])) blocks.push(textBlock(i, at.pos, "lazy"));
         continue;
       }
@@ -561,29 +605,32 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
       stack.push({ kind: "item", width: item.width, ...(item.at.pos >= text.length ? { bare: i } : {}) });
       leaf = "none";
     }
+    if (leaf !== "paragraph" && beside?.leaf !== "html") beside = null;
     const rest = text.slice(at.pos);
     inner[i] = rest;
+    if (isMarker(rest.trim())) open.set(i, [...stack]);
     if (rest.trim() === "") {
       leaf = "none";
       continue;
     }
     const indent = indentAt(text, at);
     if (indent >= 4 && leaf !== "paragraph") {
+      if (beside?.leaf === "html" && SWIMLANE_FENCE.test(rest)) blocks.push(textBlock(i, at.pos, "html"));
       leaf = "code";
       code[i] = true;
       continue;
     }
-    const open = indent <= 3 ? /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(rest) : null;
-    if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
+    const opening = indent <= 3 ? /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(rest) : null;
+    if (opening && !(opening[1][0] === "`" && opening[2].includes("`"))) {
       code[i] = true;
       leaf = "none";
-      const words = open[2].trim().split(/\s+/);
+      const words = opening[2].trim().split(/\s+/);
       fence = {
-        char: open[1][0],
-        length: open[1].length,
+        char: opening[1][0],
+        length: opening[1].length,
         indent,
         depth: stack.length,
-        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(stack), lead: leadOf(text, at), column: text.indexOf(open[1], at.pos) + 1, unsure: unsureTab(text, at) } : null,
+        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(stack), lead: leadOf(text, at), containers: [...stack], column: text.indexOf(opening[1], at.pos) + 1, unsure: unsureTab(text, at) || (beside as { leaf: string } | null)?.leaf === "html" } : null,
       };
       continue;
     }
@@ -597,14 +644,42 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
     if (SWIMLANE_FENCE.test(rest)) {
       // After a paragraph, an item numbered other than 1 is no item, and its fence is text (CommonMark)
       const numbered = /^[ \t]*(\d{1,9})[.)][ \t]/.exec(rest);
-      blocks.push(textBlock(i, at.pos, open ? "backtick" : numbered && Number(numbered[1]) !== 1 && (leaf as string) === "paragraph" ? "number" : "indent"));
+      blocks.push(textBlock(i, at.pos, opening ? "backtick" : numbered && Number(numbered[1]) !== 1 && (leaf as string) === "paragraph" ? "number" : "indent"));
     }
-    leaf = headingOrBreak(text, at) ? "none" : "paragraph";
+    // An underline of "=" or "-" makes the paragraph a heading, which ends it (DD-107); as a lazy line it is text (above)
+    const below: boolean = (leaf as string) === "paragraph";
+    const underline: boolean = below && titled && indent <= 3 && SETEXT_UNDERLINE.test(rest.trimStart());
+    if (below) besideNext(matched, rest, indent);
+    titled = below ? titled && !tableRule(rest) : !DEFINITION.test(rest);
+    leaf = underline || headingOrBreak(text, at) ? "none" : "paragraph";
   }
+  const state = JSON.stringify([stack.map((c) => [c.kind, c.width, c.bare === lines.length - 1]), leaf, titled, beside, leaf === "html" && HTML_BLOCKS.indexOf(html), fence && { ...(fence as OpenFence), block: null }]);
   // A fence open at the end runs to the last line
   if (fence !== null) close(lines.length, null);
   blocks.sort((a, b) => a.startLine - b.startLine);
-  return { blocks, code, hidden, inner };
+  return { blocks, code, hidden, inner, open, state };
+
+  /**
+   * Whether a lazy line ends the paragraph for a reader that takes a mark
+   * for one behind any indentation, as markdown-it does: a ">" after a
+   * quote's paragraph, with nothing after it that goes on with the text, and
+   * any block's start after the paragraph of a quote in a quote
+   */
+  function endsBeside(content: string, quotes: number): boolean {
+    if (quotes === 0) return false;
+    const quoted = /^>[ \t]*(.*)$/.exec(content)?.[1];
+    if (quoted !== undefined) return quoted === "" || SETEXT_UNDERLINE.test(quoted) || headingOrBreak(quoted, { pos: 0, col: 0 });
+    return quotes > 1 && startsBlock(content, { pos: 0, col: 0 });
+  }
+
+  /** The next line of the paragraph (its content in the containers it goes on with), as the readers of `beside` take it */
+  function besideNext(depth: number, rest: string, indent: number): void {
+    if (beside === null || beside.leaf === "html") return;
+    const before = beside.leaf === "paragraph";
+    if (indent > 3) beside = { leaf: beside.leaf, depth };
+    else if (htmlStart(rest, before)) beside = { leaf: "html", depth };
+    else beside = { leaf: before && SETEXT_UNDERLINE.test(rest.trimStart()) ? "none" : "paragraph", depth };
+  }
 
   /** A line that looks like a swimlane block and that Markdown reads as text */
   function textBlock(i: number, pos: number, why: TextReason): FoundBlock {
@@ -617,11 +692,17 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording): { blocks: F
       offsets: [0],
       prefix: "",
       lead: "",
+      containers: [],
       closed: true,
       text: true,
       problem: { message: w.text(why), line: i + 1, column },
     };
   }
+}
+
+/** What each line of a scan is, in one text: the blocks as they are found or told, code, lines inside HTML, and the sync's markers */
+function kinds({ blocks, code, hidden, open }: MarkdownScan): string {
+  return JSON.stringify([blocks.map(publicBlock), code, hidden, [...open.keys()]]);
 }
 
 /**
@@ -864,7 +945,9 @@ function errorHtml(error: MarkdownDiagramError, w: MarkdownWording): string {
  *    where it is, so a region may be moved, for example above a block that
  *    is folded away in `<details>`.
  * 2. Otherwise a region directly after the block (blank lines allowed) is
- *    replaced, which follows a renamed block.
+ *    replaced, which follows a renamed block; one outside the quote or the
+ *    list item of its block is written into it, or stays where it is if the
+ *    lines after it would be read otherwise there.
  * 3. Otherwise a new region is added after the block.
  *
  * Running it again changes nothing unless a diagram changed, so it is safe
@@ -886,7 +969,7 @@ export function syncMarkdownImages(
   checkPageOptions(options);
   const lines = sourceLines(markdown);
   const w = markdownWording(options.locale);
-  const { blocks, code, hidden, inner } = scanMarkdown(lines, w);
+  const { blocks, code, hidden, inner, open } = scanMarkdown(lines, w);
   const names = blockNames(blocks, options.namePrefix ?? "diagram");
   const dir = (options.imageDir ?? "diagrams").replace(/\\/g, "/").replace(/\/+$/, "");
   // The document's line end: what it has, with a line feed where it has several kinds
@@ -925,6 +1008,26 @@ export function syncMarkdownImages(
       k = end;
     }
   }
+
+  /**
+   * Whether the lines after a region stay what they are (blocks, code, HTML,
+   * markers) with these containers open before them, instead of those that
+   * the region leaves open (DD-107). Read up to where both readings are in
+   * one state, from which on they are the same: a few lines, then twice as
+   * many each time.
+   */
+  const readAlike = (region: { readonly end: number }, containers: readonly Container[]): boolean => {
+    const from = region.end + 1;
+    const left = open.get(region.end) ?? [];
+    for (let count = 4; ; count *= 2) {
+      const after = lines.slice(from, from + count);
+      const [now, then] = [left, containers].map((within) => scanMarkdown(after, w, within));
+      if (kinds(now) !== kinds(then)) return false;
+      // The image of a block among them is written with the marks of its containers now: they are to be the marks of its line then
+      if (now.blocks.some((b, k) => b.closed && !b.problem && scanMarkdown([b.prefix + MARKER_END], w, then.blocks[k].containers).inner[0] !== MARKER_END)) return false;
+      if (now.state === then.state || from + count >= lines.length) return true;
+    }
+  };
 
   // Replacements of line ranges [start, end) by new lines
   const edits: { start: number; end: number; lines: string[] }[] = [];
@@ -973,16 +1076,19 @@ export function syncMarkdownImages(
     while (probe < lines.length && trimmed[probe] === "") probe++;
     // Its own region right after it first (of two regions of its name, the one beside it), else one elsewhere
     const named = regions.find((r) => r.start === probe && r.name === name && !taken.has(r.start)) ?? regions.find((r) => r.name === name && !taken.has(r.start));
-    if (named) {
-      taken.add(named.start);
+    // The region right after the block, unless it is another block's by its name, or taken (DD-107)
+    const following = named ? undefined : regions.find((r) => r.start === probe && !taken.has(r.start) && (r.name === name || !twins.has(r.name)));
+    // One in other containers is taken into the block's, unless the lines after it would be read otherwise there: it stays where it is then
+    const stays = following && !readAlike(following, block.containers) && readAlike(following, open.get(following.start) ?? []);
+    const own = named ?? (stays ? following : undefined);
+    if (own) {
+      taken.add(own.start);
       // In the marks of its first line; a byte order mark before them stays at the document's start alone
-      const written = within(prefixAt(named.start).replace(/^\uFEFF/, ""));
-      if (lines[named.start].startsWith(BOM)) written[0] = BOM + written[0];
-      edits.push({ start: named.start, end: named.end + 1, lines: written });
+      const written = within(prefixAt(own.start).replace(/^\uFEFF/, ""));
+      if (lines[own.start].startsWith(BOM)) written[0] = BOM + written[0];
+      edits.push({ start: own.start, end: own.end + 1, lines: written });
       return;
     }
-    // The region right after the block, unless it is another block's by its name, or taken (DD-107)
-    const following = regions.find((r) => r.start === probe && !taken.has(r.start) && (r.name === name || !twins.has(r.name)));
     if (following) taken.add(following.start);
     const end = following ? following.end + 1 : block.endLine;
     // At the top a blank line stands between; in a quote it would end the quote, in a list item loosen the list

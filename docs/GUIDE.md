@@ -621,7 +621,8 @@ for example above a block folded into `<details>`, and it is updated there.
 
 A block is found where a Markdown reader finds it (DD-107): also in a quote (`> `), in a
 list item at any depth (`- `, `10. `, nested), and in their mixes, and the link goes
-inside the same quote or list item, with its marks. A file that begins with a byte order
+inside the same quote or list item, with its marks (a region that already stands right
+after that quote or item stays there where the lines after it need it). A file that begins with a byte order
 mark keeps it. A line that looks like a swimlane block but is text to Markdown (it goes
 on with the paragraph above it, or a fence of backticks has a backtick in its words) and a
 block with a tab after a `>` that does not open its line (readers count its columns

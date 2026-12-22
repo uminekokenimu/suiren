@@ -142,9 +142,42 @@ reading of the result.
     line, the sync applied the insertion first and the rewrite of the region then took
     the new lines away, leaving a stray `<!-- suiren:end -->`; the rewrite now goes first.
     A region rewritten on the document's first line kept the byte order mark on each of
-    its lines; it stays on the first alone. Of 30,000 sweep documents, 13 failed before
-    and 1 after: a region outside the block's containers (a list item's block, then the
-    region at the top) is still taken and written into them, which can turn the lines
-    after it into the item's (an indented fence becomes a block). Refusing such a region
-    changed 18 of 6,000 documents that work today, so it is left open.
-
+    its lines; it stays on the first alone.
+18. **A region outside its block's containers**: a region right after a block that
+    stands outside the block's quote or list item (or in one of its own) is written into
+    the block's, where the image belongs, when the lines after it stay what they are:
+    the blocks, the code, the lines of HTML, and the markers. A region also ends the
+    containers it stands outside of, so taken into them it would leave them open for the
+    lines after it: an indented fence at the top became a block of the item, indented
+    code its text, and, the other way round, a block in the item that a region opened
+    became code. Such a region is rewritten where it stands, as one that has the
+    block's name is (it is the block's by its name from then on, so a second run changes
+    nothing). The sync reads the lines after the region both ways, with the containers
+    that the region leaves open and with the block's, up to where both readings are in
+    one state. Where neither place keeps the lines (the two markers of a region stand in
+    different containers), it is written into the block's, and a region of the block's
+    own name is always rewritten in the marks of its begin marker: with its lines in
+    different containers, a block after it can still be lost or added. Text or HTML that
+    keeps its kind may still become the item's (`docs/TODO.md`, row 3). Refusing the region instead,
+    with a new one in the block's containers, left the image of the old name in the
+    document and changed documents that were in order.
+19. **Setext underlines**: a line of `=` or of `-` of any length, at most three spaces
+    in, that goes on with a paragraph inside its containers makes the paragraph a heading
+    and ends it, so the next line (`</pre>`) may start an HTML block that holds a fence.
+    A lazy line is no underline (`> word`, then `===` without the `>`, is still the
+    paragraph). A paragraph that begins with a link reference definition, and a table
+    (the line under its head has a `|`), take none here: under them such a line is text
+    or a row. A line that is one HTML tag alone (`</span>`) right after such a
+    definition is still read as a paragraph's, where readers start an HTML block
+    (`docs/TODO.md`, row 5).
+20. **A mark behind a tab after a quote's paragraph**: `> x`, then a tab (or four
+    spaces) and `>` alone, is a lazy line to CommonMark; markdown-it takes the mark for
+    the quote's and ends the paragraph, and after a quote in a quote it does so with any
+    block's start (`>>word`, then a tab and `*`). A line that may not interrupt a
+    paragraph (`</pre>`) then starts an HTML block for the one reader and not for the
+    other. The finder keeps what such a reader has open beside its own reading, and a
+    block that this HTML would hold is told with the message of item 3, up to the blank
+    line that ends it; a block that both readers find is drawn, save after a chain of such
+    marks, where it may be told. A `>` behind a tab while a script or a comment is open
+    in the quote is not covered (`docs/TODO.md`, row 5). The sweep
+    writes underlines and such marks after its lines of text.

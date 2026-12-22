@@ -12,6 +12,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 - A title and a legend stand on the diagram's own fill, so they can be read with the dark theme on a white page (every PNG and PDF) and with the light theme on a dark page (DD-081).
 - In VS Code's Markdown preview the diagrams keep their zoom buttons and their zoom when the document is edited; the first edit took them away. They also stay where they were scrolled sideways, and the steps on the cursor's line stay marked (DD-094).
+- `suiren markdown` and `syncMarkdownImages()` no longer lose or add a block where an image region, its lines together, stands right after its block but outside the block's list item or quote: written into the item, the region could turn indented code after it into a block or into text, and a second run changed the document again. Where that would happen, the region now stays where it is (DD-107).
+- A swimlane block in Markdown is no longer drawn where readers see text: in an HTML block that starts right after a heading underlined with `===`, `-`, or `--`, and after a quote's text whose next line is a `>` behind a tab. It is told as an error with its place (DD-107).
 
 ## [0.1.1] - 2026-12-13
 

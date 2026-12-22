@@ -21,7 +21,7 @@ describe("properties over random diagrams (heavy tier)", () => {
   it("the difference, 300 seeds", () => assert.deepStrictEqual(sweep(diffProblems, seeds(1, 300)), []));
   it("the difference drawn, 60 seeds in both orientations", () => assert.deepStrictEqual(sweep((seed) => diffProblems(seed, { drawn: true }), seeds(1, 60)), []));
   it("Markdown, 3,000 documents", () => assert.deepStrictEqual(sweep(markdownProblems, seeds(1, 3000)), []));
-  it("Markdown blocks against markdown-it, 6,000 documents (DD-107)", () => assert.deepStrictEqual(sweep(markdownBlockProblems, seeds(1, 6000)), []));
+  it("Markdown blocks against markdown-it, 6,000 documents, one with a region outside a block's list item, and four with underlines and tabbed marks (DD-107)", () => assert.deepStrictEqual(sweep(markdownBlockProblems, [...seeds(1, 6000), 6099, 16641, 17975, 19280, 19322]), []));
   describe("the command line", () => {
     let dir;
     before(() => (dir = mkdtempSync(join(tmpdir(), "suiren-sweep-"))));

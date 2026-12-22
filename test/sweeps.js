@@ -532,8 +532,8 @@ const DIAGRAM_LINES = ["A = L", "A: X --> A: Y", "", "A: Y --> A: Z"];
  * of a document aside), and what stands before each line in `offsets`; a
  * block it does not find is one with a problem. `renderMarkdown` puts each
  * drawing where its block stood, in its container; `syncMarkdownImages` puts
- * each image in the container of its block, as markdown-it reads the
- * result, keeps every block, and changes nothing when run again; so does a
+ * each image in the container of its block (or leaves it where the document
+ * has its region), as markdown-it reads the result, keeps every block, and changes nothing when run again; so does a
  * byte order mark before the document.
  */
 export function markdownBlockProblems(seed) {
@@ -546,9 +546,29 @@ export function markdownBlockProblems(seed) {
   // also in the marks of the lines that go on
   // (a tab before a ">" is read differently by the two readers: such a block is told, see test/markdown-blocks.test.js)
   const tabbed = (marks) => (t() < 0.3 ? marks.replace(/(>|[-*]|\d+[.)]) /, "$1\t") : marks);
+  // After a line of text, at times: a setext underline (in the marks the text goes on with, in none, or in those of
+  // another line), or after a quote's text a mark with a tab before it; then often a line that no paragraph lets in
+  // as HTML. From a generator of their own too, so that the other documents stay
+  const u = rng(seed * 89 + 7);
+  const goOn = (marks) => marks.replace(/[-*]|\d+[.)]/g, (m) => " ".repeat(m.length));
+  const below = (marks) => {
+    if (u() >= 0.12) return;
+    const from = (list) => list[Math.floor(u() * list.length)];
+    const place = () => (u() < 0.6 ? goOn(marks) : u() < 0.7 ? "" : from(OPENINGS));
+    // (not in a script, a comment, or a <pre> that is open: with a tab before a ">" the readers differ there on where it ends)
+    const inside = [["<script>", "</script>"], ["<!--", "-->"], ["<pre>", "</pre>"]].some(([open, close]) => out.findLastIndex((l) => l.includes(open)) > out.findLastIndex((l) => l.includes(close)));
+    if (marks.includes(">") && !inside && u() < 0.4) out.push(`${from(["", "", " ", ">"])}\t${from([">", "> ", "*", "-", "* x", "1. x", "text"])}`);
+    else out.push(place() + from(["", "", "", " ", "   ", "    "]) + from(["=", "==", "===", "-", "--", "----", "== ", "- -", "=-"]));
+    if (u() < 0.5) out.push(place() + from(["</pre>", "</pre>", "<span>", "</div>"]));
+  };
   const out = [];
   for (let part = 1 + Math.floor(r() * 4); part > 0; part--) {
-    for (let k = Math.floor(r() * 3); k > 0; k--) out.push(tabbed(pick(OPENINGS)) + pick(r() < 0.5 ? HTML_PIECES : PIECES));
+    for (let k = Math.floor(r() * 3); k > 0; k--) {
+      const marks = tabbed(pick(OPENINGS));
+      const piece = pick(r() < 0.5 ? HTML_PIECES : PIECES);
+      out.push(marks + piece);
+      if (/^[A-Za-z]|[a-z]$/.test(piece)) below(marks);
+    }
     if (r() < 0.5) out.push("");
     // A tab after the marks of the fence's own line; the lines that go on are written with spaces
     const base = pick(OPENINGS);
@@ -606,7 +626,8 @@ export function markdownBlockProblems(seed) {
     const found = findSwimlaneBlocks(text).filter((b) => !b.problem);
     const after = tokens.filter((t) => t.type === "fence" && t.info.trim().split(/\s+/)[0] === "swimlane");
     for (const image of synced.images) {
-      // A region the sync writes right after its block stands in the block's container; one the document has stays where it is
+      // A region the sync writes right after its block stands in the block's container; one the document has stays where it is,
+      // also one of another name right after the block, where the lines after it need it there
       const block = after[found.findIndex((b) => b.startLine === image.block.startLine)];
       if (!block || !tokens.some((t) => t.type === "inline" && t.content.includes(`](${image.path})`))) {
         problems.push(`${name}: no image or no block for ${image.path}`);
@@ -615,7 +636,10 @@ export function markdownBlockProblems(seed) {
       const next = tokens.find((t) => t.map && t.map[0] >= block.map[1] && t.type !== "list_item_close" && !t.type.endsWith("_close"));
       const at = tokens.findIndex((t) => t.type === "inline" && t.content.includes(`](${image.path})`) && t.map[0] === next?.map[0] + 1);
       const kept = text.includes(`suiren:begin ${image.path.replace(/^.*\//, "").replace(/\.svg$/, "")} `);
-      if (at >= 0 && !kept && tokens[at].level - 1 !== block.level) problems.push(`${name}: the image of ${image.path} stands in another container than its block`);
+      const before = md.parse(doc, {}).filter((t) => t.map);
+      const region = before.find((t) => t.map[0] >= before.find((f) => f.type === "fence" && f.map[0] === image.block.startLine - 1)?.map[1] && t.type === "html_block");
+      const stayed = region?.content.trim().startsWith("<!-- suiren:begin ") && region.level === tokens[at]?.level - 1;
+      if (at >= 0 && !kept && !stayed && tokens[at].level - 1 !== block.level) problems.push(`${name}: the image of ${image.path} stands in another container than its block`);
     }
   }
   return problems;
