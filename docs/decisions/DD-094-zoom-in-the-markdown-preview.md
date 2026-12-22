@@ -14,11 +14,16 @@ the scroll sync of DD-055 stays right?
   reach it; a key handled in the page also zooms the whole window (DD-056). The script
   cannot call `acquireVsCodeApi` either (VS Code's own script already has), so it has no
   state that outlives the page. What it has: the page, its elements, and the events.
-- **How the page is drawn again.** After an edit VS Code puts the new HTML into the page
-  and replaces every top-level element that differs (attributes other than `data-line`
-  compared); a diagram changed by a zoom always differs, so it comes back as new elements
-  at 100%. The script lives on; a `MutationObserver` sees the new elements before they are
-  painted.
+- **How the page is updated.** After an edit VS Code patches the page in place (morphdom,
+  in its `preview-src/index.ts`): an element that differs from the new HTML (attributes
+  other than `data-line` compared) stays, and gets the new attributes and children. A
+  diagram with buttons always differs, so its block keeps its element and loses the
+  buttons, the zoom, the moved anchors, the shift of its lane names, and the mark of the
+  cursor's line. Elements with an id, as the SVGs, are matched by it across the page, and
+  other elements by their place, so when a diagram comes or goes the block of one becomes
+  the block of another. Only a diagram that had no counterpart comes as new elements. The
+  script lives on, and VS Code sends the page the event `vscode.markdown.updateContent` in
+  the same task as the patch, before anything is painted.
 - **The anchors.** markdown.ts puts each line anchor at the row of its step less the lane
   names, less a margin of 8 px. When the drawing is scaled by `s`, the row and the lane
   names scale and the margin does not: the anchor belongs at `(top + 8) · s − 8`, plus the
@@ -49,22 +54,36 @@ the scroll sync of DD-055 stays right?
    modes, never above 100%, that follow the panel's size. The limits, the step, the words,
    and the drawing at a scale are one file for both previews (`vscode/zoom.js`, put into
    both scripts by `prepare.mjs`).
-3. **Each diagram by itself**, its zoom kept in the page's script by the id of its body
-   SVG (made from the block's name, or its number among unnamed blocks), so a redraw after
-   an edit gives the new elements their zoom before they are painted. It lasts as long as
-   the page: a preview opened again starts at 100%.
-4. **The anchors are placed again** at every zoom and redraw, by the formula above; the
-   lane names keep following the page (DD-055).
-5. **Nothing in the npm package**: the buttons, the zoom, and the anchors' new places are
+3. **Each diagram by itself**, its zoom and its place sideways kept in the page's script
+   by the id of its body SVG (made from the block's name, or its number among unnamed
+   blocks). They last as long as the page: a preview opened again starts at 100%.
+4. **An element says what is drawn in it, and says no more than that.** The script assumes
+   neither that an update brings new elements nor that an element stays the same
+   diagram's. What is true of a drawing is an attribute on its element (the scale on the
+   block, the first place on an anchor), which a patch takes away with the drawing: a
+   block without the scale is one to give buttons, zoom, and place, whether it is new or
+   patched. What outlives an edit is kept by the diagram's id. Events are listened to on
+   the page, never on an element of a diagram, so nothing is listened to twice and no
+   element keeps a listener of what it was. The script does this at VS Code's event, and
+   a `MutationObserver` does it for the first content.
+5. **The anchors are placed again** at every zoom and update, by the formula above; the
+   lane names keep following the page, and the cursor's steps are marked again (DD-055).
+6. **Nothing in the npm package**: the buttons, the zoom, and the anchors' new places are
    all in the preview script of `vscode/`; the markdown-it plugin and `renderScrollable`
    are unchanged, with no new option.
 
 **Results**: the visual check keeps the measures above (`markdownZoomCheck` in
-`tools/visual-sync.mjs`) and each was seen to fail when broken on purpose (nine ways: the
+`tools/visual-sync.mjs`) and each was seen to fail when broken on purpose (the
 anchors not placed again, the margin scaled, the buttons' height left out of the anchors,
-the zoom lost in a redraw, one zoom for all diagrams, the point under the pointer not
-kept, Fit not following the panel, the toolbar without a name, new diagrams not seen
-after a redraw). The fast tier holds the shared limits, step, and words of the two
+one zoom for all diagrams, the point under the pointer not kept, Fit not following the
+panel, the toolbar without a name). Edits (`markdownEditCheck`): the page is updated by
+VS Code's own code with its morphdom (`tools/vendor`), for text outside the diagrams, a
+step renamed, steps added and removed, lines added above, a diagram added and removed, an
+error and its mending, and another document; after each, every diagram has its buttons,
+its zoom (Fit and Width pressed and fitted to the new drawing), and its place sideways
+before the page is painted, the anchors are at the rows of the new drawing, the lane
+names in view, the cursor's steps marked, and one click or key acts once (seen to fail
+on a script that expects new elements, and when broken on purpose in eight ways). The fast tier holds the shared limits, step, and words of the two
 previews and the margin of markdown.ts and the script to each other. Horizontal lanes
 with a title (`markdownHorizontalCheck`): zoomed to 195%, the anchors still bring each
 line's row 8 px below the top of the view (within 2 px; seen failing with the margin
@@ -73,9 +92,8 @@ the rest, the lane names stick at the left of the box, the cursor's step is scro
 into view sideways, and Fit shows the whole diagram. Under forced colors, light and dark
 (`markdownZoomForcedColorsCheck`), the buttons have text in the color of button text and
 a border that shows (seen failing without the border), and the pressed mode its outline.
-The checks here reproduce the page,
-VS Code's HTML in Chromium with VS Code's scroll sync, and imitate its way of drawing the
-page again by replacing the elements. **In VS Code itself**, by hand: the zoom in the
+The checks here reproduce the page: VS Code's HTML in Chromium, with VS Code's scroll
+sync and update. **In VS Code itself**, by hand: the zoom in the
 Markdown preview, the `.swim` preview since its script shares `vscode/zoom.js`, and the
 fix of the sideways scrolling of a diagram with horizontal lanes and a title.
 
@@ -92,9 +110,12 @@ fix of the sideways scrolling of a diagram with horizontal lanes and a title.
   work; the anchors already carry them at 100%
 - Buttons that stick at the top while the page passes a tall diagram → they would cover
   the lane names or move the anchors; Ctrl+wheel works anywhere on the diagram
+- What the script knows of an element kept in the script (maps by element) → an element
+  outlives its drawing, so the map says what is no longer true; the attribute goes with
+  the drawing
 - Keeping the zoom across a reopened preview → the script has no state of its own
   (`acquireVsCodeApi` is VS Code's), and browser storage would mix up documents
 
 **Rationale**: Zoom the way the `.swim` preview does, with what the Markdown preview lets
-a script do: buttons and the wheel in the page, a zoom per diagram that a redraw keeps,
+a script do: buttons and the wheel in the page, a zoom per diagram that an edit keeps,
 and the anchors moved with the drawing so the editor and the preview still agree.

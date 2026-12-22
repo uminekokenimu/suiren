@@ -11,6 +11,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 - A title and a legend stand on the diagram's own fill, so they can be read with the dark theme on a white page (every PNG and PDF) and with the light theme on a dark page (DD-081).
+- In VS Code's Markdown preview the diagrams keep their zoom buttons and their zoom when the document is edited; the first edit took them away. They also stay where they were scrolled sideways, and the steps on the cursor's line stay marked (DD-094).
 
 ## [0.1.1] - 2026-12-13
 

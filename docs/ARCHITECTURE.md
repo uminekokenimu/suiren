@@ -462,9 +462,9 @@ its own script, with the step under the cursor scrolled into view. The `.swim` p
 zooms by drawing its two SVGs at a scale of their view boxes (DD-056), and its map is
 measured again after each zoom. The Markdown preview's script zooms each diagram the same
 way (DD-094; limits, step, words, and the drawing at a scale are `vscode/zoom.js`, shared
-by both scripts), keeps each diagram's zoom by its id across VS Code's redraws, and moves
-the line anchors with the drawing: markdown.ts put each at its row less the lane names
-less 8 px, so at a scale `s` it goes to `(top + 8) · s − 8` below the buttons.
+by both scripts), keeps each diagram's zoom by its id across VS Code's updates of the page
+(which patch the elements in place), and moves the line anchors with the drawing:
+markdown.ts put each at its row less the lane names less 8 px, so at a scale `s` it goes to `(top + 8) · s − 8` below the buttons.
 
 Help while writing (DD-070) rests on two things the core gives: `locate()` tells for
 every mention of a step where its name is (past the lane and the shape markers), and

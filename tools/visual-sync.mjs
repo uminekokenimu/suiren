@@ -15,9 +15,11 @@
 //   step the zoom, the zoom survives a redraw and a reload, and zooming is
 //   not sent to the editor.
 // - Markdown preview zoom (DD-094): each diagram zooms by itself, its line
-//   anchors are placed again so VS Code's sync still lands on the rows, and
-//   the zoom survives a redraw of the page; also with horizontal lanes and a
-//   title, and its buttons under forced colors.
+//   anchors are placed again so VS Code's sync still lands on the rows; also
+//   with horizontal lanes and a title, and its buttons under forced colors.
+// - Markdown preview after edits (DD-094): the page is updated by VS Code's own
+//   code (tools/vendor), which patches the elements in place; every diagram
+//   keeps its buttons, its zoom, its place sideways, and its marks.
 // - Horizontal lanes with a title in the .swim preview: it follows the
 //   editor and the cursor sideways.
 
@@ -45,6 +47,9 @@ const TOP_LINE = { document: 0.9, screen: 0.75 };
 /** The same when zoomed in, which shows less of the diagram around a line left out of the map (DD-056) */
 const TOP_LINE_ZOOMED = 0.8;
 
+/** A file of tools/vendor: VS Code's own code, and what it uses */
+const vendored = (file) => readFileSync(new URL(`./vendor/${file}`, import.meta.url), "utf8");
+
 /** markdown-it as VS Code's Markdown preview makes it (markdownEngine.ts) */
 function previewEngine() {
   const md = new MarkdownIt({ html: true });
@@ -68,7 +73,8 @@ async function markdownExtension() {
 
 /**
  * Opens a Markdown preview page: the rendered body, the extension's preview
- * script, and VS Code's own scroll sync (`window.ss`).
+ * script, and VS Code's own scroll sync (`window.ss`) and way of updating
+ * the page (`window.updateContent`, see updatePreview).
  */
 async function openMarkdownPreview(browser, body, viewport = { width: 1000, height: 700 }) {
   const dist = prepareExtension();
@@ -79,10 +85,34 @@ async function openMarkdownPreview(browser, body, viewport = { width: 1000, heig
     body { margin: 0; padding: 0 26px; font: 14px/22px sans-serif; }
     </style></head><body class="vscode-body vscode-light showEditorSelection"><div class="markdown-body">${body}</div></body></html>`);
   await page.addScriptTag({ content: readFileSync(`${dist}preview.js`, "utf8") });
-  await page.addScriptTag({ type: "module", content: `${readFileSync(new URL("./vendor/vscode-scroll-sync.js", import.meta.url), "utf8")}\nwindow.ss = { scrollToRevealSourceLine, getEditorLineNumberForPageOffset };` });
-  await page.waitForFunction(() => window.ss);
+  await page.addScriptTag({ type: "module", content: `${vendored("vscode-scroll-sync.js")}\nwindow.ss = { scrollToRevealSourceLine, getEditorLineNumberForPageOffset };` });
+  await page.addScriptTag({ content: vendored("morphdom.js") });
+  await page.addScriptTag({ type: "module", content: `${vendored("vscode-preview-update.js")}\nwindow.updateContent = updateContent;` });
+  await page.waitForFunction(() => window.ss && window.updateContent);
   return { page, problems };
 }
+
+/**
+ * Updates a Markdown preview page as VS Code does after an edit: the
+ * elements of the page are patched in place, not replaced.
+ *
+ * @param {import("playwright-core").Page} page
+ * @param {string} body - The new rendered body
+ * @param {boolean} [sameDocument] - Whether the preview still shows the same document
+ * @returns {Promise<{ widths: string[], off: number | undefined }>} Before the page is painted: the width of each diagram when the update is done, and how far the lane names of the rollout are from their place, the top of the view or, past it, their end of the diagram
+ */
+const updatePreview = (page, body, sameDocument = true) =>
+  page.evaluate(({ body, sameDocument }) => {
+    window.updateContent(`<!DOCTYPE html><html><head></head><body><div class="markdown-body">${body}</div></body></html>`, sameDocument);
+    const widths = [...document.querySelectorAll(".suiren-scroll-body > svg")].map((svg) => svg.getAttribute("width"));
+    const box = document.querySelector('.suiren-diagram-block:has(svg[id*="rollout"]) .suiren-scroll');
+    if (!box) return { widths };
+    const header = box.querySelector(".suiren-scroll-header").getBoundingClientRect();
+    const r = box.getBoundingClientRect();
+    const first = r.top + (box.querySelector(".suiren-scroll-title")?.offsetHeight ?? 0);
+    // The browser may have moved the page, to keep in view an element that is another diagram's now
+    return { widths, off: header.top - Math.max(first, Math.min(0, r.bottom - header.height)) };
+  }, { body, sameDocument });
 
 /**
  * @param {import("playwright-core").Browser} browser
@@ -497,6 +527,61 @@ export async function swimZoomCheck(browser) {
   }
 }
 
+/** The scale of each diagram's body and lane names, and its buttons */
+const diagramStates = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".suiren-diagram-block")].map((block) => {
+      const scale = (selector) => {
+        const svg = block.querySelector(`${selector} > svg`);
+        return Number(svg.getAttribute("width")) / svg.viewBox.baseVal.width;
+      };
+      const bars = block.querySelectorAll(".suiren-zoom");
+      const box = block.querySelector(".suiren-scroll");
+      return {
+        body: scale(".suiren-scroll-body"),
+        header: scale(".suiren-scroll-header"),
+        bars: bars.length,
+        first: block.firstElementChild === bars[0],
+        role: bars[0]?.getAttribute("role"),
+        name: bars[0]?.getAttribute("aria-label"),
+        buttons: [...(bars[0]?.querySelectorAll("button") ?? [])].map((b) => `${b.getAttribute("data-zoom")}:${b.type}:${b.getAttribute("aria-label")}`),
+        label: bars[0]?.querySelector('[data-zoom="reset"]').textContent,
+        pressed: [...(bars[0]?.querySelectorAll("[aria-pressed]") ?? [])].map((b) => `${b.getAttribute("data-zoom")}=${b.getAttribute("aria-pressed")}`).join(" "),
+        overflowX: box.scrollWidth - box.clientWidth,
+        bottom: box.getBoundingClientRect().height + bars[0]?.offsetHeight,
+      };
+    })
+  );
+
+/**
+ * For every line of the diagram "rollout" that has an anchor and writes a
+ * step: VS Code's sync reveals the line, and the gap between the lane
+ * names and the step's row is measured (markdown.ts leaves 8 px)
+ */
+const revealRows = (page, lines, version = 1) =>
+  page.evaluate(({ lines, version }) => {
+    const block = document.querySelector('.suiren-diagram-block:has(svg[id*="rollout"])');
+    const header = block.querySelector(".suiren-scroll-header");
+    const groups = [...block.querySelectorAll(".suiren-node-group")];
+    const scale = Number(block.querySelector(".suiren-scroll-body > svg").getAttribute("width")) / block.querySelector(".suiren-scroll-body > svg").viewBox.baseVal.width;
+    const rowTop = (id) => {
+      const g = groups.find((x) => x.getAttribute("data-id") === id).getBoundingClientRect();
+      const center = (r) => (r.top + r.bottom) / 2;
+      return Math.min(...groups.map((x) => x.getBoundingClientRect()).filter((r) => Math.abs(center(r) - center(g)) < scale).map((r) => r.top));
+    };
+    const anchored = [...block.querySelectorAll(".suiren-line-anchor")].map((a) => Number(a.getAttribute("data-line"))).filter((line) => lines[line]);
+    let worst = 0, shown = 0;
+    for (const line of anchored) {
+      window.ss.scrollToRevealSourceLine(line, version, { settings: { scrollPreviewWithEditor: true } });
+      window.dispatchEvent(new Event("scroll"));
+      const gap = rowTop(lines[line][0]) - header.getBoundingClientRect().bottom;
+      worst = Math.max(worst, Math.abs(gap - 8));
+      const r = groups.find((x) => x.getAttribute("data-id") === lines[line][0]).getBoundingClientRect();
+      if (r.top >= header.getBoundingClientRect().bottom - 1 && r.top < innerHeight) shown++;
+    }
+    return { worst, shown: shown / anchored.length, count: anchored.length };
+  }, { lines, version });
+
 /**
  * Zoom in the Markdown preview (DD-094), on the page as VS Code builds it
  * with its own scroll sync: two diagrams, each with its zoom buttons (named,
@@ -504,9 +589,8 @@ export async function swimZoomCheck(browser) {
  * with the rest and leaves the other diagram alone; at every zoom the line
  * anchors are placed again, so the editor's line brings its step's row just
  * below the lane names; Ctrl+wheel keeps the point under the pointer; "fit"
- * and "width" fit and follow the panel; a redraw of the page (new elements)
- * keeps each diagram's zoom; the lane names stay in view and steps still
- * take clicks.
+ * and "width" fit and follow the panel; the lane names stay in view and
+ * steps still take clicks. Edits have a check of their own (markdownEditCheck).
  *
  * @param {import("playwright-core").Browser} browser
  * @returns {Promise<{ failures: string[], measures: Record<string, number> }>}
@@ -525,60 +609,8 @@ export async function markdownZoomCheck(browser) {
   for (const m of locate(SAMPLE).mentions) lines[fence + m.line] = [...new Set([...(lines[fence + m.line] ?? []), m.id])];
   const { page, problems } = await openMarkdownPreview(browser, html);
   try {
-    /** The scale of each diagram's body and lane names, and its buttons */
-    const state = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll(".suiren-diagram-block")].map((block) => {
-          const scale = (selector) => {
-            const svg = block.querySelector(`${selector} > svg`);
-            return Number(svg.getAttribute("width")) / svg.viewBox.baseVal.width;
-          };
-          const bars = block.querySelectorAll(".suiren-zoom");
-          const box = block.querySelector(".suiren-scroll");
-          return {
-            body: scale(".suiren-scroll-body"),
-            header: scale(".suiren-scroll-header"),
-            bars: bars.length,
-            first: block.firstElementChild === bars[0],
-            role: bars[0]?.getAttribute("role"),
-            name: bars[0]?.getAttribute("aria-label"),
-            buttons: [...(bars[0]?.querySelectorAll("button") ?? [])].map((b) => `${b.getAttribute("data-zoom")}:${b.type}:${b.getAttribute("aria-label")}`),
-            label: bars[0]?.querySelector('[data-zoom="reset"]').textContent,
-            pressed: [...(bars[0]?.querySelectorAll("[aria-pressed]") ?? [])].map((b) => `${b.getAttribute("data-zoom")}=${b.getAttribute("aria-pressed")}`).join(" "),
-            overflowX: box.scrollWidth - box.clientWidth,
-            bottom: box.getBoundingClientRect().height + bars[0]?.offsetHeight,
-          };
-        })
-      );
-    let version = 1;
-    /**
-     * For every line of the first diagram that has an anchor and writes a
-     * step: VS Code's sync reveals the line, and the gap between the lane
-     * names and the step's row is measured (markdown.ts leaves 8 px)
-     */
-    const reveal = () =>
-      page.evaluate(({ lines, version }) => {
-        const block = document.querySelector(".suiren-diagram-block");
-        const header = block.querySelector(".suiren-scroll-header");
-        const groups = [...block.querySelectorAll(".suiren-node-group")];
-        const scale = Number(block.querySelector(".suiren-scroll-body > svg").getAttribute("width")) / block.querySelector(".suiren-scroll-body > svg").viewBox.baseVal.width;
-        const rowTop = (id) => {
-          const g = groups.find((x) => x.getAttribute("data-id") === id).getBoundingClientRect();
-          const center = (r) => (r.top + r.bottom) / 2;
-          return Math.min(...groups.map((x) => x.getBoundingClientRect()).filter((r) => Math.abs(center(r) - center(g)) < scale).map((r) => r.top));
-        };
-        const anchored = [...block.querySelectorAll(".suiren-line-anchor")].map((a) => Number(a.getAttribute("data-line"))).filter((line) => lines[line]);
-        let worst = 0, shown = 0;
-        for (const line of anchored) {
-          window.ss.scrollToRevealSourceLine(line, version, { settings: { scrollPreviewWithEditor: true } });
-          window.dispatchEvent(new Event("scroll"));
-          const gap = rowTop(lines[line][0]) - header.getBoundingClientRect().bottom;
-          worst = Math.max(worst, Math.abs(gap - 8));
-          const r = groups.find((x) => x.getAttribute("data-id") === lines[line][0]).getBoundingClientRect();
-          if (r.top >= header.getBoundingClientRect().bottom - 1 && r.top < innerHeight) shown++;
-        }
-        return { worst, shown: shown / anchored.length, count: anchored.length };
-      }, { lines, version });
+    const state = () => diagramStates(page);
+    const reveal = () => revealRows(page, lines);
     const start = await state();
     const words = ["out:button:Zoom out", "reset:button:Actual size", "in:button:Zoom in", "fit:button:Show the whole diagram", "width:button:Fit the width"];
     expect(start.length === 2 && start.every((d) => d.bars === 1 && d.first && d.role === "toolbar" && d.name === "Zoom" && JSON.stringify(d.buttons) === JSON.stringify(words) && d.label === "100%" && d.body === 1), `each diagram should start at 100% with named zoom buttons above it: ${JSON.stringify(start)}`);
@@ -642,20 +674,6 @@ export async function markdownZoomCheck(browser) {
     await page.keyboard.press("Space");
     const keyed = await state();
     expect(Math.abs(keyed[1].body - 1 / 1.25 / 1.25) < 1e-9 && keyed[1].label === "64%", `the buttons should work from the keyboard: ${JSON.stringify(keyed[1])}`);
-    // A redraw after an edit brings new elements at 100%: each diagram keeps its zoom
-    await page.click('.suiren-diagram-block >> nth=0 >> [data-zoom="reset"]');
-    await page.click('.suiren-diagram-block >> nth=0 >> [data-zoom="in"]');
-    await page.click('.suiren-diagram-block >> nth=0 >> [data-zoom="in"]');
-    await page.evaluate((html) => {
-      const root = document.querySelector(".markdown-body");
-      root.replaceChildren(...new DOMParser().parseFromString(`<div>${html}</div>`, "text/html").body.firstChild.childNodes);
-    }, html);
-    await page.waitForTimeout(50);
-    version++;
-    const redrawn = await state();
-    expect(Math.abs(redrawn[0].body - 1.5625) < 1e-9 && redrawn[0].header === redrawn[0].body && redrawn[0].label === "156%" && Math.abs(redrawn[1].body - 0.64) < 1e-9 && redrawn.every((d) => d.bars === 1), `a redraw should keep each diagram's zoom: ${JSON.stringify(redrawn)}`);
-    const afterRedraw = await reveal();
-    expect(afterRedraw.worst <= 2, `after a redraw the anchors should be placed at the zoom: ${JSON.stringify(afterRedraw)}`);
     // Steps still take clicks: focus traces the step's path and fades the rest
     await page.click('.suiren-diagram-block >> nth=0 >> .suiren-node-group >> nth=3');
     await page.waitForTimeout(200);
@@ -666,6 +684,165 @@ export async function markdownZoomCheck(browser) {
   } finally {
     await page.close();
   }
+}
+
+/**
+ * The Markdown preview after edits (DD-094), the page updated by VS Code's
+ * own code: it patches the elements in place, so a diagram's elements stay
+ * and get the HTML of a new diagram, at 100% and without buttons. After each
+ * edit every diagram has its buttons, its zoom ("fit" and "width" still
+ * pressed), and its place sideways, before the page is painted; the anchors
+ * are at the rows of the new drawing; the lane names stay in view; the steps
+ * of the cursor's line are marked; and after them all one click or key still
+ * acts once.
+ *
+ * @param {import("playwright-core").Browser} browser
+ * @returns {Promise<string[]>} Failures
+ */
+export async function markdownEditCheck(browser) {
+  const failures = [];
+  const expect = (ok, message) => ok || failures.push(`Markdown preview after an edit: ${message}`);
+  const md = (await markdownExtension()).extendMarkdownIt(previewEngine());
+  const para = (i) => `Paragraph ${i}: ${"words ".repeat(30)}`;
+  const small = (name) => [`\`\`\`swimlane ${name}`, "C = Customer", "S = Shop", "C: Order --> S: Ship", "S: Ship --> C: Get", "```", ""];
+  /** The document: its first lines, small diagrams ahead of the rollout, the rollout, others, and text; `broken` breaks the rollout */
+  const write = ({ top = [para(0), ""], ahead = [], rollout = SAMPLE, others = ["other"], broken = false } = {}) => {
+    const before = ["# Release notes", "", ...top, ...ahead.flatMap(small)];
+    const fence = before.length;
+    const source = [...rollout.trimEnd().split("\n"), ...(broken ? ["DV: Reboot --> "] : [])];
+    const markdown = [...before, "```swimlane rollout", ...source, "```", "", ...others.flatMap(small), ...Array.from({ length: 30 }, (_, i) => [para(100 + i), ""]).flat()].join("\n");
+    const lines = {};
+    for (const m of locate(rollout).mentions) lines[fence + m.line] = [...new Set([...(lines[fence + m.line] ?? []), m.id])];
+    return { html: md.render(markdown), lines };
+  };
+  const { page, problems } = await openMarkdownPreview(browser, write().html);
+  let version = 1;
+  try {
+    const press = (nth, action) => page.click(`.suiren-diagram-block >> nth=${nth} >> [data-zoom="${action}"]`, { timeout: 5000 });
+    /** The rollout in the middle of the view: where it is scrolled sideways, its marks, anchors, and steps */
+    const look = () =>
+      page.evaluate(() => {
+        const block = document.querySelector('.suiren-diagram-block:has(svg[id*="rollout"])');
+        window.scrollTo(0, block.getBoundingClientRect().top + scrollY + block.offsetHeight / 2);
+        window.dispatchEvent(new Event("scroll"));
+        return {
+          left: Math.round(block.querySelector(".suiren-scroll").scrollLeft),
+          top: block.querySelector(".suiren-scroll-header").getBoundingClientRect().top,
+          marked: [...document.querySelectorAll(".suiren-cursor")].map((g) => g.getAttribute("data-id")).sort(),
+          anchors: block.querySelectorAll(".suiren-line-anchor").length,
+          steps: [...block.querySelectorAll(".suiren-node-group")].map((g) => g.getAttribute("data-id")),
+        };
+      });
+    /** Each diagram in a few words: its bars of buttons, percentage, and pressed mode, and what does not agree with them */
+    const shown = async () =>
+      (await diagramStates(page)).map((d) => {
+        const mode = /(\w+)=true/.exec(d.pressed)?.[1];
+        const drawn = d.body === d.header && `${Math.round(d.body * 100)}%` === d.label ? "" : `, drawn at ${d.body} (lane names ${d.header})`;
+        return `${d.bars}${d.first ? "" : " not above"}: ${d.label}${mode ? ` ${mode}` : ""}${drawn}`;
+      });
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    /** Updates the page and compares its diagrams with `wanted`; `cursor` is the cursor's line, `left` the rollout's place sideways */
+    const edit = async (what, doc, wanted, { cursor, left }) => {
+      // From the middle of the rollout, if it is there
+      await look().catch(() => null);
+      const { widths: early, off } = await updatePreview(page, doc.html);
+      version++;
+      const late = await page.evaluate(() => [...document.querySelectorAll(".suiren-scroll-body > svg")].map((svg) => svg.getAttribute("width")));
+      const seen = await shown();
+      expect(same(seen, wanted), `${what}: each diagram should have its buttons and its zoom: ${JSON.stringify(seen)}, not ${JSON.stringify(wanted)}`);
+      expect(same(early, late), `${what}: the zoom should be there before the page is painted: ${early}, then ${late}`);
+      const at = await look();
+      expect(Math.abs(off) <= 2, `${what}: the lane names should stay in view: ${off} px off`);
+      expect(Math.abs(at.top) <= 2, `${what}: the lane names should follow the page: ${at.top}`);
+      expect(Math.abs(at.left - left) <= 1, `${what}: the rollout should stay where it was scrolled sideways: ${at.left}, not ${left}`);
+      const marked = [...(doc.lines[cursor] ?? [])].sort();
+      expect(same(at.marked, marked), `${what}: the steps of the cursor's line should be marked: ${at.marked}, not ${marked}`);
+      const rows = await revealRows(page, doc.lines, version);
+      expect(rows.count >= 5 && rows.worst <= 2, `${what}: the editor's line should bring its row below the lane names: ${JSON.stringify(rows)}`);
+      return at;
+    };
+    await press(0, "in");
+    await press(0, "in");
+    await press(1, "fit");
+    const cursor = Number(Object.keys(write().lines)[2]);
+    await page.evaluate((line) => window.postMessage({ type: "onDidChangeTextEditorSelection", line }, "*"), cursor);
+    await page.waitForTimeout(50);
+    const left = await page.evaluate(() => {
+      const box = document.querySelector(".suiren-scroll");
+      box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
+      return Math.round(box.scrollLeft);
+    });
+    await page.waitForTimeout(50);
+    const start = await look();
+    const both = ["1: 156%", "1: 100% fit"];
+    expect(left > 100 && start.marked.length > 0 && same(await shown(), both), `the page before the edits: ${left} px, ${start.marked}, ${JSON.stringify(await shown())}`);
+
+    await edit("text outside the diagrams", write({ top: [`More. ${para(0)}`, ""] }), both, { cursor, left });
+    const inside = await edit("a step renamed", write({ rollout: SAMPLE.replaceAll("Flash slot B", "Write slot B") }), both, { cursor, left });
+    expect(inside.steps.includes("DV:Write slot B") && !inside.steps.includes("DV:Flash slot B"), `a step renamed: the drawing should be the new one: ${inside.steps}`);
+    // More rows, before the others and after them
+    const longer = `${SAMPLE.replace("OP: (Release v2.1) ==>", "OP: (Plan) --> OP: Approve\nOP: Approve --> OP: Release v2.1\nOP: Release v2.1 ==>").trimEnd()}\nGW: Telemetry --> GW: Log\nGW: Log --> GW: Sleep\n`;
+    const more = await edit("steps added", write({ rollout: longer }), both, { cursor, left });
+    expect(more.anchors > start.anchors, `steps added: there should be more anchors: ${more.anchors}, before ${start.anchors}`);
+    // Lines above the block move the lines of every step
+    const fewer = await edit("steps removed, and lines added above the block", write({ top: [para(0), "", para(1), ""] }), both, { cursor, left });
+    expect(fewer.anchors === start.anchors, `steps removed: the anchors should be the first ones: ${fewer.anchors}, not ${start.anchors}`);
+    // The elements of a diagram go to another one when a diagram comes or goes before it
+    await edit("a diagram added ahead", write({ ahead: ["new"] }), ["1: 100%", ...both], { cursor, left });
+    await edit("a diagram removed ahead", write(), both, { cursor, left });
+    await edit("the other diagram removed", write({ others: [] }), [both[0]], { cursor, left });
+
+    // One click and one key act once after all these edits
+    await press(0, "in");
+    expect(same(await shown(), ["1: 195%"]), `one click on "+" after the edits should zoom one step: ${JSON.stringify(await shown())}`);
+    const arrow = await page.evaluate(() => {
+      const step = [...document.querySelectorAll(".suiren-node-group")].find((g) => g.getAttribute("data-id") === "OP:Release v2.1");
+      step.focus();
+      const event = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+      // Each listener that takes the key says so once
+      let taken = 0;
+      event.preventDefault = () => taken++;
+      step.dispatchEvent(event);
+      return { taken, to: document.activeElement.getAttribute("data-id") };
+    });
+    expect(arrow.taken === 1 && arrow.to === "CL:Create rollout", `one arrow key after the edits should act once: ${JSON.stringify(arrow)}`);
+    await page.click(".suiren-node-group >> nth=3");
+    await page.waitForTimeout(200);
+    const faded = await page.evaluate(() => [...document.querySelectorAll(".suiren-node-group")].filter((g) => getComputedStyle(g).opacity !== "1").length);
+    expect(faded > 0, "a click on a step after the edits should trace its path");
+
+    // "fit" and "width" stay, for the size of the new drawing
+    for (const mode of ["fit", "width"]) {
+      await press(0, mode);
+      const before = (await diagramStates(page))[0];
+      await updatePreview(page, write({ rollout: longer, others: [] }).html);
+      version++;
+      const after = (await diagramStates(page))[0];
+      expect(after.bars === 1 && after.pressed === `fit=${mode === "fit"} width=${mode === "width"}` && after.overflowX <= 1 && (mode === "width" || (after.body < before.body && after.bottom <= 700)), `"${mode}" should stay and fit the new drawing: ${JSON.stringify(after)}`);
+      await updatePreview(page, write({ others: [] }).html);
+      version++;
+    }
+    // A block with an error while a line is typed: its diagram comes back with its zoom
+    await press(0, "reset");
+    await press(0, "in");
+    const kept = (await look()).left;
+    await updatePreview(page, write({ others: [], broken: true }).html);
+    version++;
+    const broken = await page.evaluate(() => document.querySelectorAll(".suiren-scroll, .suiren-zoom").length);
+    expect(broken === 0, `a block with an error should have no diagram and no buttons: ${broken}`);
+    await edit("an error mended", write({ others: [] }), ["1: 125%"], { cursor, left: kept });
+    // Another document in the same preview: the cursor of the last one marks nothing in it
+    await updatePreview(page, write().html, false);
+    const other = await page.evaluate(() => ({ bars: [...document.querySelectorAll(".suiren-diagram-block")].map((b) => b.querySelectorAll(".suiren-zoom").length), marked: document.querySelectorAll(".suiren-cursor").length }));
+    expect(same(other, { bars: [1, 1], marked: 0 }), `another document: each diagram should have buttons, and no step a mark: ${JSON.stringify(other)}`);
+    expect(problems.length === 0, `the Markdown preview script failed: ${problems.join("; ")}`);
+  } catch (error) {
+    // Buttons that are gone cannot be pressed: what was seen before says why
+    failures.push(`Markdown preview after an edit: the check stopped: ${error.message.split("\n")[0]}`);
+  } finally {
+    await page.close();
+  }
+  return failures;
 }
 
 /**
