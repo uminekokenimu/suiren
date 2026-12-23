@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkDiagram, checkFixes, listScenarios, parse, renderMarkdown, scenarioText } from "../dist/index.js";
-import { checkProblems, cliProblems, diffProblems, markdownBlockProblems, markdownProblems, policyProblems, richOf, scenarioProblems } from "./sweeps.js";
+import { checkProblems, cliProblems, diffProblems, markdownBlockProblems, markdownProblems, markdownRegionProblems, policyProblems, richOf, scenarioProblems } from "./sweeps.js";
 
 const seeds = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const sweep = (property, list) => list.flatMap((seed) => property(seed));
@@ -35,6 +35,9 @@ describe("properties over random diagrams (fast tier)", () => {
   });
   it("Markdown: the blocks that markdown-it finds in quotes, list items, and their mixes, and the drawings and links written in their containers (DD-107)", () => {
     assert.deepStrictEqual(sweep(markdownBlockProblems, seeds(1, 60)), []);
+  });
+  it("Markdown: what follows a region outside its block's list item or quote stays as deep in lists and quotes as it was (DD-107)", () => {
+    assert.deepStrictEqual(sweep(markdownRegionProblems, seeds(1, 60)), []);
   });
   describe("the command line", () => {
     let dir;

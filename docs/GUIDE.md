@@ -626,7 +626,8 @@ after that quote or item stays there where the lines after it need it). A file t
 mark keeps it. A line that looks like a swimlane block but is text to Markdown (it goes
 on with the paragraph above it, or a fence of backticks has a backtick in its words) and a
 block with a tab after a `>` that does not open its line (readers count its columns
-differently) are errors with their places, in the command, the check, and the editor;
+differently), or one right after a link reference definition and a line of HTML (some
+readers have it inside the HTML; a blank line before it helps), are errors with their places, in the command, the check, and the editor;
 they are never skipped. Two blocks of one name, which would write one image, are refused
 as well, in one document or in two whose images would be one file (two of one folder,
 or `x/a.md y/a.md --dir ../img`), also under `--watch`: the command names both places and
