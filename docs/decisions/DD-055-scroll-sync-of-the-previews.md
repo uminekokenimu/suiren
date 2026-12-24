@@ -83,7 +83,8 @@ editor shows in view 0% → 39–100% (mean 78%; the low end is a 2500 px screen
 that cannot fit); steps in view written in the lines the editor then shows 67–97% →
 69–95% (mean 83% → 87%). In the `.swim` preview: the steps on the cursor's line marked and
 the one under it in view 100%, the first step of the editor's top line 92% (screen mode
-85%), no echoes. The visual check keeps these (VS Code's code is in `tools/vendor`, MIT),
+85%), no echoes. The visual check keeps these (VS Code's code for the scroll sync and for
+updating the page after an edit, and the morphdom it uses, are in `tools/vendor`, MIT),
 and every check was seen to fail when broken on purpose: without anchors, anchors at the
 first step first written on a line, anchors by their shapes' tops instead of rows (in
 both previews), the greedy filter instead of the longest run, anchor lines counted from

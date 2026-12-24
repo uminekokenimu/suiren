@@ -7,7 +7,14 @@
 // sideways to them, keeps the lane names above a tall diagram in view while
 // the page scrolls past it, and zooms each diagram by itself (buttons above
 // it, Ctrl+wheel over it), placing its line anchors again at every zoom.
-attachInteractions(document.body, {});
+//
+// After an edit VS Code patches the page in place (morphdom): an element stays
+// and gets the attributes and children of the new HTML, or stands for another
+// diagram from then on. So what is true of the drawing in an element is
+// written on the element as an attribute, which a patch takes away with the
+// drawing; what outlives an edit is kept by the diagram's id; and events are
+// listened to on the page, never on an element of a diagram.
+let detachInteractions = attachInteractions(document.body, {});
 
 const style = document.createElement("style");
 style.textContent = [
@@ -22,8 +29,11 @@ style.textContent = [
 document.head.appendChild(style);
 
 let marked = [];
-/** Marks the steps written on a line (0-based, as VS Code counts) */
-function markLine(line) {
+/** The cursor's line, to mark its steps again after an update, and the page body it belongs to (another document brings another) */
+let cursor = null;
+const pageBody = () => document.querySelector(".markdown-body");
+/** Marks the steps written on a line (0-based, as VS Code counts), and scrolls a wide diagram to them if `reveal` */
+function markLine(line, reveal = true) {
   for (const group of marked) group.classList.remove("suiren-cursor");
   marked = [];
   // VS Code's markdown.preview.markEditorSelection
@@ -42,7 +52,7 @@ function markLine(line) {
     marked.push(...groups);
     // Sideways only: the page itself belongs to VS Code's scroll sync
     const box = block.querySelector(".suiren-scroll");
-    if (box && groups.length > 0) {
+    if (reveal && box && groups.length > 0) {
       const b = box.getBoundingClientRect();
       const g = groups[0].getBoundingClientRect();
       if (g.left < b.left || g.right > b.right) box.scrollLeft += g.left - b.left - (b.width - g.width) / 2;
@@ -70,17 +80,20 @@ const ANCHOR_MARGIN = 8;
 /**
  * The zoom of each diagram, by the id of its body SVG (made from the block's
  * name): a scale, or "fit" or "width". Kept while the page lives, so a
- * redraw after an edit, which brings new elements at 100%, keeps it.
+ * diagram keeps it across edits.
  */
 const zooms = new Map();
-/** The scale each diagram's elements are drawn at */
-const scales = new WeakMap();
-/** Where markdown.ts put each line anchor, at 100% and without the buttons */
-const anchorTops = new WeakMap();
+/** How far each diagram is scrolled sideways, by the same id */
+const lefts = new Map();
+/** On a block that has its buttons: the scale its elements are drawn at. An update of the page takes it away */
+const DRAWN = "data-suiren-drawn";
+/** On a line anchor: where markdown.ts put it, at 100% and without the buttons. Taken away likewise */
+const ANCHOR_TOP = "data-suiren-top";
 
 const diagramBlocks = () => [...document.querySelectorAll(".suiren-diagram-block[data-suiren-lines]")];
 const scrollBox = (block) => block.querySelector(":scope > .suiren-scroll");
 const keyOf = (block) => block.querySelector(".suiren-scroll-body > svg")?.id ?? "";
+const drawnAt = (block) => Number(block.getAttribute(DRAWN) ?? 1);
 
 /** The scale of a zoom: a number, or what fits the column ("width") or also the view's height ("fit"), never above 100% */
 function scaleOf(block, zoom) {
@@ -103,8 +116,8 @@ function scaleOf(block, zoom) {
 function placeAnchors(block, scale) {
   const offset = scrollBox(block).offsetTop;
   for (const anchor of block.querySelectorAll(":scope > .suiren-line-anchor")) {
-    if (!anchorTops.has(anchor)) anchorTops.set(anchor, parseFloat(anchor.style.top) || 0);
-    const base = anchorTops.get(anchor);
+    if (!anchor.hasAttribute(ANCHOR_TOP)) anchor.setAttribute(ANCHOR_TOP, String(parseFloat(anchor.style.top) || 0));
+    const base = Number(anchor.getAttribute(ANCHOR_TOP));
     const at = base === 0 ? 0 : Math.max(0, Math.round((base + ANCHOR_MARGIN) * scale - ANCHOR_MARGIN));
     anchor.style.top = `${offset + at}px`;
   }
@@ -133,6 +146,24 @@ function addButtons(block) {
   block.insertBefore(bar, block.firstChild);
 }
 
+/** Draws a diagram at a scale: its SVGs, its line anchors, and what its buttons show */
+function drawScale(block, zoom, scale) {
+  drawBoxAt(scrollBox(block), scale);
+  block.setAttribute(DRAWN, String(scale));
+  placeAnchors(block, scale);
+  const bar = block.querySelector(":scope > .suiren-zoom");
+  if (!bar) return;
+  bar.querySelector('[data-zoom="reset"]').textContent = `${Math.round(scale * 100)}%`;
+  for (const mode of ["fit", "width"]) bar.querySelector(`[data-zoom="${mode}"]`).setAttribute("aria-pressed", String(zoom === mode));
+}
+
+/** Scrolls a diagram sideways, and remembers it */
+function scrollSideways(block, left) {
+  const box = scrollBox(block);
+  box.scrollLeft = Math.max(0, left);
+  lefts.set(keyOf(block), box.scrollLeft);
+}
+
 /**
  * Draws a diagram at its zoom, keeping the point under the pointer in place
  * (the page scrolls by what grew above it; VS Code's sync then gives the
@@ -143,19 +174,12 @@ function drawBlock(block, zoom, at = null) {
   const box = scrollBox(block);
   if (!box) return;
   const next = clampZoom(scaleOf(block, zoom));
-  const k = next / (scales.get(block) ?? 1);
+  const k = next / drawnAt(block);
   const r = box.getBoundingClientRect();
   const fx = at ? at.x - r.left : box.clientWidth / 2;
   const left = (box.scrollLeft + fx) * k - fx;
-  drawBoxAt(box, next);
-  scales.set(block, next);
-  box.scrollLeft = Math.max(0, left);
-  placeAnchors(block, next);
-  const bar = block.querySelector(":scope > .suiren-zoom");
-  if (bar) {
-    bar.querySelector('[data-zoom="reset"]').textContent = `${Math.round(next * 100)}%`;
-    for (const mode of ["fit", "width"]) bar.querySelector(`[data-zoom="${mode}"]`).setAttribute("aria-pressed", String(zoom === mode));
-  }
+  drawScale(block, zoom, next);
+  scrollSideways(block, left);
   if (at && k !== 1) window.scrollBy(0, (at.y - r.top) * (k - 1));
   stickLaneNames();
 }
@@ -167,21 +191,37 @@ function setZoom(block, zoom, at = null) {
 
 /** The buttons: "in", "out", "reset", "fit", "width" */
 function zoomAction(block, action) {
-  const scale = scales.get(block) ?? 1;
+  const scale = drawnAt(block);
   if (action === "in") setZoom(block, Math.min(ZOOM_MAX, scale * ZOOM_STEP));
   else if (action === "out") setZoom(block, Math.max(ZOOM_MIN, scale / ZOOM_STEP));
   else if (action === "reset") setZoom(block, 1);
   else if (action === "fit" || action === "width") setZoom(block, action);
 }
 
-/** Gives new diagrams (the first drawing, or a redraw after an edit) their buttons and their zoom */
+/**
+ * Gives the diagrams that do not have them (the first ones, those an edit
+ * brought, and those whose elements an edit patched) their buttons, their
+ * zoom, and their place sideways, and marks the cursor's steps again. The
+ * sizes come first, before anything asks for the layout: laid out at 100% in
+ * between, a page shorter than before would lose its place.
+ */
 function refresh() {
-  for (const block of diagramBlocks()) {
-    if (scales.has(block) || !scrollBox(block)) continue;
+  const fresh = diagramBlocks().filter((block) => !block.hasAttribute(DRAWN) && scrollBox(block));
+  if (fresh.length === 0) return;
+  const zoomOf = (block) => zooms.get(keyOf(block)) ?? 1;
+  for (const block of fresh) {
     addButtons(block);
-    scales.set(block, 1);
-    drawBlock(block, zooms.get(keyOf(block)) ?? 1);
+    if (typeof zoomOf(block) === "number") drawBoxAt(scrollBox(block), zoomOf(block));
   }
+  for (const block of fresh) {
+    drawScale(block, zoomOf(block), clampZoom(scaleOf(block, zoomOf(block))));
+    scrollSideways(block, lefts.get(keyOf(block)) ?? 0);
+  }
+  if (cursor && cursor.body === pageBody()) markLine(cursor.line, false);
+  // The steps are numbered anew: forget the way the keyboard took through the old drawing
+  detachInteractions();
+  detachInteractions = attachInteractions(document.body, {});
+  stickLaneNames();
 }
 
 document.addEventListener("click", (event) => {
@@ -197,11 +237,22 @@ document.addEventListener(
     if (!block || !scrollBox(block)?.contains(event.target)) return;
     event.preventDefault();
     const factor = Math.min(2, Math.max(0.5, Math.exp(-event.deltaY * 0.0015)));
-    setZoom(block, clampZoom((scales.get(block) ?? 1) * factor), { x: event.clientX, y: event.clientY });
+    setZoom(block, clampZoom(drawnAt(block) * factor), { x: event.clientX, y: event.clientY });
   },
   { passive: false }
 );
-// VS Code replaces the elements of a changed part of the page; new diagrams get their zoom before they are painted
+// Where a diagram is scrolled sideways (the event does not bubble)
+document.addEventListener(
+  "scroll",
+  (event) => {
+    const block = event.target.closest?.(".suiren-diagram-block[data-suiren-lines]");
+    if (block?.hasAttribute(DRAWN) && event.target === scrollBox(block)) lefts.set(keyOf(block), event.target.scrollLeft);
+  },
+  { capture: true, passive: true }
+);
+// VS Code says when it has updated the page, in the same task: before the page is painted
+window.addEventListener("vscode.markdown.updateContent", refresh);
+// and it adds the first content after this script has run
 let refreshing = false;
 new MutationObserver(() => {
   if (refreshing) return;
@@ -222,8 +273,11 @@ window.addEventListener("resize", () => {
 });
 window.addEventListener("message", (event) => {
   const data = event.data;
-  if (data && data.type === "onDidChangeTextEditorSelection" && typeof data.line === "number") markLine(Math.floor(data.line));
-  // Content updates replace the diagrams
+  if (data && data.type === "onDidChangeTextEditorSelection" && typeof data.line === "number") {
+    cursor = { line: Math.floor(data.line), body: pageBody() };
+    markLine(cursor.line);
+  }
+  // An update of the page can move the diagrams
   setTimeout(stickLaneNames, 0);
 });
 refresh();

@@ -7,13 +7,19 @@ Diagrams in your own Markdown can be written as code blocks instead: see
 
 ## Business processes
 
-Realistic processes, from simple approvals to large flows across many departments; an approval circulated through many ranks, a month-end close by working day, a citizen's way from counter to counter, and a review after an incident (DD-074), the first three divided into phases (DD-075). The subcontracting chain and the move say which lanes belong together, the company and its suppliers, the departments of one town hall (groups of lanes, DD-076). The move says what to bring to each counter and the approval which amounts decide who signs (notes on steps, DD-078); the incident runbook numbers its steps (DD-079), and the procure-to-pay flow marks the steps that changed in its last revision (DD-080).
+Realistic processes, from simple approvals to large flows across many departments; an approval circulated through many ranks, a month-end close by working day, a citizen's way from counter to counter, and a review after an incident (DD-074), the first three divided into phases (DD-075). The subcontracting chain and the move say which lanes belong together, the company and its suppliers, the departments of one town hall (groups of lanes, DD-076). The move says what to bring to each counter and the approval which amounts decide who signs (notes on steps, DD-078); the incident runbook numbers its steps (DD-079), and the procure-to-pay flow marks the steps that changed in its last revision (DD-080). In the contract review sales, legal, and finance review a contract together, in one step across their three lanes (DD-124).
 
 ### 代理店経由の販売（委託在庫、販売報告、手数料精算、返品）
 
 [business/agent-sales.swim](business/agent-sales.swim)
 
 ![代理店経由の販売（委託在庫、販売報告、手数料精算、返品）](business/agent-sales.svg)
+
+### A large contract: sales, legal and finance review it together
+
+[business/contract-review.swim](business/contract-review.swim)
+
+![A large contract: sales, legal and finance review it together](business/contract-review.svg)
 
 ### 中途採用プロセス
 

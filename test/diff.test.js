@@ -549,3 +549,61 @@ describe("the text of the changes (DD-090)", () => {
     assert.ok(diffText(diffDiagrams("A = L\nA: X", "A = L\nB = M\nA: X ==x==> B: Y\nA: X <..> B: Y"), { locale: "en" }).includes("added arrow A: X ==x==> B: Y"));
   });
 });
+
+describe("a step across lanes (DD-124)", () => {
+  const OLD = "swimlane\nS = Sales\nL = Legal\nC = Customer\nS: Draft --> S+L: Review --> C: Sign\n";
+  const WIDER = OLD.replace("S+L: Review", "S+L+C: Review");
+  const ONE = OLD.replace("S+L: Review", "S: Review");
+
+  it("is one changed step when it gains or loses a lane, with its lanes before and now", () => {
+    for (const [a, b, before, now] of [[OLD, WIDER, ["S", "L"], ["S", "L", "C"]], [OLD, ONE, ["S", "L"], ["S"]], [ONE, OLD, ["S"], ["S", "L"]]]) {
+      const diff = diffDiagrams(a, b);
+      assert.strictEqual(diff.steps.length, 1);
+      assert.deepStrictEqual(diff.arrows, []);
+      const [step] = diff.steps;
+      assert.strictEqual(step.change, "changed");
+      assert.deepStrictEqual(step.aspects, ["lanes"]);
+      assert.deepStrictEqual([step.oldLanes, step.lanes], [before, now]);
+    }
+  });
+
+  it("says so in English and in Japanese", () => {
+    const diff = diffDiagrams(OLD, WIDER);
+    assert.match(diffText(diff), /changed step S\+L\+C: Review \(lanes: S\+L → S\+L\+C\)/);
+    assert.match(diffText(diff, { locale: "ja" }), /ステップ変更：S\+L\+C: Review（レーン S\+L → S\+L\+C）/);
+  });
+
+  it("names it with all its lanes in an arrow, a removed step and a move to another phase", () => {
+    const arrow = diffDiagrams(OLD, OLD + "S+L: Review --> S: Draft\n");
+    assert.deepStrictEqual([arrow.arrows[0].fromLanes, arrow.arrows[0].toLanes], [["S", "L"], undefined]);
+    assert.match(diffText(arrow), /added arrow S\+L: Review --> S: Draft/);
+    const removed = diffDiagrams(OLD, "swimlane\nS = Sales\nL = Legal\nC = Customer\nS: Draft --> C: Sign\n");
+    assert.deepStrictEqual(removed.steps.map((d) => [d.change, d.lanes]), [["removed", ["S", "L"]]]);
+    assert.match(diffText(removed), /removed step S\+L: Review/);
+    assert.match(diffText(removed), /removed arrow S: Draft --> S\+L: Review/);
+    const phased = diffDiagrams(OLD, OLD.replace("S: Draft --> S+L: Review", "S: Draft\nphase Check\nS: Draft --> S+L: Review"));
+    assert.match(diffText(phased), /step S\+L: Review moved from no phase to phase Check/);
+  });
+
+  it("is no change when only the order of its written lanes or an alias changes", () => {
+    assert.ok(diffDiagrams(OLD, OLD.replace("S+L: Review", "S+ L: Review")).same);
+    const renamed = OLD.replaceAll("L = Legal", "J = Legal").replace("S+L:", "S+J:");
+    assert.deepStrictEqual(diffDiagrams(OLD, renamed).steps, []);
+  });
+
+  it("draws the changed step over its new lanes in the union, marked changed", () => {
+    const svg = renderDiff(OLD, WIDER);
+    const group = /<g class="suiren-node-group suiren-span"[^>]*data-lanes="S L C"[^>]*>([\s\S]*?)\n  <\/g>/.exec(svg);
+    assert.ok(group, "the box covers the three lanes");
+    assert.match(group[1], /suiren-change-changed/);
+  });
+
+  it("keeps a removed lane out of the lanes of a step across lanes in the union", () => {
+    const old = "swimlane\nS = Sales\nX = Gone\nL = Legal\nS: Draft --> X: Wait --> L: Review\n";
+    const now = "swimlane\nS = Sales\nL = Legal\nS: Draft --> S+L: Review\n";
+    const union = unitedDiagram(old, now);
+    const order = union.lanes.map((l) => l.alias);
+    assert.strictEqual(Math.abs(order.indexOf("S") - order.indexOf("L")), 1, order.join(" "));
+    assert.ok(order.includes("X"));
+  });
+});

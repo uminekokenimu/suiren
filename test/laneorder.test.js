@@ -102,3 +102,51 @@ describe("the lanes of a group stay together (DD-076)", () => {
     assert.deepStrictEqual(result.lanes.map((l) => l.alias).join(" "), "L3 L4 L5 L6 L1 L2 L0 L9 L7 L8");
   });
 });
+
+describe("the lanes of a step across lanes stay together (DD-124)", () => {
+  // A chain A-D-C-B would be shortest, but the step across A and B needs them side by side
+  const SOURCE = `swimlane
+A = A
+B = B
+C = C
+D = D
+A: Go --> D: d1 --> A: a2 --> D: d2
+D: d2 --> C: c1 --> D: d3 --> C: c2
+C: c2 --> B: b1 --> C: c3 --> B: b2
+B: b2 --> A+B: Together
+`;
+
+  it("keeps the covered lanes next to each other, where the order without it would part them", () => {
+    assert.deepStrictEqual(suggestLaneOrder(parse(SOURCE.replace("A+B: Together", "A: Together"))), ["A", "D", "C", "B"]);
+    const order = suggestLaneOrder(parse(SOURCE));
+    assert.strictEqual(Math.abs(order.indexOf("A") - order.indexOf("B")), 1, order.join(" "));
+  });
+
+  it("lets lanes written apart stay apart, at a cost for each lane in between (DD-124)", () => {
+    // Written A, C, B, D: the step across A and B has C in between; the chain A-D-C-B is shortest
+    const apart = SOURCE.replace("B = B\nC = C\n", "C = C\nB = B\n");
+    const order = suggestLaneOrder(parse(apart));
+    assert.strictEqual(order.length, 4);
+    assert.notDeepStrictEqual(order, ["A", "C", "B", "D"]);
+    // The step's lanes follow the new order and its parts cover them
+    const result = layout(parse(apart), { laneOrder: "auto" });
+    const step = result.nodes.find((n) => n.lanes);
+    for (const alias of step.lanes) {
+      const lane = result.lanes.find((l) => l.alias === alias);
+      assert.ok((step.parts ?? [{ x: step.x - step.width / 2, width: step.width }]).some((p) => p.x < lane.x + lane.width / 2 && p.x + p.width > lane.x + lane.width / 2), alias);
+    }
+  });
+
+  it("gives the step its lanes in the new order, so the box still covers them", () => {
+    // Lanes written B, A, ...: the suggestion may turn them round
+    const turned = SOURCE.replace("A = A\nB = B\n", "B = B\nA = A\n");
+    const result = layout(parse(turned), { laneOrder: "auto" });
+    const order = result.lanes.map((l) => l.alias);
+    const step = result.nodes.find((n) => n.lanes);
+    assert.deepStrictEqual([...step.lanes], [...step.lanes].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
+    for (const alias of step.lanes) {
+      const lane = result.lanes.find((l) => l.alias === alias);
+      assert.ok(step.x - step.width / 2 < lane.x + lane.width / 2 && step.x + step.width / 2 > lane.x + lane.width / 2, alias);
+    }
+  });
+});

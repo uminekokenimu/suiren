@@ -60,7 +60,9 @@ A: Revise --> A: Submit
 ## Parallel work
 
 Several people work at the same time, and the flow goes on when all are done: a fork
-bar, one arrow to each branch, and one arrow from each branch into a join bar.
+bar, one arrow to each branch, and one arrow from each branch into a join bar. Each
+branch is work of its own; one piece of work that several lanes do together is one
+step across their lanes ([Work done together](#work-done-together)).
 
 ```swimlane cookbook-parallel
 # Parallel work: a fork, the branches, a join
@@ -364,6 +366,46 @@ W: (Pick list) --> {
 - One member per line, so a column copied from a parts list becomes the list.
 - A member without a lane is in the lane of the one above it; the first one, in the lane
   of the step before the list.
+
+## Work done together
+
+A meeting of several departments, a review that sales, legal, and finance hold at one
+table: one step whose box lies across the lanes of all who take part, instead of a copy
+in each lane and arrows between the copies. It says who does the step, and it stays one
+step. Work done in turn is two steps and an arrow; different work that goes on at the
+same time, each lane its own, is a fork bar and a join bar
+([Parallel work](#parallel-work)).
+
+```swimlane cookbook-joint
+# A large contract: sales, legal and finance review it together
+C = Customer
+S = Sales
+L = Legal
+F = Finance
+group S, L, F = Our company
+
+C: (Request a quote) --> S: Draft the proposal --> S+L+F: Joint review of terms, price and risk
+S+L+F: Joint review of terms, price and risk --> S: <Acceptable?>
+S: <Acceptable?> --no--> S: Revise the proposal --> S+L+F: Joint review of terms, price and risk
+S: <Acceptable?> --yes--> C: Sign the contract
+C: Sign the contract --> L+F: Register the contract and the billing plan
+L+F: Register the contract and the billing plan --> L: File the signed copy --> L: ((Done))
+L+F: Register the contract and the billing plan --> F: Send the first invoice --> C: Pay --> F: ((Paid))
+```
+
+<!-- suiren:begin cookbook-joint -->
+![A large contract: sales, legal and finance review it together](diagrams/cookbook-joint.svg)
+<!-- suiren:end -->
+
+- `S+L+F: Name` is one step over the lanes `S`, `L` and `F`; it lives in the lane written first. It is written with all its lanes every
+  time (`S+L+F: Name`, or `L+F: Name` for the step over two); each department's own work
+  goes on from it in its own lane. `L: Name` alone would be an error.
+- An arrow from a step of one of its lanes meets the box over that lane; an arrow from
+  elsewhere meets it at the end that faces it.
+- The lanes need not stand next to each other: `S+F: Name` with `L` between them is drawn
+  as a box over `S` and one over `F`, tied by two thin lines over `L`; the arrows of `L`
+  cross the tie.
+- The sample is [examples/business/contract-review.swim](../examples/business/contract-review.swim).
 
 ## Systems that talk to each other
 

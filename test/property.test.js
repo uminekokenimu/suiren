@@ -10,7 +10,7 @@ import assert from "node:assert";
 import { parse, layout, render, renderLayout, SwimlaneProcessingError } from "../dist/index.js";
 import { checkLayout, mutationProblems, svgProblems } from "./invariants.js";
 import { randomDiagram, richDiagram, rng } from "./generators.js";
-import { FAST, groupsCase, hostileCase, mutationFailures, notesCase, phasesCase, richCase, SEEDS, titleCase, titleShapes } from "./tiers.js";
+import { FAST, farSpansCase, groupsCase, spansCase, hostileCase, mutationFailures, notesCase, phasesCase, richCase, SEEDS, titleCase, titleShapes } from "./tiers.js";
 
 describe("random diagrams", () => {
   const SEEDS = 60;
@@ -103,6 +103,19 @@ describe("rich random diagrams with phases and records (DD-075)", () => {
     }
     assert.ok(phased >= 5 && beside >= 2, `${phased} with phases, ${beside} with a record beside the first step`);
   });
+});
+
+describe("rich random diagrams with steps across lanes", () => {
+  // One or two steps that lie across lanes, under seeds of their own: every
+  // invariant, and those of such steps (the box over the lines of all its lanes,
+  // its row its own, arrows to a covered lane meeting it over that lane)
+  for (const seed of FAST.spans) it(`seed ${seed}: lays out and renders cleanly, also horizontal and for a screen`, () => assert.ok(spansCase(seed), "a step across lanes"));
+});
+
+describe("rich random diagrams with steps across lanes that are not neighbours", () => {
+  // Solid parts over its lanes, none over a lane in between; arrows cross its
+  // thin parts upright only and never end on them (DD-124)
+  for (const seed of FAST.farSpans) it(`seed ${seed}: lays out and renders cleanly, also horizontal and for a screen`, () => assert.ok(farSpansCase(seed), "a step across lanes that are not neighbours"));
 });
 
 describe("rich random diagrams with groups of lanes (DD-076)", () => {

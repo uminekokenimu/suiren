@@ -522,6 +522,9 @@ const OPENINGS = ["", "> ", ">", "- ", "* ", "1. ", "10) ", "  - ", "> - ", "- >
 const PIECES = ["Text", "", "more text", "# H", "---", "    code", "- x", "> q", "1. one", "2. two", "* * *"];
 /** HTML that a document may hold around and between blocks (DD-107): comments, block-level elements, and the sync's own markers */
 const HTML_PIECES = ["<!--", "-->", "<!-- a comment -->", "<details>", "</details>", "<div>", "</div>", "<span>", "<pre>", "</pre>", "<script>", "</script>", "<!-- suiren:begin d-1 -->", "<!-- suiren:end -->", "<?x ?>", "<!DOCTYPE html>"];
+/** Link reference definitions in the forms that a reader takes, over one line or more, and near misses, which are text */
+const DEFINITIONS = ["[a]: /u", "[a]: /u", "[a]: <u v>", '[a]: /u "t"', "[a]: /u 't'", "[a]: /u (t)", "[a]:\n/u", '[a]:\n/u\n"t"', "[a]: /u\n't'", '[a]: /u\n"t\nt"', "[a]: /u\n(t)", "[a\nb]: /u", "[a\\]b]: /u(x)", "[a]: /u\n[b]: /v", "[a]: /u\n[b]: /v 't'\n[c]: <>"];
+const NO_DEFINITIONS = ["[a]:", '[a]: /u "t" x', "[a]: /u x", "[a[b]: /u", "[]: /u", "[a] : /u", "[a]: <u", "[a]: /u(", '[a]: /u "t', "[a]: javascript:x", '[a]: /u\n"t" x', "[a]: /u\ntext", "text\n[a]: /u"];
 const DIAGRAM_LINES = ["A = L", "A: X --> A: Y", "", "A: Y --> A: Z"];
 
 /**
@@ -532,8 +535,8 @@ const DIAGRAM_LINES = ["A = L", "A: X --> A: Y", "", "A: Y --> A: Z"];
  * of a document aside), and what stands before each line in `offsets`; a
  * block it does not find is one with a problem. `renderMarkdown` puts each
  * drawing where its block stood, in its container; `syncMarkdownImages` puts
- * each image in the container of its block, as markdown-it reads the
- * result, keeps every block, and changes nothing when run again; so does a
+ * each image in the container of its block (or leaves it where the document
+ * has its region), as markdown-it reads the result, keeps every block, and changes nothing when run again; so does a
  * byte order mark before the document.
  */
 export function markdownBlockProblems(seed) {
@@ -546,10 +549,44 @@ export function markdownBlockProblems(seed) {
   // also in the marks of the lines that go on
   // (a tab before a ">" is read differently by the two readers: such a block is told, see test/markdown-blocks.test.js)
   const tabbed = (marks) => (t() < 0.3 ? marks.replace(/(>|[-*]|\d+[.)]) /, "$1\t") : marks);
+  // After a line of text, at times: a setext underline (in the marks the text goes on with, in none, or in those of
+  // another line), or after a quote's text a mark with a tab before it; then often a line that no paragraph lets in
+  // as HTML. From a generator of their own too, so that the other documents stay
+  const u = rng(seed * 89 + 7);
+  const goOn = (marks) => marks.replace(/[-*]|\d+[.)]/g, (m) => " ".repeat(m.length));
+  const below = (marks) => {
+    if (u() >= 0.12) return;
+    const from = (list) => list[Math.floor(u() * list.length)];
+    const place = () => (u() < 0.6 ? goOn(marks) : u() < 0.7 ? "" : from(OPENINGS));
+    // (not in a script, a comment, or a <pre> that is open: with a tab before a ">" the readers differ there on where it ends)
+    const inside = [["<script>", "</script>"], ["<!--", "-->"], ["<pre>", "</pre>"]].some(([open, close]) => out.findLastIndex((l) => l.includes(open)) > out.findLastIndex((l) => l.includes(close)));
+    if (marks.includes(">") && !inside && u() < 0.4) out.push(`${from(["", "", " ", ">"])}\t${from([">", "> ", "*", "-", "* x", "1. x", "text"])}`);
+    else out.push(place() + from(["", "", "", " ", "   ", "    "]) + from(["=", "==", "===", "-", "--", "----", "== ", "- -", "=-"]));
+    if (u() < 0.5) out.push(place() + from(["</pre>", "</pre>", "<span>", "</div>"]));
+  };
+  // Before a fence, at times: link reference definitions (their further lines in the marks they go on with, or in none),
+  // which some readers take out of their paragraph at once; then often a line that is one HTML tag alone. From a
+  // generator of their own too
+  const v = rng(seed * 83 + 11);
+  const define = () => {
+    if (v() >= 0.08) return;
+    const from = (list) => list[Math.floor(v() * list.length)];
+    const marks = from(["", "", "", "> ", "- ", "1. ", "> - ", "  "]);
+    const place = () => (v() < 0.75 ? goOn(marks) : v() < 0.7 ? "" : from(OPENINGS));
+    from(v() < 0.7 ? DEFINITIONS : NO_DEFINITIONS).split("\n").forEach((line, k) => out.push((k === 0 ? marks : place()) + line));
+    if (v() < 0.2) out.push(place() + from(["    code", "===", "text", "2. two", "-"]));
+    if (v() < 0.7) out.push(place() + from(["</span>", "<span>", '<a href="x">', "</div>", "</pre>"]));
+  };
   const out = [];
   for (let part = 1 + Math.floor(r() * 4); part > 0; part--) {
-    for (let k = Math.floor(r() * 3); k > 0; k--) out.push(tabbed(pick(OPENINGS)) + pick(r() < 0.5 ? HTML_PIECES : PIECES));
+    for (let k = Math.floor(r() * 3); k > 0; k--) {
+      const marks = tabbed(pick(OPENINGS));
+      const piece = pick(r() < 0.5 ? HTML_PIECES : PIECES);
+      out.push(marks + piece);
+      if (/^[A-Za-z]|[a-z]$/.test(piece)) below(marks);
+    }
     if (r() < 0.5) out.push("");
+    define();
     // A tab after the marks of the fence's own line; the lines that go on are written with spaces
     const base = pick(OPENINGS);
     const open = tabbed(base);
@@ -561,6 +598,7 @@ export function markdownBlockProblems(seed) {
     if (r() < 0.85) out.push(`${cont}${indent}${fence}`);
     if (t() < 0.2) out.push(...[`<!-- suiren:begin n${seed}x1 -->`, `![n](diagrams/n${seed}x1.svg)`, "<!-- suiren:end -->"].map((line) => cont + line));
   }
+  wideSpaces(out, rng(seed * 73 + 17));
   const doc = out.join("\n");
   const name = `seed ${seed}: ${JSON.stringify(doc)}`;
   const md = new MarkdownIt({ html: true });
@@ -592,7 +630,7 @@ export function markdownBlockProblems(seed) {
   }
   // Each drawing (or error) of renderMarkdown in the container of its block
   // (a line that only looks like a block gets its error where it stands, in no container of a block)
-  const drawn = md.parse(renderMarkdown(doc), {}).filter((t) => t.type === "html_block" && /^<(?:div class="suiren-diagram-block"|p class="suiren-error")/.test(t.content) && !/is text to Markdown|A tab in the indentation/.test(t.content));
+  const drawn = md.parse(renderMarkdown(doc), {}).filter((t) => t.type === "html_block" && /^ {0,3}<(?:div class="suiren-diagram-block"|p class="suiren-error")/.test(t.content) && !/is text to Markdown|A tab in the indentation/.test(t.content));
   const levels = fences(doc).filter((t) => !told.has(t.map[0] + 1)).map((t) => t.level);
   if (JSON.stringify(drawn.map((t) => t.level)) !== JSON.stringify(levels)) problems.push(`${name}: renderMarkdown puts drawings at levels ${JSON.stringify(drawn.map((t) => t.level))}, the blocks stand at ${JSON.stringify(levels)}`);
   // The image of each block in the block's container, as markdown-it reads the synced document
@@ -606,7 +644,8 @@ export function markdownBlockProblems(seed) {
     const found = findSwimlaneBlocks(text).filter((b) => !b.problem);
     const after = tokens.filter((t) => t.type === "fence" && t.info.trim().split(/\s+/)[0] === "swimlane");
     for (const image of synced.images) {
-      // A region the sync writes right after its block stands in the block's container; one the document has stays where it is
+      // A region the sync writes right after its block stands in the block's container; one the document has stays where it is,
+      // also one of another name right after the block, where the lines after it need it there
       const block = after[found.findIndex((b) => b.startLine === image.block.startLine)];
       if (!block || !tokens.some((t) => t.type === "inline" && t.content.includes(`](${image.path})`))) {
         problems.push(`${name}: no image or no block for ${image.path}`);
@@ -615,9 +654,102 @@ export function markdownBlockProblems(seed) {
       const next = tokens.find((t) => t.map && t.map[0] >= block.map[1] && t.type !== "list_item_close" && !t.type.endsWith("_close"));
       const at = tokens.findIndex((t) => t.type === "inline" && t.content.includes(`](${image.path})`) && t.map[0] === next?.map[0] + 1);
       const kept = text.includes(`suiren:begin ${image.path.replace(/^.*\//, "").replace(/\.svg$/, "")} `);
-      if (at >= 0 && !kept && tokens[at].level - 1 !== block.level) problems.push(`${name}: the image of ${image.path} stands in another container than its block`);
+      const before = md.parse(doc, {}).filter((t) => t.map);
+      const region = before.find((t) => t.map[0] >= before.find((f) => f.type === "fence" && f.map[0] === image.block.startLine - 1)?.map[1] && t.type === "html_block");
+      const stayed = region?.content.trim().startsWith("<!-- suiren:begin ") && region.level === tokens[at]?.level - 1;
+      if (at >= 0 && !kept && !stayed && tokens[at].level - 1 !== block.level) problems.push(`${name}: the image of ${image.path} stands in another container than its block`);
     }
   }
+  return problems;
+}
+
+/**
+ * Puts a space that is no blank to Markdown (U+3000, U+00A0) into some
+ * documents: alone on a line, behind the marks of a container at times, or
+ * after a closing fence. From a generator of its own
+ *
+ * @param lines - The document's lines, changed in place
+ */
+function wideSpaces(lines, random) {
+  if (random() >= 0.12) return;
+  for (let k = 1 + Math.floor(random() * 2); k > 0; k--) {
+    const wide = random() < 0.6 ? "\u3000" : "\u00A0";
+    const at = Math.floor(random() * (lines.length + 1));
+    const ends = lines.flatMap((line, i) => (/(?:`{3,}|~{3,})$/.test(line) ? [i] : []));
+    if (random() < 0.2 && ends.length > 0) lines[ends[Math.floor(random() * ends.length)]] += wide;
+    else lines.splice(at, 0, (random() < 0.6 ? "" : OPENINGS[Math.floor(random() * OPENINGS.length)]) + wide);
+  }
+}
+
+/** Lines after a region: what may go on with a list item that is left open before them */
+const AFTER_REGION = ["Text", "  text", "   text", "", "# H", "  # H", "  - x", "- x", "   1. one", "> q", "      code", "    code", "  <div>", "</div>", "---", "  ---", "| a |\n|---|", "  | a |\n  |---|", "   | a |\n   |---|\n  | b |", "  [a]: /u", "  [a]: /u\n  text"];
+
+/**
+ * The lines after an image region that does not stand in the list item or
+ * the quote of the block before it (DD-107): as markdown-it reads a random
+ * document of such blocks and regions, `syncMarkdownImages` leaves every
+ * text, heading, code, HTML, table, and rule outside the regions as deep in
+ * lists and quotes as it was, and what it was; it keeps every block, a region
+ * stands in one list item, and a second run changes nothing. (Not here: a region whose lines stand in
+ * different containers.)
+ */
+export function markdownRegionProblems(seed) {
+  const r = rng(seed * 101 + 3);
+  const pick = (list) => list[Math.floor(r() * list.length)];
+  const goOn = (marks) => marks.replace(/[-*]|\d+[.)]/g, (m) => " ".repeat(m.length));
+  // Whose name a region has (its block's, or another), and whether its lines repeat the mark of its item, from a
+  // generator of their own
+  const q = rng(seed * 79 + 13);
+  let named = true;
+  // A space that is no blank to Markdown alone on a line, at times, before or after a region
+  const wide = rng(seed * 71 + 19);
+  const wideLine = (marks) => {
+    if (wide() < 0.08) out.push((wide() < 0.6 ? "" : marks) + (wide() < 0.6 ? "\u3000" : "\u00A0"));
+  };
+  const out = [];
+  for (let part = 1 + Math.floor(r() * 2); part > 0; part--) {
+    if (r() < 0.4) out.push(pick(OPENINGS.slice(0, -1)) + pick(["Text", "# H", "- x"]), "");
+    const marks = pick(["- ", "- ", "1. ", "10) ", "  - ", "> - ", "- > ", "> ", ""]);
+    out.push(`${marks}~~~swimlane n${part}`, `${goOn(marks)}A = L`, `${goOn(marks)}~~~`);
+    if (r() < 0.3) out.push("");
+    const own = pick(["", "", "", "- ", "-   ", "> ", "- - ", "  "]);
+    wideLine(goOn(marks));
+    const name = q() < 0.4 ? `n${part}` : `old${part}`;
+    const next = name.startsWith("n") && q() < 0.2 ? own : goOn(own);
+    named &&= name.startsWith("n") && (next === goOn(own));
+    out.push(`${own}<!-- suiren:begin ${name} -->`, `${next}![old](diagrams/${name}.svg)`, `${next}<!-- suiren:end -->`);
+    wideLine(goOn(own));
+    if (r() < 0.5) out.push("");
+    for (let k = Math.floor(r() * 4); k > 0; k--) out.push(...pick(AFTER_REGION).split("\n"));
+    out.push("");
+  }
+  const doc = out.join("\n");
+  const md = new MarkdownIt({ html: true });
+  /** The pieces of a document outside the regions: what each is, how deep it stands, and the words of code and HTML */
+  const pieces = (text) => {
+    let open = false;
+    const region = text.split("\n").map((line) => {
+      if (line.includes("<!-- suiren:begin ")) open = true;
+      const inside = open;
+      if (line.includes("<!-- suiren:end -->")) open = false;
+      return inside;
+    });
+    return md
+      .parse(text, {})
+      .filter((t) => t.map && !region[t.map[0]] && ["paragraph_open", "heading_open", "fence", "code_block", "html_block", "hr", "table_open"].includes(t.type))
+      .map((t) => `${t.type} at depth ${t.level}${t.content ? `: ${t.content.trimEnd()}` : ""}`);
+  };
+  const { markdown } = syncMarkdownImages(doc);
+  const problems = [];
+  const name = `seed ${seed}: ${JSON.stringify(doc)}`;
+  if (JSON.stringify(pieces(markdown)) !== JSON.stringify(pieces(doc))) problems.push(`${name}: the sync changes what stands outside the regions: ${JSON.stringify(pieces(doc))}, then ${JSON.stringify(pieces(markdown))}`);
+  if (syncMarkdownImages(markdown).markdown !== markdown) problems.push(`${name}: a second sync changes the document`);
+  /** The lines on which the list items of a document begin */
+  const items = (text) => md.parse(text, {}).filter((t) => t.type === "list_item_open").map((t) => t.map[0]);
+  const written = markdown.split("\n");
+  const inside = items(markdown).filter((k) => written.slice(k - 1, k).some((line) => /suiren:begin|!\[/.test(line)));
+  if (inside.length > 0) problems.push(`${name}: a list item begins inside a region, on lines ${inside.map((k) => k + 1).join(", ")}`);
+  if (named && items(markdown).length !== items(doc).length) problems.push(`${name}: ${items(doc).length} list items, then ${items(markdown).length}`);
   return problems;
 }
 

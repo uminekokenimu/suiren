@@ -923,3 +923,35 @@ describe("lists written as JSON and Mermaid write them (DD-116)", () => {
     }
   });
 });
+
+describe("checkDiagram: a step across lanes is a step of each lane it covers (DD-124)", () => {
+  const HEAD = "swimlane\nS = Sales\nL = Legal\nC = Cust\n";
+  const kinds = (body) => checkDiagram(HEAD + body).map((f) => f.kind);
+
+  it("finds nothing in a diagram that is right", () => {
+    assert.deepStrictEqual(kinds("S: (Go) --> S+L: Review --> C: ((End))\nS+L: Review --> C: ((End))\n"), []);
+  });
+
+  it("finds a name spelled another way in a lane it covers, not only in its home lane", () => {
+    const findings = checkDiagram(HEAD + "S: (Go) --> S+L: Review --> C: ((End))\nS: (Go) --> L: review --> C: ((End))\n");
+    const similar = findings.filter((f) => f.kind === "similar-names");
+    assert.strictEqual(similar.length, 1);
+    assert.match(similar[0].message, /in lane L/);
+    assert.deepStrictEqual(similar[0].nodes, ["S:Review", "L:review"]);
+    const variant = checkDiagram(HEAD + "S: (Go) --> S+L: Reveiw --> C: ((End))\nS: (Go) --> L: Review --> C: ((End))\n", { locale: "ja" }).filter((f) => f.kind === "variant-names");
+    assert.strictEqual(variant.length, 1);
+    assert.match(variant[0].message, /レーン L の/);
+  });
+
+  it("names a step across lanes with all its lanes, in English and in Japanese", () => {
+    const body = "S: (Go) --> S+L: Review\nC: ((End))\n";
+    const out = (locale) => checkDiagram(HEAD + body, { locale }).find((f) => f.kind === "no-way-out").message;
+    assert.strictEqual(out("en"), "'Review' in lane S+L (Sales+Legal) leads nowhere; mark an end as ((Name))");
+    assert.match(out("ja"), /^レーン S\+L（「Sales\+Legal」）の「Review」から/);
+  });
+
+  it("reports two steps across the same lanes once, not once per lane", () => {
+    const findings = checkDiagram(HEAD + "S: (Go) --> S+L: Review --> C: ((End))\nS: (Go) --> S+L: review --> C: ((End))\n");
+    assert.strictEqual(findings.filter((f) => f.kind === "similar-names").length, 1);
+  });
+});

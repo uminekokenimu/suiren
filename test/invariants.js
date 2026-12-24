@@ -163,6 +163,13 @@ export function checkLayout(result, options = {}) {
         if (own && shaped && isStub) continue;
         // Arrows may cross other steps' fork/join bars vertically (DD-036)
         if (!own && node.type === "parallel" && p.x === q.x) continue;
+        if (node.parts) {
+          // A step across lanes that are not neighbours (DD-124): its solid parts are boxes, and
+          // an arrow may cross its thin parts upright only
+          if (solidBoxes(node, own ? 1 : 0).some((b) => segmentEntersBox(p, q, b))) problems.push(`edge through node: ${name} / ${node.id}`);
+          if (bandBoxes(node).some((b) => segmentEntersBox(p, q, b) && (p.x !== q.x || own))) problems.push(`edge along or onto a thin part: ${name} / ${node.id}`);
+          continue;
+        }
         if (segmentEntersBox(p, q, box(node, own ? 1 : 0))) {
           problems.push(`edge through node: ${name} / ${node.id}`);
         }
@@ -187,6 +194,7 @@ export function checkLayout(result, options = {}) {
 
   problems.push(...phaseProblems(result));
   problems.push(...groupProblems(result));
+  problems.push(...spanProblems(result));
 
   // Edges never share a segment, except arrows merging into the same node
   // and fan-out bundles
@@ -297,17 +305,107 @@ function groupProblems(result) {
   return problems;
 }
 
+/** The solid parts of a step across lanes that are not neighbours (DD-124), as boxes, shrunk by `inset` */
+function solidBoxes(node, inset = 0) {
+  return node.parts.map((p) => ({ left: p.x + inset, right: p.x + p.width - inset, top: p.y + inset, bottom: p.y + p.height - inset }));
+}
+
+/** The stretch between its boxes, where the tie is drawn (DD-124); arrows cross it upright only */
+function bandBoxes(node) {
+  return node.joins.map((b) => ({ left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height }));
+}
+
+/**
+ * Steps across lanes, in flow space: the box covers the line of every lane
+ * it covers and reaches out of none of them; no step of a covered lane
+ * stands on its row (its cells are its own); an arrow between it and a step
+ * of a covered lane meets it in the part over that lane, unless it shares
+ * its end with another arrow (a trunk) or the step is a fork/join bar. That no box lies
+ * over it and no arrow runs through it the general rules check.
+ */
+function spanProblems(result) {
+  const problems = [];
+  const laneOf = (id) => id.slice(0, id.indexOf(":"));
+  for (const wide of result.nodes.filter((n) => n.lanes)) {
+    const b = box(wide);
+    const covered = wide.lanes.map((alias) => result.lanes.find((l) => l.alias === alias));
+    if (covered.some((l) => !l)) {
+      problems.push(`step across lanes over a lane that is not drawn: ${wide.id}`);
+      continue;
+    }
+    // Lanes that are not neighbours (DD-124): a solid part over every lane of the step, none over a lane in between
+    const solid = wide.parts ? solidBoxes(wide) : [b];
+    const reach = result.lanes.filter((l) => l.x + l.width > covered[0].x && l.x < covered[covered.length - 1].x + covered[covered.length - 1].width);
+    for (const l of reach.filter((l) => !wide.lanes.includes(l.alias))) {
+      if (solid.some((s) => s.left < l.x + l.width - 0.5 && s.right > l.x + 0.5)) problems.push(`solid part over a lane in between: ${wide.id} / ${l.alias}`);
+    }
+    for (const l of covered) {
+      if (!solid.some((s) => s.left < l.x + l.width && s.right > l.x)) problems.push(`step across lanes misses a lane: ${wide.id} / ${l.alias}`);
+      // The line of a lane (not always its middle, DD-074): where most of its steps of one lane stand;
+      // the middle of the columns of a grid (DD-033), which stand around it at equal numbers
+      // A record may stand beside its step (DD-048): records count only in a lane of records
+      const own = result.nodes.filter((n) => !n.lanes && n.type !== "parallel" && laneOf(n.id) === l.alias);
+      const steps = own.some((n) => n.type !== "datastore" && n.type !== "document") ? own.filter((n) => n.type !== "datastore" && n.type !== "document") : own;
+      const count = new Map();
+      for (const n of steps) count.set(Math.round(n.x), (count.get(Math.round(n.x)) ?? 0) + 1);
+      const most = Math.max(...count.values());
+      const tied = [...count].filter(([, c]) => c === most).map(([x]) => x);
+      const line = tied.length === 0 ? undefined : tied.reduce((sum, x) => sum + x, 0) / tied.length;
+      // A solid part over one lane stands on a line of its steps, a grid's middle included
+      const onStep = wide.parts !== undefined && own.some((n) => solid.some((s) => s.left < n.x && s.right > n.x));
+      if (line !== undefined && !onStep && !solid.some((s) => s.left < line && s.right > line)) problems.push(`step across lanes leaves the middle of a lane free: ${wide.id} / ${l.alias}`);
+    }
+    if (b.left < covered[0].x - 0.5 || b.right > covered[covered.length - 1].x + covered[covered.length - 1].width + 0.5) problems.push(`step across lanes reaches out of its lanes: ${wide.id}`);
+    for (const other of result.nodes) {
+      if (other === wide || !reach.some((l) => l.alias === laneOf(other.id))) continue;
+      const o = box(other);
+      if (o.top < b.bottom && o.bottom > b.top) problems.push(`step on the row of a step across lanes: ${other.id} / ${wide.id}`);
+    }
+    for (const edge of result.edges) {
+      for (const [end, otherId] of [["from", edge.target], ["to", edge.source]]) {
+        if ((end === "from" ? edge.source : edge.target) !== wide.id || otherId === wide.id) continue;
+        if (wide.parts && !solid.some((s) => edge[end].x >= s.left - 0.5 && edge[end].x <= s.right + 0.5)) problems.push(`arrow meets a thin part: ${edge.source} -> ${edge.target}`);
+        // Another step across lanes: over any lane that both cover
+        const otherNode = result.nodes.find((n) => n.id === otherId);
+        const parts = covered.filter((l) => (otherNode.lanes ?? [laneOf(otherId)]).includes(l.alias));
+        // A fork/join bar stands on no lane's line; arrows that leave on one trunk or merge into one
+        // (a list, DD-033) meet the box where their trunk does
+        const shared = result.edges.some((other) => other !== edge && (end === "from" ? other.source : other.target) === wide.id && Math.abs(other[end].x - edge[end].x) < 0.5 && Math.abs(other[end].y - edge[end].y) < 0.5);
+        if (parts.length === 0 || shared || otherNode.type === "parallel") continue;
+        // A solid part that two other arrows meet already may have no port left for it (every port is offered then)
+        const busy = (lane) => {
+          const part = solid.find((s) => s.left < lane.x + lane.width && s.right > lane.x);
+          const ends = result.edges.flatMap((e) => [e.source === wide.id && e !== edge ? e.from : null, e.target === wide.id && e !== edge ? e.to : null]).filter(Boolean);
+          return part !== undefined && ends.filter((p) => p.x >= part.left - 0.5 && p.x <= part.right + 0.5).length >= 2;
+        };
+        if (wide.parts && parts.some(busy)) continue;
+        const x = edge[end].x;
+        if (!parts.some((lane) => x >= lane.x - 0.5 && x <= lane.x + lane.width + 0.5)) problems.push(`arrow meets a step across lanes outside the part over its lane: ${edge.source} -> ${edge.target}`);
+      }
+    }
+  }
+  return problems;
+}
+
 /**
  * Turns a layout with horizontal lanes back into flow space (x and y
  * swapped), so the same invariants apply.
  */
 function toFlow(r) {
   const point = (p) => ({ x: p.y, y: p.x });
+  const turn = (p) => ({ ...p, x: p.y, y: p.x, width: p.height, height: p.width });
   return {
     ...r,
     orientation: "vertical",
     lanes: r.lanes.map((l) => ({ ...l, x: l.y, width: l.height })),
-    nodes: r.nodes.map((n) => ({ ...n, x: n.y, y: n.x, width: n.height, height: n.width })),
+    nodes: r.nodes.map((n) => ({
+      ...n,
+      x: n.y,
+      y: n.x,
+      width: n.height,
+      height: n.width,
+      ...(n.parts ? { parts: n.parts.map(turn), joins: n.joins.map(turn) } : {}),
+    })),
     edges: r.edges.map((e) => ({
       ...e,
       from: point(e.from),
@@ -589,7 +687,8 @@ export function layoutProblems(result, options = {}) {
   }
   const laneOf = new Map(lanes.map((l) => [l.alias, l]));
   for (const n of nodes) {
-    if (n.type === "parallel") continue;
+    // A step across lanes reaches over all of them (spanProblems)
+    if (n.type === "parallel" || n.lanes) continue;
     const alias = n.id.slice(0, n.id.indexOf(":"));
     const l = laneOf.get(alias);
     if (!l) {
@@ -655,7 +754,7 @@ function stepTextProblems(result) {
   for (const n of nodes) {
     if (n.noteLines === undefined) continue;
     if (n.type === "parallel") problems.push(`bar with a note: ${n.id}`);
-    if (!(n.textWidth > 0 && n.textWidth <= n.width)) problems.push(`text block of ${n.id} (${n.textWidth}) wider than its step (${n.width})`);
+    if (!(n.textWidth > 0 && n.textWidth <= Math.min(n.width, ...(n.parts ?? []).map((p) => p.width)))) problems.push(`text block of ${n.id} (${n.textWidth}) wider than its step (${n.width})`);
     if (n.noteLines.length !== (n.notes ?? []).length || n.noteLines.some((lines) => lines.length === 0)) problems.push(`note of ${n.id} drawn without its paragraphs`);
   }
   // Numbers (DD-079): 1, 2, 3, ... in the order of the steps, only on the steps of the work; none on a removed step of a difference (DD-090)

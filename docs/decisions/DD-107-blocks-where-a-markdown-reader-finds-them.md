@@ -142,9 +142,77 @@ reading of the result.
     line, the sync applied the insertion first and the rewrite of the region then took
     the new lines away, leaving a stray `<!-- suiren:end -->`; the rewrite now goes first.
     A region rewritten on the document's first line kept the byte order mark on each of
-    its lines; it stays on the first alone. Of 30,000 sweep documents, 13 failed before
-    and 1 after: a region outside the block's containers (a list item's block, then the
-    region at the top) is still taken and written into them, which can turn the lines
-    after it into the item's (an indented fence becomes a block). Refusing such a region
-    changed 18 of 6,000 documents that work today, so it is left open.
-
+    its lines; it stays on the first alone.
+18. **A region outside its block's containers**: a region right after a block that
+    stands outside the block's quote or list item (or in one of its own) is written into
+    the block's, where the image belongs, when the lines after it stay what they are:
+    the blocks, the code, the lines of HTML, and the markers, and every text, heading,
+    code, HTML, table, and break in as many quotes and list items. A region also ends
+    the containers it stands outside of, so taken into them it would leave them open for
+    the lines after it: an indented fence at the top became a block of the item,
+    indented code its text, ` text` its second paragraph, and, the other way round, a
+    block in the item that a region opened became code. Such a region is rewritten where
+    it stands, as one that has the block's name is (it is the block's by its name from
+    then on, so a second run changes nothing). The sync reads the lines after the region
+    both ways, with the containers that the region leaves open and with the block's, up
+    to where both readings are in one state. Keeping what a line is weighs more than
+    keeping how deep it stands; where the region's own place keeps no more than the
+    block's containers do (the two markers of a region stand in different containers),
+    it is written into the block's. Two lists that join, their items as deep as before,
+    are no reason to leave it outside. A region of the block's own name is always
+    rewritten in the marks of its begin marker: with its lines in different containers,
+    a block after it can still be lost or added and text can change its depth
+    (`docs/TODO.md`, row 3). A list item's mark on that line is written once, and the
+    other lines go on with the item by its indentation; a quote's mark stands on every
+    line. (With the item's mark on every line one item became three, and the numbers of
+    the items after it moved.) Refusing the region instead, with a new one in the
+    block's containers, left the image of the old name in the document and changed
+    documents that were in order. A sweep of its own (`markdownRegionProblems`) holds
+    the depths to markdown-it's.
+19. **Setext underlines**: a line of `=` or of `-` of any length, at most three spaces
+    in, that goes on with a paragraph inside its containers makes the paragraph a
+    heading and ends it, so the next line (`</pre>`) may start an HTML block that holds
+    a fence. A lazy line is no underline (`> word`, then `===` without the `>`, is still
+    the paragraph). A table (the line under its head has a `|`) takes none here: under
+    it such a line is a row. Nor does a paragraph that begins with a link reference
+    definition, read as CommonMark reads it; read as markdown-it does (item 21), the
+    text after the definition is a paragraph of its own and takes one.
+20. **A mark behind a tab after a quote's paragraph**: `> x`, then a tab (or four
+    spaces) and `>` alone, is a lazy line to CommonMark; markdown-it takes the mark for
+    the quote's and ends the paragraph, and after a quote in a quote it does so with any
+    block's start (`>>word`, then a tab and `*`). A line that may not interrupt a
+    paragraph (`</pre>`) then starts an HTML block for the one reader and not for the
+    other. The finder keeps what such a reader has open beside its own reading, and a
+    block that this HTML would hold is told with the message of item 3, up to the blank
+    line that ends it; a block that both readers find is drawn, save after a chain of such
+    marks, where it may be told. A `>` behind a tab while a script or a comment is open
+    in the quote is not covered (`docs/TODO.md`, row 5). The sweep
+    writes underlines and such marks after its lines of text.
+21. **Link reference definitions**: markdown-it takes `[a]: /u` away as soon as it has
+    read it, so the next line follows no paragraph: a line that is one HTML tag alone
+    (`</span>`) starts an HTML block that holds a fence right after it. To CommonMark
+    the paragraph stays open until it ends, the tag is its text, and the fence is a
+    block. A document with a definition is therefore read both ways, as a whole, and
+    only a block that both readings have, with the same source, is drawn; one that a
+    single reading has is told, with the reason of the other reading (text in an HTML
+    block), or, where that one has it in code or sees nothing of it, with a message that
+    names the definition. A marker of the sync that one of them has in code or HTML is
+    none. What a definition is follows markdown-it: the label, the target (bare or in
+    `<>`), and the title in its three forms, each perhaps on the next line, a label or a
+    title over several, in quotes and items and as lazy lines; `[a]:` alone, text after
+    the title, or a target it makes no link of (`javascript:`) is text. Two cases are
+    read otherwise: a target that ends in a backslash takes no title from the next line
+    in markdown-it, and one whose scheme is written with an HTML entity is not seen as
+    unsafe. In a paragraph that begins with a definition the CommonMark reading takes no
+    underline (item 19), although CommonMark takes one after further text: such blocks,
+    which markdown-it has, stay drawn. The sweep writes definitions and near misses
+    before its fences.
+22. **Blank is spaces and tabs alone**: a line of an ideographic space (U+3000, typed
+    easily in Japanese text), a no-break space, or any other such character is text to
+    CommonMark and markdown-it: it ends no HTML block and no paragraph, an item that
+    holds it is not empty, and a fence with it behind is no closing fence. The finder
+    and the sync read indentation and blank lines so everywhere; a region behind such a
+    line is not right after its block, and the line stays in the document. Two places
+    take any space, as markdown-it does: between the words after a fence (`~~~swimlane`,
+    U+3000, and a name), and in an HTML tag. A marker of the sync may have any space
+    behind it: the line is an HTML block with it too. The sweeps write such lines.

@@ -67,7 +67,7 @@ describe("one rule for every option (DD-108)", () => {
       [{ limits: { nodes: 2.5 } }, "Option 'limits.nodes' must be a whole number of 1 or more, got 2.5"],
       [{ limits: 5 }, "Option 'limits' must be an object of lanes, nodes, edges, work, got 5"],
       [{ colors: { text: 5 } }, "Option 'colors.text' must be a text that is not blank, got 5"],
-      [{ darkColors: { txt: "red" } }, `Option 'darkColors' takes laneFill, laneAltFill, headerFill, headerText, separator, nodeFill, decisionFill, terminalFill, terminalText, nodeStroke, edgeStroke, text, labelFill, link, shadow, got "txt"`],
+      [{ darkColors: { txt: "red" } }, `Option 'darkColors' takes laneFill, laneAltFill, headerFill, headerText, separator, nodeFill, decisionFill, terminalFill, terminalText, nodeStroke, edgeStroke, text, labelFill, link, shadow, spanTie, got "txt"`],
       [{ fontFamily: " " }, `Option 'fontFamily' must be a text that is not blank, got " "`],
       [{ title: 7 }, "Option 'title' must be a text, got 7"],
       [{ idPrefix: ["a"] }, "Option 'idPrefix' must be a text, got [\"a\"]"],

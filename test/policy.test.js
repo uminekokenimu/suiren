@@ -512,3 +512,55 @@ describe("the package exports the policy checks (DD-089)", () => {
     assert.strictEqual(new PolicyError(["a", "b"]).name, "PolicyError");
   });
 });
+
+describe("checkPolicy: a step across lanes belongs to every lane it covers (DD-124)", () => {
+  const SOURCE = `swimlane
+AG = Agent
+HA = Human
+OP = Operator
+AG: (Ask) --> AG: <Clear?>
+AG: <Clear?> --yes--> AG: Answer --> AG: ((End))
+AG: <Clear?> --no--> HA+OP: Joint review --> AG: ((End))
+`;
+
+  it("lets an arrow to it reach each of its lanes", () => {
+    for (const lane of ["HA", "OP"]) {
+      const [result] = check(SOURCE, { kind: "branch-to", decisions: { lanes: ["AG"] }, to: { lanes: [lane] } });
+      assert.strictEqual(result.status, "holds", lane);
+    }
+  });
+
+  it("is named with all its lanes, in any order, and passed as any of them", () => {
+    for (const name of ["HA+OP: Joint review", "OP ＋ HA: Joint review"]) {
+      const [result] = check(SOURCE, mustPass("AG: ((End))", name));
+      assert.strictEqual(result.status, "violated", name);
+      assert.deepStrictEqual(result.way.slice(-2), ["AG:Answer", "AG:End"]);
+    }
+    const [lanes] = check(SOURCE, mustPass("AG: ((End))", { lanes: ["OP"] }));
+    assert.strictEqual(lanes.status, "violated");
+  });
+
+  it("refuses it named with one of its lanes alone, as the parser does", () => {
+    for (const name of ["HA: Joint review", "OP: Joint review"]) {
+      assert.throws(
+        () => check(SOURCE, mustPass("AG: ((End))", name)),
+        (error) =>
+          error instanceof PolicyError &&
+          error.message.includes(`the step "${name}" does not name all the lanes of the step across lanes "HA+OP: Joint review"; write it as "HA+OP: Joint review"`),
+        name
+      );
+    }
+    assert.throws(() => check(SOURCE, mustPass("AG: ((End))", "AG+HA: Joint review")), PolicyError);
+  });
+
+  it("names it with all its lanes in its text, in English and in Japanese", () => {
+    const diagram = parse(SOURCE);
+    const results = checkPolicy(diagram, { rules: [mustPass("AG: ((End))", "AG: Answer")] });
+    assert.match(policyText(diagram, results), /Human \+ Operator: Joint review/);
+    assert.match(policyText(diagram, results, { locale: "ja" }), /Human＋Operator：Joint review/);
+  });
+
+  it("still finds no step of that name in a lane it does not cover", () => {
+    assert.throws(() => check(SOURCE, mustPass("AG: ((End))", "AG: Joint review")), PolicyError);
+  });
+});

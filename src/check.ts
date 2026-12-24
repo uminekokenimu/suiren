@@ -77,6 +77,11 @@ const ARROW_IN_NAME =
 /** An arrow that points back, from {@link ARROW_IN_NAME} */
 const BACK_ARROW = /^(?:<|←)/;
 
+/** The lanes of a step as written before its name: all of them for a step across lanes (DD-124) */
+function lanesOf(node: { readonly lane: string; readonly lanes?: readonly string[] }): string {
+  return (node.lanes ?? [node.lane]).join("+");
+}
+
 /**
  * The arrow of this DSL nearest to one of another notation (DD-083): the
  * same line style, and "---" for a line without a head.
@@ -841,40 +846,52 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
   const laneName = new Map(result.lanes.map((l) => [l.alias, l.displayName]));
   const findings: CheckFinding[] = [];
 
-  /** Steps of one lane under one key, in source order */
-  const grouped = (key: (label: string) => string): typeof result.nodes[] => {
-    const groups = new Map<string, typeof result.nodes>();
+  /**
+   * Steps of one lane under one key, in source order; a step across lanes
+   * (DD-124) is a step of each lane it covers, and the same steps found in
+   * two of its lanes are one finding
+   */
+  const grouped = (key: (label: string) => string): { lane: string; nodes: typeof result.nodes }[] => {
+    const groups = new Map<string, { lane: string; nodes: typeof result.nodes }>();
     for (const node of result.nodes) {
-      const k = `${node.lane}:${key(node.label)}`;
-      groups.set(k, [...(groups.get(k) ?? []), node]);
+      for (const lane of node.lanes ?? [node.lane]) {
+        const k = `${lane}:${key(node.label)}`;
+        groups.set(k, { lane, nodes: [...(groups.get(k)?.nodes ?? []), node] });
+      }
     }
-    return [...groups.values()].filter((g) => g.length > 1);
+    const seen = new Set<string>();
+    return [...groups.values()].filter((g) => {
+      const ids = g.nodes.map((n) => n.id).join("\n");
+      if (g.nodes.length < 2 || seen.has(ids)) return false;
+      seen.add(ids);
+      return true;
+    });
   };
   const quoted = (nodes: typeof result.nodes): string => w.names(nodes.map((n) => n.label));
-  for (const nodes of grouped(lookAlikeKey)) {
+  for (const { lane, nodes } of grouped(lookAlikeKey)) {
     const width = new Set(nodes.map((n) => sameNameKey(n.label))).size === 1;
     findings.push({
       severity: "warning",
       kind: "similar-names",
-      message: w.similarNames(quoted(nodes), nodes[0].lane, width, nodes.length),
+      message: w.similarNames(quoted(nodes), lane, width, nodes.length),
       ...nodeAt.get(nodes[1].id),
       nodes: nodes.map((n) => n.id),
     });
   }
   // One name spelled two ways (DD-068): steps that are not already the same to the eye
-  const variants: (typeof result.nodes)[] = grouped(variantKey).map((nodes) => nodes.filter((n, i) => nodes.findIndex((o) => lookAlikeKey(o.label) === lookAlikeKey(n.label)) === i));
+  const variants = grouped(variantKey).map(({ lane, nodes }) => ({ lane, nodes: nodes.filter((n, i) => nodes.findIndex((o) => lookAlikeKey(o.label) === lookAlikeKey(n.label)) === i) }));
   // and names in which two neighbors changed places
-  for (const nodes of grouped((label) => Array.from(lookAlikeKey(label)).sort().join(""))) {
+  for (const { lane, nodes } of grouped((label) => Array.from(lookAlikeKey(label)).sort().join(""))) {
     nodes.forEach((a, i) => {
-      for (const b of nodes.slice(i + 1)) if (swapped(lookAlikeKey(a.label), lookAlikeKey(b.label))) variants.push([a, b]);
+      for (const b of nodes.slice(i + 1)) if (swapped(lookAlikeKey(a.label), lookAlikeKey(b.label))) variants.push({ lane, nodes: [a, b] });
     });
   }
-  for (const nodes of variants) {
+  for (const { lane, nodes } of variants) {
     if (nodes.length < 2) continue;
     findings.push({
       severity: "note",
       kind: "variant-names",
-      message: w.variantNames(quoted(nodes), nodes[0].lane, nodes.length),
+      message: w.variantNames(quoted(nodes), lane, nodes.length),
       ...nodeAt.get(nodes[1].id),
       nodes: nodes.map((n) => n.id),
     });
@@ -896,7 +913,8 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
   }
 
   for (const lane of result.lanes) {
-    if (result.nodes.some((n) => n.lane === lane.alias)) continue;
+    // A step across lanes is in every lane it covers
+    if (result.nodes.some((n) => n.lane === lane.alias || n.lanes?.includes(lane.alias))) continue;
     findings.push({
       severity: "warning",
       kind: "empty-lane",
@@ -939,14 +957,14 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
   const laneWritten = new Set(locations.mentions.filter((m) => m.laneWritten).map((m) => m.id));
   for (const node of result.nodes) {
     const at = { ...nodeAt.get(node.id), nodes: [node.id] };
-    const step = w.step(node.label, node.lane);
+    const step = w.step(node.label, lanesOf(node));
     const arrow = [...node.label.matchAll(new RegExp(ARROW_IN_NAME.source, "g"))].find((m) => aliases.has(m[2]));
     if (arrow) {
       // "ーー＞" is read as an arrow (the parser, DD-065), but not right after kana
       const kana = WIDE_ARROW_AFTER_KANA.test(arrow[1]);
       const nearest = nearestArrow(arrow[1]);
       // An arrow that points back: the line turned round (DD-083)
-      const turned = `${node.label.slice(arrow.index + arrow[1].length).trim()} ${nearest} ${node.lane}: ${node.label.slice(0, arrow.index).trim()}`;
+      const turned = `${node.label.slice(arrow.index + arrow[1].length).trim()} ${nearest} ${lanesOf(node)}: ${node.label.slice(0, arrow.index).trim()}`;
       const or: ArrowOr = nearest === "---" ? "arrow" : /^(?:={2,}|\.{2,})$/.test(arrow[1]) ? "line" : null;
       findings.push({
         severity: "warning",
@@ -989,15 +1007,15 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
     if (!step || !aliases.has(step[1])) continue;
     const [from, to] = [nodeById.get(edge.from)!, nodeById.get(edge.to)!];
     const arrow = ARROW_OF[edge.line ?? "solid"];
-    const [fromStep, toStep] = [w.step(from.label, from.lane), w.step(to.label, to.lane)];
+    const [fromStep, toStep] = [w.step(from.label, lanesOf(from)), w.step(to.label, lanesOf(to))];
     const place = labeledArrowAt(lines, locations.mentions, edge.from, edge.to, edge.label!);
     findings.push({
       severity: "warning",
       kind: "looks-like-step",
       message:
         edge.heads === "both"
-          ? w.stepLabelBoth(fromStep, toStep, edge.label!, `${edge.label} ${arrow} ${from.lane}: ${from.label}`, `${edge.label} ${arrow} ${to.lane}: ${to.label}`)
-          : w.stepLabelOne(fromStep, toStep, edge.label!, arrow.slice(0, 2), `${from.lane}: ${from.label} ${arrow} ${edge.label} ${edge.heads === "none" ? "---" : arrow} ${to.lane}: ${to.label}`),
+          ? w.stepLabelBoth(fromStep, toStep, edge.label!, `${edge.label} ${arrow} ${lanesOf(from)}: ${from.label}`, `${edge.label} ${arrow} ${lanesOf(to)}: ${to.label}`)
+          : w.stepLabelOne(fromStep, toStep, edge.label!, arrow.slice(0, 2), `${lanesOf(from)}: ${from.label} ${arrow} ${edge.label} ${edge.heads === "none" ? "---" : arrow} ${lanesOf(to)}: ${to.label}`),
       ...(place ? { line: place.line, column: place.column } : nodeAt.get(edge.from)),
       nodes: [edge.from, edge.to],
     });
@@ -1033,7 +1051,7 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
     findings.push({
       severity: "note",
       kind: "unlabeled-branch",
-      message: w.unlabeledBranch(from.label, from.lane, w.step(to.label, to.lane)),
+      message: w.unlabeledBranch(from.label, from.lane, w.step(to.label, lanesOf(to))),
       ...(arrowBetween(lines, locations.mentions, edge.from, edge.to, (a, text) => a.label === null && !text.slice(a.start, a.end).endsWith("---")) ?? nodeAt.get(edge.from)),
       nodes: [edge.from, edge.to],
     });
@@ -1051,7 +1069,7 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
         decision.lane,
         [...new Set(group.ways.map((way) => way.label))],
         group.ways.length,
-        to.map((id) => w.step(nodeById.get(id)!.label, nodeById.get(id)!.lane)),
+        to.map((id) => w.step(nodeById.get(id)!.label, lanesOf(nodeById.get(id)!))),
         to.length === 1
       ),
       ...(answerAt(lines, locations.mentions, group) ?? nodeAt.get(group.decision)),
@@ -1061,7 +1079,7 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
 
   // A loop that nothing leaves (DD-085): at the step of the loop written first
   for (const loop of closedLoops(result.nodes.map((n) => n.id), arrows)) {
-    const named = loop.slice(0, 3).map((id) => w.step(nodeById.get(id)!.label, nodeById.get(id)!.lane));
+    const named = loop.slice(0, 3).map((id) => w.step(nodeById.get(id)!.label, lanesOf(nodeById.get(id)!)));
     findings.push({
       severity: "note",
       kind: "closed-loop",
@@ -1072,7 +1090,7 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
   }
 
   for (const node of result.nodes) {
-    const where = w.where(node.label, node.lane, laneName.get(node.lane)!);
+    const where = w.where(node.label, lanesOf(node), (node.lanes ?? [node.lane]).map((l) => laneName.get(l)!).join("+"));
     if (!hasIn.has(node.id) && !MAY_START.has(node.type)) {
       findings.push({ severity: "note", kind: "no-way-in", message: w.noWayIn(where), ...nodeAt.get(node.id), nodes: [node.id] });
     }
@@ -1254,7 +1272,7 @@ export function fixesOf(source: string, options: CheckOptions = {}): (finding: C
         const after = node.label.slice(arrow.index + arrow[1].length).trim();
         const indent = /^\s*/.exec(line)![0];
         const eol = source.includes("\r\n") ? "\r\n" : "\n";
-        const turned = `${after} ${nearestArrow(arrow[1])} ${node.lane}: ${before}`;
+        const turned = `${after} ${nearestArrow(arrow[1])} ${lanesOf(node)}: ${before}`;
         const edit = inName(m, 0, m.nameEndColumn - m.nameColumn, `${before}${eol}${indent}${turned}`);
         // The arrows as they were, with the step under its own name
         const expected = (graph: typeof result, id: string, name: string): string[] => graph.edges.map((e) => `${e.from === id ? name : e.from}>${e.to === id ? name : e.to}`);

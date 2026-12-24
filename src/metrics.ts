@@ -293,6 +293,12 @@ export interface Metrics {
   readonly wrapEm: number;
   /** Distance between lines of wrapped text in px */
   readonly lineHeight: number;
+  /**
+   * Vertical lanes: the width in em at which the name of each step across
+   * lanes wraps, the width of its box (DD-124); absent before the lanes are
+   * placed, and for horizontal lanes, where the box is no wider than a step
+   */
+  readonly spanWrapEm?: ReadonlyMap<string, number>;
   /** Wrapped lines per text, shared by all passes of one layout */
   readonly lineCache: Map<string, string[]>;
   /** Height of the tallest node in each row (rows with taller nodes grow) */
@@ -470,14 +476,15 @@ function numberPrefixEm(number: number, bold: boolean, text: TextMeasureOptions)
 export function nodeLines(node: Node, m: Metrics): string[] {
   if (node.type === "parallel") return [node.label];
   const number = m.numbers.get(node.id);
-  const key = `${node.type === "decision" ? "d" : "n"}|${m.wrapEm}|${node.marked ? "b" : ""}|${number ?? ""}|${node.label}`;
+  const wrapEm = (node.lanes && m.spanWrapEm?.get(node.id)) || m.wrapEm;
+  const key = `${node.type === "decision" ? "d" : "n"}|${wrapEm}|${node.marked ? "b" : ""}|${number ?? ""}|${node.label}`;
   let lines = m.lineCache.get(key);
   if (!lines) {
     const options = nameText(node, m);
     const prefix = number === undefined ? 0 : numberPrefixEm(number, node.marked === true, m.text);
     // The number takes room from every line, so that it never stands alone on
     // one; at a tiny wrap width half of it is left, or nothing would wrap at all
-    const em = Math.max(m.wrapEm / 2, m.wrapEm - prefix);
+    const em = Math.max(wrapEm / 2, wrapEm - prefix);
     lines = node.type === "decision" ? decisionLines(node.label, em, prefix, options, m) : wrapText(node.label, em, options);
     m.lineCache.set(key, lines);
   }
@@ -716,11 +723,29 @@ export function headerHeightFor(lanes: ParseResult["lanes"], m: Metrics): number
 export function nodeSize(node: Node, m: Metrics): { width: number; height: number } {
   const uniform = m.uniformSizes?.get(sizeFamily(node.type));
   if (uniform) return uniform;
+  // A step across lanes wrapped at its box's width keeps the width of a
+  // step wrapped as usual: that is what it adds beside its outer lanes' lines (DD-124)
+  if (node.lanes && m.spanWrapEm?.has(node.id)) return { width: shapeSize(node, { ...m, spanWrapEm: undefined }).width, height: shapeSize(node, m).height };
   const size = shapeSize(node, m);
   // Flow space of horizontal lanes (DD-043): across the flow is down the
   // page. A bar lies across the flow in either orientation, so it keeps its
   // flow-space shape
   return m.transposed && node.type !== "parallel" ? { width: size.height, height: size.width } : size;
+}
+
+/**
+ * The width in em at which the name of a step across lanes wraps in its
+ * box (DD-124): the box's width less the padding and the sides of a
+ * subprocess; never narrower than a step's names wrap.
+ *
+ * @param node - A step across lanes
+ * @param boxWidth - The width of its box, across the flow, in px
+ * @param m - Layout metrics
+ * @returns The width to wrap its name at, in em
+ */
+export function spanWrapWidth(node: Node, boxWidth: number, m: Metrics): number {
+  const sides = node.type === "subprocess" ? 2 * Math.round(SUBPROCESS_SIDE * (m.fontSize / DEFAULT_FONT_SIZE)) : 0;
+  return Math.max(m.wrapEm, (boxWidth - 2 * m.nodePadding - sides) / m.fontSize);
 }
 
 /**

@@ -233,6 +233,17 @@ describe("the diagrams in the documents (DD-072)", () => {
     }
   });
 
+  it("show work done together as the sample it names, with one step across lanes (DD-124)", async () => {
+    const { findSwimlaneBlocks, parse } = await import("../dist/index.js");
+    const cookbook = readFileSync(join(root, "docs/COOKBOOK.md"), "utf8");
+    const joint = findSwimlaneBlocks(cookbook).find((block) => block.name === "cookbook-joint");
+    const sample = readFileSync(join(root, "examples/business/contract-review.swim"), "utf8");
+    assert.strictEqual(joint?.source.trimEnd(), sample.replace(/^swimlane\n/, "").trimEnd());
+    const across = parse(sample).nodes.filter((n) => n.lanes);
+    assert.deepStrictEqual(across.map((n) => n.lanes.join("+")), ["S+L+F", "L+F"]);
+    assert.match(readFileSync(join(root, "docs/diagrams/cookbook-joint.svg"), "utf8"), /class="suiren-node-group suiren-span"/);
+  });
+
   it("show the plan of an agent as the sample it names, and the commands as they print (DD-096)", async () => {
     const { findSwimlaneBlocks } = await import("../dist/index.js");
     const cookbook = readFileSync(join(root, "docs/COOKBOOK.md"), "utf8");

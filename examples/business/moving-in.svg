@@ -7,6 +7,7 @@
     </marker>
   </defs>
   <g class="suiren-title" aria-hidden="true">
+    <rect class="suiren-title-band" x="-126" y="-49" width="2277" height="51" fill="#ffffff" />
     <text class="suiren-title-text" x="-114" y="-17.85" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="19" font-weight="bold" fill="#1f2328">転入の手続き（市民が窓口を回る：住民登録、国民健康保険、児童手当、転校）</text>
   </g>
   <!-- Lane: 市民 -->

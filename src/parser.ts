@@ -62,6 +62,12 @@ interface ParseWording {
   readonly listNotClosed: string;
   readonly noLanes: string;
   readonly barText: (step: string, note: boolean) => string;
+  /** A step written across lanes with a lane twice */
+  readonly spanTwice: (alias: string) => string;
+  /** A step across lanes in a shape that cannot lie across lanes */
+  readonly spanShape: (step: string, shape: NodeType) => string;
+  /** A step across lanes written elsewhere with only some of its lanes, or with another set that shares a lane */
+  readonly spanLanes: (step: string, first: string, firstLine: number, here: string) => string;
   /** The hints of {@link syntaxHint}, without their parentheses */
   readonly hint: {
     readonly fence: string;
@@ -114,6 +120,11 @@ const EN: ParseWording = {
   listNotClosed: "List is not closed: end it with a line starting with '}'",
   noLanes: "No lane definitions found",
   barText: (step, note) => `Node '${step}' is a fork/join bar, which ${note ? "shows no note" : "cannot be marked"}`,
+  spanTwice: (alias) => `Lane '${alias}' is written twice in the lanes of the step`,
+  spanShape: (step, shape) =>
+    `Node '${step}' is a ${shape} and cannot lie across lanes (a step across lanes is a plain step, a subprocess, a data store or a document)`,
+  spanLanes: (step, first, firstLine, here) =>
+    `Step '${step}' is written across '${first}' on line ${firstLine} and with '${here}' here; write all its lanes here too ('${first}: ${step}'), or give one of the two steps another name`,
   hint: {
     fence: "a code fence belongs to Markdown; a .swim file holds the diagram alone, without the fence",
     headerPlace: "'swimlane' and its words stand on the first line, with only comments before it",
@@ -185,6 +196,11 @@ const JA: ParseWording = {
   listNotClosed: "リストが閉じていません。「}」で始まる行で閉じてください",
   noLanes: "レーンが定義されていません",
   barText: (step, note) => `ステップ「${step}」は並列の開始・合流なので、${note ? "注記は表示されません" : "強調できません"}`,
+  spanTwice: (alias) => `レーン「${alias}」がステップのレーンに 2 回書かれています`,
+  spanShape: (step, shape) =>
+    `ステップ「${step}」は${SHAPE_JA[shape]}なので、複数のレーンにまたがれません（またがれるのは普通のステップ、サブプロセス、データストア、帳票です）`,
+  spanLanes: (step, first, firstLine, here) =>
+    `ステップ「${step}」は ${firstLine} 行目で「${first}」にまたがって書かれていますが、ここでは「${here}」と書かれています。ここにも「${first}: ${step}」とすべてのレーンを書くか、2 つのステップの一方に別の名前を付けてください`,
   hint: {
     fence: "コードフェンスは Markdown のものです。.swim ファイルには、フェンスを付けずに図だけを書きます",
     headerPlace: "「swimlane」とその語は 1 行目に書きます。その前に書けるのはコメントだけです",
@@ -219,6 +235,8 @@ const ALIAS = "[A-Za-z_][A-Za-z0-9_]*";
 const LANE_PATTERN = new RegExp(`^(${ALIAS})\\s*[=＝]\\s*(.+)$`);
 /** A node reference: "ALIAS: Name" */
 const NODE_PATTERN = new RegExp(`^(${ALIAS})\\s*:\\s*(.+)$`);
+/** A step across lanes: "S+L+C: Name" ("+" or "＋", the colon in either width); read so only when every part is a defined alias */
+const SPAN_PATTERN = new RegExp(`^(${ALIAS}(?:\\s*[+＋]\\s*${ALIAS})+)\\s*[:：]\\s*(.+)$`);
 /** The same with the colon typed in full width, read so after a defined lane's alias (DD-065) */
 const WIDE_NODE_PATTERN = new RegExp(`^(${ALIAS})\\s*：\\s*(.+)$`);
 /**
@@ -369,7 +387,24 @@ interface NodeRef {
   readonly nameColumn: number;
   /** Whether the lane's alias is written in the reference */
   readonly laneWritten: boolean;
+  /** The lanes of a step written across lanes ("S+L: Name"), as written; `lane` is the first */
+  readonly lanes?: readonly string[];
 }
+
+/** A step written across lanes: its lanes as written (the first is its home) and where first so written */
+interface SpanWritten {
+  readonly lanes: readonly string[];
+  readonly line: number;
+  readonly column: number;
+}
+
+/** The key of a step across lanes: one of its lanes and its name */
+function spanKey(lane: string, label: string): string {
+  return `${lane}\u0000${label}`;
+}
+
+/** Shapes that cannot lie across lanes */
+const NO_SPAN: ReadonlySet<NodeType> = new Set<NodeType>(["decision", "start", "end", "parallel", "timer", "message"]);
 
 /** One arrow as written: its label, line style, and heads (DD-048). */
 interface Arrow {
@@ -416,6 +451,8 @@ interface OpenList {
 interface NodeRecord {
   readonly id: string;
   readonly lane: string;
+  /** The lanes a step across lanes covers, in the order of the lanes */
+  readonly lanes?: readonly string[];
   readonly label: string;
   type: NodeType;
   link?: string;
@@ -680,6 +717,15 @@ function nodeMatch(text: string, laneAliases: ReadonlySet<string>): RegExpMatchA
 }
 
 /**
+ * Matches "S+L+C: Name", a step across lanes, when every part is the alias
+ * of a defined lane; anything else keeps the meaning it had before.
+ */
+function spanMatch(text: string, laneAliases: ReadonlySet<string>): RegExpMatchArray | null {
+  const match = text.match(SPAN_PATTERN);
+  return match && match[1].split(/\s*[+＋]\s*/).every((alias) => laneAliases.has(alias)) ? match : null;
+}
+
+/**
  * Parses one node reference: "ALIAS: Name", or a bare "Name" in the lane
  * of the node written just before it (DD-047).
  *
@@ -711,6 +757,18 @@ function parseNodeRef(
       column,
       details: { text: trimmed },
     });
+  }
+  const span = spanMatch(trimmed, laneAliases);
+  if (span) {
+    const parts = span[1].split(/\s*[+＋]\s*/);
+    const twice = parts.find((alias, k) => parts.indexOf(alias) !== k);
+    if (twice !== undefined) {
+      throw new SwimlaneProcessingError({ type: "ParseError", message: w.spanTwice(twice), line: lineNumber, column, details: { alias: twice } });
+    }
+    const rawLabel = span[2];
+    const { type, label, start } = parseNodeLabel(rawLabel);
+    const nameColumn = column + trimmed.length - rawLabel.length + start;
+    return { lane: parts[0], label, type, column, line: lineNumber, nameColumn, laneWritten: true, lanes: parts };
   }
   const match = nodeMatch(trimmed, laneAliases);
   if (!match && carriedLane !== null && trimmed !== "") {
@@ -832,7 +890,13 @@ export function locate(source: string, options: ParseOptions = {}): SourceLocati
 }
 
 /** Parses the source and records where lanes and nodes are written, with errors in the words given. */
-function parseWithLocations(source: string, w: ParseWording): { result: ParseResult; locations: SourceLocations } {
+function parseWithLocations(
+  source: string,
+  w: ParseWording,
+  spans?: ReadonlyMap<string, SpanWritten>
+): { result: ParseResult; locations: SourceLocations } {
+  /** The steps written across lanes, by each covered lane and name (the first pass finds them, the second merges) */
+  const spanWritten = new Map<string, SpanWritten>();
   const lines = sourceLines(source).map((line) => line.replace(SPACE_LIKE, " "));
   const lanes: Lane[] = [];
   const laneLocations: { alias: string; line: number; column: number }[] = [];
@@ -860,8 +924,45 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
   /** The `title` line (DD-081): its text and where it is written */
   let title: { text: string; line: number; column: number } | undefined;
 
+  /** A step as messages name it: with all its lanes when it lies across lanes */
+  const named = (lane: string, label: string): string => {
+    const across = (spans ?? spanWritten).get(spanKey(lane, label));
+    return `${across ? across.lanes.join("+") : lane}: ${label}`;
+  };
+
   const addNode = (ref: NodeRef): string => {
-    const id = createNodeId(ref.lane, ref.label);
+    if (ref.lanes) {
+      const written = ref.lanes.join("+");
+      const set = [...ref.lanes].sort().join("+");
+      for (const alias of ref.lanes) {
+        const earlier = spanWritten.get(spanKey(alias, ref.label));
+        if (earlier && [...earlier.lanes].sort().join("+") !== set) {
+          throw new SwimlaneProcessingError({
+            type: "ParseError",
+            message: w.spanLanes(ref.label, earlier.lanes.join("+"), earlier.line, written),
+            line: ref.line,
+            column: ref.column,
+            details: { lanes: [earlier.lanes, ref.lanes], lines: [earlier.line, ref.line] },
+          });
+        }
+      }
+      for (const alias of ref.lanes) {
+        if (!spanWritten.has(spanKey(alias, ref.label))) spanWritten.set(spanKey(alias, ref.label), { lanes: ref.lanes, line: ref.line, column: ref.column });
+      }
+    }
+    // A step across lanes is named with all its lanes every time: a covered
+    // lane alone with its name is neither that step nor another one (DD-124)
+    const across = spans?.get(spanKey(ref.lane, ref.label));
+    if (across && !ref.lanes) {
+      throw new SwimlaneProcessingError({
+        type: "ParseError",
+        message: w.spanLanes(ref.label, across.lanes.join("+"), across.line, ref.lane),
+        line: ref.line,
+        column: ref.column,
+        details: { lanes: [across.lanes, [ref.lane]], lines: [across.line, ref.line] },
+      });
+    }
+    const id = createNodeId(across ? across.lanes[0] : ref.lane, ref.label);
     const place = `${ref.line}:${ref.column}`;
     if (!mentions.has(place)) {
       mentions.set(place, { id, line: ref.line, column: ref.column, nameColumn: ref.nameColumn, nameEndColumn: ref.nameColumn + ref.label.length, laneWritten: ref.laneWritten });
@@ -874,7 +975,7 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
         if (existing.type !== "normal") {
           throw new SwimlaneProcessingError({
             type: "ParseError",
-            message: w.twoShapes(`${ref.lane}: ${ref.label}`, existing.type, ref.type),
+            message: w.twoShapes(named(ref.lane, ref.label), existing.type, ref.type),
             line: ref.line,
             column: ref.column,
             details: { node: id, shapes: [existing.type, ref.type] },
@@ -883,7 +984,17 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
         existing.type = ref.type;
       }
     } else {
-      const record: NodeRecord = { id, lane: ref.lane, label: ref.label, type: ref.type, ...(phase === undefined ? {} : { phase }), line: ref.line, column: ref.column };
+      const covered = across ? lanes.filter((l) => across.lanes.includes(l.alias)).map((l) => l.alias) : undefined;
+      const record: NodeRecord = {
+        id,
+        lane: across ? across.lanes[0] : ref.lane,
+        label: ref.label,
+        type: ref.type,
+        ...(covered ? { lanes: covered } : {}),
+        ...(phase === undefined ? {} : { phase }),
+        line: ref.line,
+        column: ref.column,
+      };
       nodeById.set(id, record);
       nodeRecords.push(record);
     }
@@ -991,7 +1102,7 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
       } else if (LANE_PATTERN.test(line) || linkParts(line) !== null) {
         throw listError(w.onlyStepsInList, lineNumber, column);
       } else {
-        if (list.lane === null && list.members.length === 0 && !nodeMatch(content.trim(), laneAliases)) {
+        if (list.lane === null && list.members.length === 0 && !nodeMatch(content.trim(), laneAliases) && !spanMatch(content.trim(), laneAliases)) {
           // A fan-in list ("{" on its own line) has no step before it to take the lane from
           throw listError(w.listLane, lineNumber, column);
         }
@@ -1155,7 +1266,7 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
 
     // Link: makes a node point to another diagram or page
     const link = linkParts(line);
-    if (link && NODE_PATTERN.test(link.ref)) {
+    if (link && (NODE_PATTERN.test(link.ref) || spanMatch(link.ref, laneAliases))) {
       const { ref: refText, target } = link;
       const offset = content.indexOf(refText);
       const id = addNode(parseNodeRef(refText, offset, lineNumber, laneAliases, w));
@@ -1173,7 +1284,7 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
       if (record.link !== undefined && record.link !== target) {
         throw new SwimlaneProcessingError({
           type: "ParseError",
-          message: w.linkTwice(`${record.lane}: ${record.label}`, record.link),
+          message: w.linkTwice(named(record.lane, record.label), record.link),
           line: lineNumber,
           column: targetColumn,
           details: { node: id, links: [record.link, target] },
@@ -1240,7 +1351,7 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
     }
 
     // Standalone node declaration
-    if (nodeMatch(line, laneAliases)) {
+    if (nodeMatch(line, laneAliases) || spanMatch(line, laneAliases)) {
       const ref = parseNodeRef(content, 0, lineNumber, laneAliases, w);
       const record = nodeById.get(addNode(ref))!;
       // A step written alone below a phase line belongs to that phase,
@@ -1250,7 +1361,7 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
         if (record.placed !== undefined && record.placed !== phase) {
           throw new SwimlaneProcessingError({
             type: "ParseError",
-            message: w.twoPhases(`${record.lane}: ${record.label}`, record.placed, phase),
+            message: w.twoPhases(named(record.lane, record.label), record.placed, phase),
             line: lineNumber,
             column: ref.column,
             details: { node: record.id, phases: [record.placed, phase] },
@@ -1300,9 +1411,26 @@ function parseWithLocations(source: string, w: ParseWording): { result: ParseRes
     });
   }
 
+  if (!spans && spanWritten.size > 0) {
+    // Every reference to a covered lane and the name is the step: read again with them known
+    return parseWithLocations(source, w, spanWritten);
+  }
+  const refused = nodeRecords.find((r) => r.lanes !== undefined && NO_SPAN.has(r.type));
+  if (refused) {
+    const at = spans!.get(spanKey(refused.lane, refused.label))!;
+    throw new SwimlaneProcessingError({
+      type: "ParseError",
+      message: w.spanShape(named(refused.lane, refused.label), refused.type),
+      line: at.line,
+      column: at.column,
+      details: { node: refused.id, shape: refused.type },
+    });
+  }
+
   const nodes: Node[] = nodeRecords.map((r) => ({
     id: r.id,
     lane: r.lane,
+    ...(r.lanes === undefined ? {} : { lanes: r.lanes }),
     label: r.label,
     type: r.type,
     ...(r.link === undefined ? {} : { link: r.link }),

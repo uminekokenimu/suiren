@@ -340,3 +340,34 @@ export function applyEdits(source: string, edits: readonly SourceEdit[]): string
   }
   return text + source.slice(at);
 }
+
+/**
+ * The runs of neighbouring lanes among the lanes of a step across lanes
+ * (DD-124): one run when they stand next to each other, else one per solid
+ * part, with the lanes in between left out.
+ *
+ * @param covered - The step's lanes, in the order of the lanes
+ * @param order - All lanes, in their order
+ * @returns The runs, each in the order of the lanes
+ */
+export function laneRuns(covered: readonly string[], order: readonly { readonly alias: string }[]): string[][] {
+  const at = new Map(order.map((l, i) => [l.alias, i]));
+  const runs: string[][] = [];
+  covered.forEach((alias, k) => {
+    if (k > 0 && at.get(alias) === at.get(covered[k - 1])! + 1) runs[runs.length - 1].push(alias);
+    else runs.push([alias]);
+  });
+  return runs;
+}
+
+/**
+ * How thick the stretch between the boxes of a step across lanes that are not
+ * neighbours is (DD-124), where the router sees the tie as a bar: 8 to 14 px,
+ * three tenths of the boxes' shorter side.
+ *
+ * @param size - The shorter side of a box
+ * @returns The thickness in px
+ */
+export function spanStrip(size: number): number {
+  return Math.max(8, Math.min(14, Math.round(size * 0.3)));
+}

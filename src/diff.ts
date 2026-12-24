@@ -43,7 +43,7 @@ export interface DiffPlace extends SourceLocation {
 }
 
 /** What may change about a step that stays (DD-090). */
-export type StepAspect = "shape" | "note" | "link" | "mark";
+export type StepAspect = "shape" | "lanes" | "note" | "link" | "mark";
 
 /** A lane that was added, removed, or renamed. */
 export interface LaneDiff {
@@ -66,10 +66,17 @@ export interface StepDiff {
   readonly name: string;
   /** Its shape: the new one, or the old one for a removed step */
   readonly type: NodeType;
-  /** What changed about a changed step, in this order: shape, note, link, mark */
+  /** What changed about a changed step, in this order: shape, lanes, note, link, mark */
   readonly aspects?: readonly StepAspect[];
   /** The old shape of a step whose shape changed */
   readonly oldType?: NodeType;
+  /**
+   * The lanes of a step across lanes (DD-124), in its version (the old one
+   * for a removed step); with `oldLanes`, a step that gained or lost a lane it
+   * lies across: its lanes before and now, one lane for a step of one lane
+   */
+  readonly oldLanes?: readonly string[];
+  readonly lanes?: readonly string[];
   /** Where the step is first written */
   readonly place: DiffPlace;
 }
@@ -80,6 +87,9 @@ export interface ArrowDiff {
   /** Step IDs, "ALIAS:Name" */
   readonly from: string;
   readonly to: string;
+  /** The lanes of an end that lies across lanes (DD-124), in the arrow's version */
+  readonly fromLanes?: readonly string[];
+  readonly toLanes?: readonly string[];
   readonly label: string | null;
   readonly line: LineStyle;
   readonly heads: ArrowHeads;
@@ -99,6 +109,8 @@ export interface OtherDiff {
   readonly change: Change;
   /** The phase, the group, the step ("ALIAS:Name"), the legend's entry, or the lane whose alias changed (its name) */
   readonly name?: string;
+  /** The lanes of the step, when it lies across lanes (DD-124) */
+  readonly lanes?: readonly string[];
   /** The old value: the title, a step's phase, a group's lanes, the orientation, the mode, a lane's alias */
   readonly old?: string;
   /** The new value */
@@ -156,10 +168,16 @@ function arrowKey(e: Edge): string {
   return `${e.from}\u0000${e.to}\u0000${e.label === null ? "\u0001" : e.label}\u0000${e.line ?? "solid"}\u0000${e.heads ?? "end"}`;
 }
 
+/** The lanes a step lies across (DD-124), or its one lane */
+function lanesOf(node: Node): readonly string[] {
+  return node.lanes ?? [node.lane];
+}
+
 /** What changed about a step that is in both versions */
 function aspectsOf(old: Node, now: Node): StepAspect[] {
   const aspects: StepAspect[] = [];
   if (old.type !== now.type) aspects.push("shape");
+  if (lanesOf(old).join("+") !== lanesOf(now).join("+")) aspects.push("lanes");
   if (JSON.stringify(old.notes ?? []) !== JSON.stringify(now.notes ?? [])) aspects.push("note");
   if (old.link !== now.link) aspects.push("link");
   if ((old.marked ?? false) !== (now.marked ?? false)) aspects.push("mark");
@@ -194,16 +212,19 @@ function united<T>(current: readonly T[], earlier: readonly T[], key: (t: T) => 
 /**
  * Moves a removed lane that would stand inside a group of lanes (DD-076)
  * to just after the group: the lanes of a group stand next to each other.
+ * Lanes in `stay` keep their places among them: the lanes in between of a
+ * step across lanes that are not neighbours (DD-124).
  */
-function outsideGroups(lanes: ParseResult["lanes"], groups: readonly LaneGroup[]): ParseResult["lanes"] {
+function outsideGroups(lanes: ParseResult["lanes"], groups: readonly LaneGroup[], stay: ReadonlySet<string> = new Set()): ParseResult["lanes"] {
   let result = [...lanes];
   for (const group of groups) {
     const at = result.map((l, i) => (group.lanes.includes(l.alias) ? i : -1)).filter((i) => i >= 0);
     const first = at[0];
     const last = at[at.length - 1];
-    const inside = result.slice(first, last + 1).filter((l) => !group.lanes.includes(l.alias));
+    const kept = (l: ParseResult["lanes"][number]): boolean => group.lanes.includes(l.alias) || stay.has(l.alias);
+    const inside = result.slice(first, last + 1).filter((l) => !kept(l));
     if (inside.length === 0) continue;
-    const members = result.slice(first, last + 1).filter((l) => group.lanes.includes(l.alias));
+    const members = result.slice(first, last + 1).filter(kept);
     result = [...result.slice(0, first), ...members, ...inside, ...result.slice(last + 1)];
   }
   return result;
@@ -245,7 +266,10 @@ function withAliases(o: ParseResult, renames: ReadonlyMap<string, string>): Pars
   return {
     ...o,
     lanes: o.lanes.map((l) => (renames.has(l.alias) ? { ...l, alias: alias(l.alias) } : l)),
-    nodes: o.nodes.map((node) => (renames.has(node.lane) ? { ...node, id: id(node.id), lane: alias(node.lane) } : node)),
+    nodes: o.nodes.map((node) => {
+      const moved = renames.has(node.lane) ? { ...node, id: id(node.id), lane: alias(node.lane) } : node;
+      return node.lanes?.some((l) => renames.has(l)) ? { ...moved, lanes: node.lanes.map(alias) } : moved;
+    }),
     edges: o.edges.map((e) => (renames.has(e.from.slice(0, e.from.indexOf(":"))) || renames.has(e.to.slice(0, e.to.indexOf(":"))) ? { ...e, from: id(e.from), to: id(e.to) } : e)),
     ...(o.groups ? { groups: o.groups.map((g) => ({ ...g, lanes: g.lanes.map(alias) })) } : {}),
   };
@@ -322,6 +346,13 @@ function compare(old: Version, now: Version): { diff: DiagramDiff; united: Parse
     return [{ change: l.change, alias: l.alias, name: l.displayName, ...(before ? { oldName: before.lane.displayName } : {}), place: place("new", newLaneAt.get(l.alias)!) }];
   });
   const newNodeAt = new Map(n.nodes.map((node, i) => [node.id, now.locations.nodes[i]]));
+  // The lanes of the steps across lanes of each version, by ID: a text names them with all their lanes (DD-124)
+  const oldAcross = new Map(o.nodes.flatMap((node) => (node.lanes ? [[node.id, node.lanes] as const] : [])));
+  const newAcross = new Map(n.nodes.flatMap((node) => (node.lanes ? [[node.id, node.lanes] as const] : [])));
+  const across = (version: ReadonlyMap<string, readonly string[]>, id: string): { lanes?: readonly string[] } => {
+    const lanes = version.get(id);
+    return lanes ? { lanes } : {};
+  };
   const stepDiffs: StepDiff[] = nodes.flatMap((node): StepDiff[] => {
     if (node.change === undefined) return [];
     const common = { id: node.id, lane: node.lane, name: node.label, type: node.type };
@@ -329,10 +360,14 @@ function compare(old: Version, now: Version): { diff: DiagramDiff; united: Parse
       const id = asWritten(removed.id);
       return { id, lane: id.slice(0, id.indexOf(":")) };
     };
-    if (node.change === "removed") return [{ change: "removed", ...common, ...writtenOld(node), place: place("old", oldNodes.get(node.id)!.at) }];
+    if (node.change === "removed") {
+      const written = writtenOld(node);
+      return [{ change: "removed", ...common, ...written, ...across(oldAcross, written.id), place: place("old", oldNodes.get(node.id)!.at) }];
+    }
     const changed = aspects.get(node.id);
-    const oldType = oldNodes.get(node.id)?.node.type;
-    return [{ change: node.change, ...common, ...(changed ? { aspects: changed } : {}), ...(changed?.includes("shape") ? { oldType } : {}), place: place("new", newNodeAt.get(node.id)!) }];
+    const oldNode = oldNodes.get(node.id)?.node;
+    const lanes = changed?.includes("lanes") ? { oldLanes: lanesOf(oldNode!), lanes: lanesOf(node) } : across(newAcross, node.id);
+    return [{ change: node.change, ...common, ...(changed ? { aspects: changed } : {}), ...(changed?.includes("shape") ? { oldType: oldNode?.type } : {}), ...lanes, place: place("new", newNodeAt.get(node.id)!) }];
   });
   const oldEdgeAt = new Map(o.edges.map((e, i) => [arrowKey(e), old.locations.edges[i]]));
   const newEdgeAt = new Map(n.edges.map((e, i) => [arrowKey(e), now.locations.edges[i]]));
@@ -341,7 +376,9 @@ function compare(old: Version, now: Version): { diff: DiagramDiff; united: Parse
     const version = e.change === "added" ? "new" : "old";
     const at = (version === "new" ? newEdgeAt : oldEdgeAt).get(arrowKey(e))!;
     const [from, to] = version === "old" ? [asWritten(e.from), asWritten(e.to)] : [e.from, e.to];
-    return [{ change: e.change, from, to, label: e.label, line: e.line ?? "solid", heads: e.heads ?? "end", place: place(version, at) }];
+    const lanes = version === "old" ? oldAcross : newAcross;
+    const ends = { ...(lanes.has(from) ? { fromLanes: lanes.get(from) } : {}), ...(lanes.has(to) ? { toLanes: lanes.get(to) } : {}) };
+    return [{ change: e.change, from, to, ...ends, label: e.label, line: e.line ?? "solid", heads: e.heads ?? "end", place: place(version, at) }];
   });
 
   const same = laneDiffs.length + stepDiffs.length + arrowDiffs.length === 0;
@@ -350,7 +387,12 @@ function compare(old: Version, now: Version): { diff: DiagramDiff; united: Parse
   // Without a difference this is the new version as parsed, part for part, so it is drawn byte for byte
   const merged: ParseResult = {
     ...n,
-    lanes: outsideGroups(lanes, n.groups ?? []),
+    // The lanes of a step across lanes stand as in the new version: a removed lane moves out from among them (DD-124)
+    lanes: outsideGroups(
+      outsideGroups(lanes, n.groups ?? []),
+      n.nodes.flatMap((node) => (node.lanes ? [{ name: node.id, lanes: node.lanes }] : [])),
+      new Set(n.lanes.map((l) => l.alias))
+    ),
     nodes,
     edges,
     ...(phases.length > 0 ? { phases } : {}),
@@ -375,7 +417,7 @@ function otherChanges(o: ParseResult, n: ParseResult, oldNodes: ReadonlyMap<stri
   for (const node of n.nodes) {
     const before = oldNodes.get(node.id)?.node;
     if (before && before.phase !== node.phase) {
-      other.push({ topic: "step-phase", change: "changed", name: node.id, ...(before.phase === undefined ? {} : { old: before.phase }), ...(node.phase === undefined ? {} : { new: node.phase }) });
+      other.push({ topic: "step-phase", change: "changed", name: node.id, ...(node.lanes ? { lanes: node.lanes } : {}), ...(before.phase === undefined ? {} : { old: before.phase }), ...(node.phase === undefined ? {} : { new: node.phase }) });
     }
   }
   // Groups of lanes by name, and their lanes
@@ -473,7 +515,9 @@ interface DiffWording {
   readonly lane: (change: Change, alias: string, name: string, oldName?: string) => string;
   readonly step: (change: Change, step: string, aspects: readonly string[]) => string;
   readonly shape: (from: string, to: string) => string;
-  readonly aspect: Readonly<Record<Exclude<StepAspect, "shape">, string>>;
+  /** The lanes of a step across lanes before and now, written "S+L" */
+  readonly lanes: (from: string, to: string) => string;
+  readonly aspect: Readonly<Record<Exclude<StepAspect, "shape" | "lanes">, string>>;
   readonly arrow: (change: Change, arrow: string) => string;
   readonly other: (d: OtherDiff, step: (id: string) => string) => string;
 }
@@ -486,6 +530,7 @@ const EN: DiffWording = {
   lane: (change, alias, name, oldName) => `${change} lane ${alias} (${change === "changed" ? `${oldName} → ${name}` : name})`,
   step: (change, step, aspects) => `${change} step ${step}${aspects.length > 0 ? ` (${aspects.join("; ")})` : ""}`,
   shape: (from, to) => `shape: ${from} → ${to}`,
+  lanes: (from, to) => `lanes: ${from} → ${to}`,
   aspect: { note: "note", link: "link", mark: "mark" },
   arrow: (change, arrow) => `${change} arrow ${arrow}`,
   other: (d, step) => {
@@ -522,6 +567,7 @@ const JA: DiffWording = {
   lane: (change, alias, name, oldName) => `レーン${JA_CHANGE[change]}：${alias}（${change === "changed" ? `${oldName} → ${name}` : name}）`,
   step: (change, step, aspects) => `ステップ${JA_CHANGE[change]}：${step}${aspects.length > 0 ? `（${aspects.join("、")}）` : ""}`,
   shape: (from, to) => `形 ${from} → ${to}`,
+  lanes: (from, to) => `レーン ${from} → ${to}`,
   aspect: { note: "注記", link: "リンク", mark: "強調" },
   arrow: (change, arrow) => `矢印${JA_CHANGE[change]}：${arrow}`,
   other: (d, step) => {
@@ -548,10 +594,10 @@ const JA: DiffWording = {
   },
 };
 
-/** A step's ID as it is written: "ALIAS: Name" */
-function stepText(id: string): string {
+/** A step as it is written: "ALIAS: Name", or "S+L: Name" with all its lanes for a step across lanes (DD-124) */
+function stepText(id: string, lanes?: readonly string[]): string {
   const at = id.indexOf(":");
-  return `${id.slice(0, at)}: ${id.slice(at + 1)}`;
+  return `${lanes ? lanes.join("+") : id.slice(0, at)}: ${id.slice(at + 1)}`;
 }
 
 /** An arrow as it is written: "-->", "--label-->", "..>", "==label==>", "<-->", "---" */
@@ -595,10 +641,10 @@ export function diffText(diff: DiagramDiff, options: DiffTextOptions = {}): stri
   const lines = [diff.same ? (diff.other.length === 0 ? w.none : w.noneDrawn) : w.count(total, tallies)];
   for (const d of diff.lanes) lines.push(at(d.place) + w.lane(d.change, d.alias, d.name, d.oldName));
   for (const d of diff.steps) {
-    const aspects = (d.aspects ?? []).map((a) => (a === "shape" ? w.shape(d.oldType!, d.type) : w.aspect[a]));
-    lines.push(at(d.place) + w.step(d.change, stepText(d.id), aspects));
+    const aspects = (d.aspects ?? []).map((a) => (a === "shape" ? w.shape(d.oldType!, d.type) : a === "lanes" ? w.lanes(d.oldLanes!.join("+"), d.lanes!.join("+")) : w.aspect[a]));
+    lines.push(at(d.place) + w.step(d.change, stepText(d.id, d.lanes), aspects));
   }
-  for (const d of diff.arrows) lines.push(at(d.place) + w.arrow(d.change, `${stepText(d.from)} ${arrowText(d.label, d.line, d.heads)} ${stepText(d.to)}`));
-  for (const d of diff.other) lines.push(w.other(d, stepText));
+  for (const d of diff.arrows) lines.push(at(d.place) + w.arrow(d.change, `${stepText(d.from, d.fromLanes)} ${arrowText(d.label, d.line, d.heads)} ${stepText(d.to, d.toLanes)}`));
+  for (const d of diff.other) lines.push(w.other(d, (id) => stepText(id, d.lanes)));
   return lines.join("\n");
 }

@@ -6,6 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Added
+- A step across lanes: `S+L+C: Name` draws one box over several lanes, for work done together. It is written with all its lanes every time it is named (in the diagram and in the rules of `suiren policy`); the name with only some of them is an error, and the texts of the tool name it with all of them. Its lanes need not stand next to each other: a box stands over each run of its lanes, and two thin lines over a lane in between (`B` in `A+C: Name`) tie them (a new theme colour `spanTie`); the arrows of that lane cross the tie straight, and it leaves them a gap. Arrows to a step of one of its lanes meet it over that lane, and its name wraps at the width of its box. The lane order suggestion, differences, scenarios, policies, checks and the browser helper (`node.lanes`) know it, and the VS Code extension renames and completes it (DD-124).
+
+### Fixed
+- A title and a legend stand on the diagram's own fill, so they can be read with the dark theme on a white page (every PNG and PDF) and with the light theme on a dark page (DD-081).
+- In VS Code's Markdown preview the diagrams keep their zoom buttons and their zoom when the document is edited; the first edit took them away. They also stay where they were scrolled sideways, and the steps on the cursor's line stay marked (DD-094).
+- `suiren markdown` and `syncMarkdownImages()` no longer lose or add a block where an image region, its lines together, stands right after its block but outside the block's list item or quote: written into the item, the region could turn indented code after it into a block or into text, and a second run changed the document again. Where that would happen, the region now stays where it is (DD-107).
+- `suiren markdown` and `syncMarkdownImages()` no longer move the text, lists, or HTML after such a region into the block's list item or quote: a region whose lines stand together stays where it is when what follows it would stand in more or fewer lists or quotes otherwise (DD-107).
+- An image region that begins on a list item's own line (`- <!-- suiren:begin a -->`) stays one item: `suiren markdown` and `syncMarkdownImages()` wrote the item's mark on each of its three lines, which made three items of it. A document written that way has one item again after the next run (DD-107).
+- A swimlane block in Markdown is no longer drawn where readers see text: in an HTML block that starts right after a heading underlined with `===`, `-`, or `--`, and after a quote's text whose next line is a `>` behind a tab. It is told as an error with its place (DD-107).
+- The same for a block right after a link reference definition (`[a]: /u`) and a line that is one HTML tag alone (`</span>`): markdown-it reads it inside an HTML block, so it is told instead of drawn; a blank line before the block makes it one (DD-107).
+- A line that holds only an ideographic space (U+3000), a no-break space, or the like is text in Markdown, no blank line: a block after `<div>` and such a line is no longer drawn, one after such a line and a lone tag is no longer refused, and `suiren markdown` no longer takes the line away between a block and its image region (DD-107).
+
 ## [0.1.1] - 2026-12-13
 
 ### Added
@@ -44,6 +59,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.0
 [0.1.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.1
 [0.1.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.0

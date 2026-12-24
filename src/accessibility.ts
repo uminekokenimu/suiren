@@ -38,6 +38,8 @@ interface Wording {
   };
   /** A step's lane, with the lane's group if it has one (DD-076) */
   readonly lane: (name: string, group?: string) => string;
+  /** The lanes a step across lanes covers, in their order */
+  readonly lanes: (names: readonly string[]) => string;
   /** The phase of a step (DD-075) */
   readonly phase: (name: string) => string;
   /** The number of a step in a numbered diagram (DD-079), its first sentence */
@@ -128,6 +130,7 @@ const EN: Wording = {
     message: "message",
   },
   lane: (name, group) => closed(`Lane: ${name}`, ".") + (group === undefined ? "" : ` ${closed(`Group: ${group}`, ".")}`),
+  lanes: (names) => closed(`Across ${names.length} lanes: ${names.join("; ")}`, "."),
   phase: (name) => closed(`Phase: ${name}`, "."),
   number: (n) => `Step ${n}.`,
   numbered: (n, name) => `${n}. ${name}`,
@@ -188,6 +191,7 @@ const JA: Wording = {
     message: "メッセージ",
   },
   lane: (name, group) => (group === undefined ? `レーン「${name}」。` : `レーン「${name}」（グループ「${group}」）。`),
+  lanes: (names) => `${names.map((n) => `レーン「${n}」`).join("、")}にまたがる。`,
   phase: (name) => `フェーズ「${name}」。`,
   number: (n) => `手順 ${n}。`,
   numbered: (n, name) => `手順 ${n}「${name}」`,
@@ -318,7 +322,7 @@ export interface StepText {
   /** What kind of step it is ("decision", "start", ...), announced as its role */
   readonly kind: string;
   /**
-   * Its number (DD-079) and its emphasis (DD-080) if it has them, its lane,
+   * Its number (DD-079) and its emphasis (DD-080) if it has them, its lane (all the lanes it covers for a step across lanes),
    * its phase if it has one, the steps before and after it, its note
    * (DD-078), and the size of its traced path
    */
@@ -366,7 +370,8 @@ export function describeSteps(
       ...(node.change === undefined ? [] : [w.stepChange[node.change]]),
       ...(node.number === undefined ? [] : [w.number(node.number)]),
       ...(node.marked ? [w.marked] : []),
-      w.lane(laneOf.get(alias)?.displayName ?? alias, laneOf.get(alias)?.group),
+      // A step across lanes names all the lanes it covers
+      node.lanes ? w.lanes(node.lanes.map((l) => laneOf.get(l)?.displayName ?? l)) : w.lane(laneOf.get(alias)?.displayName ?? alias, laneOf.get(alias)?.group),
       ...(node.phase === undefined ? [] : [w.phase(node.phase)]),
       ins.length > 0 ? w.from(list(ins.map((e) => named(e, e.source)))) : w.first,
       outs.length > 0 ? w.to(list(outs.map((e) => named(e, e.target)))) : w.last,

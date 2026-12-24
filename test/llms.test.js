@@ -57,6 +57,7 @@ function features(result) {
     if (node.notes) found.add("note");
     if (node.marked) found.add("mark");
     if (node.phase) found.add("phase");
+    if (node.lanes) found.add("step across lanes");
   }
   for (const edge of result.edges) found.add(`arrow ${edge.line ?? "solid"} ${edge.heads ?? "end"}${edge.label === null ? "" : " labeled"}`);
   for (const entry of result.legend ?? []) found.add(`legend ${entry.line} ${entry.heads}`);
@@ -68,7 +69,7 @@ function features(result) {
   // Whatever ParseResult carries that this function does not know yet fails here, so that it is added above
   const known = ["lanes", "nodes", "edges", "legend", "groups", "title", "numbered", "mode", "orientation", "phases"];
   for (const key of Object.keys(result)) assert.ok(known.includes(key), `ParseResult has "${key}": add it to features()`);
-  const nodeKeys = ["id", "lane", "label", "type", "link", "notes", "marked", "phase"];
+  const nodeKeys = ["id", "lane", "lanes", "label", "type", "link", "notes", "marked", "phase"];
   for (const node of result.nodes) for (const key of Object.keys(node)) assert.ok(nodeKeys.includes(key), `a node has "${key}": add it to features()`);
   const edgeKeys = ["from", "to", "label", "line", "heads"];
   for (const edge of result.edges) for (const key of Object.keys(edge)) assert.ok(edgeKeys.includes(key), `an edge has "${key}": add it to features()`);

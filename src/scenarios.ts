@@ -614,8 +614,8 @@ interface ScenarioWording {
   /** An answer in a scenario's title; `shared` when another arrow of the decision has the same answer, so the step it leads to tells them apart (DD-109) */
   readonly answer: (decision: string, label: string | null, to: string, shared: boolean) => string;
   readonly arrow: (label: string | null, to: string) => string;
-  /** A step of a scenario: its lane's name and its own */
-  readonly step: (lane: string, name: string) => string;
+  /** A step of a scenario: the names of its lane, or of all the lanes it lies across (DD-124), and its own */
+  readonly step: (lanes: readonly string[], name: string) => string;
   readonly again: (n: number) => string;
   readonly list: (items: readonly string[]) => string;
 }
@@ -635,7 +635,7 @@ const EN: ScenarioWording = {
   noDecision: "no decisions",
   answer: (decision, label, to, shared) => `${decision}: ${label === null ? `to ${to}` : shared ? `${label} (to ${to})` : label}`,
   arrow: (label, to) => ` → ${label ?? `to ${to}`}`,
-  step: (lane, name) => `${lane}: ${name}`,
+  step: (lanes, name) => `${lanes.join(" + ")}: ${name}`,
   again: (n) => ` (${ordinal(n)} time)`,
   list: (items) => (items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`),
 };
@@ -652,7 +652,7 @@ const JA: ScenarioWording = {
   noDecision: "分岐なし",
   answer: (decision, label, to, shared) => `「${decision}」→${label === null ? `「${to}」へ` : shared ? `「${label}」（「${to}」へ）` : `「${label}」`}`,
   arrow: (label, to) => ` → ${label === null ? `「${to}」へ` : `「${label}」`}`,
-  step: (lane, name) => `${lane}：${name}`,
+  step: (lanes, name) => `${lanes.join("＋")}：${name}`,
   again: (n) => `（${n} 回目）`,
   list: (items) => items.join("、"),
 };
@@ -704,7 +704,7 @@ export function scenarioText(diagram: ParseResult, listing: ScenarioListing, opt
       seen.set(step.id, times);
       const answer = answerAt.get(i);
       const number = numbers.get(step.id);
-      return `  ${step.branch === "" ? "" : `[${step.branch}] `}${number === undefined ? "" : `${number}. `}${w.step(lanes.get(node.lane)!, node.label)}${times > 1 ? w.again(times) : ""}${answer ? w.arrow(answer.label, label(answer.to)) : ""}`;
+      return `  ${step.branch === "" ? "" : `[${step.branch}] `}${number === undefined ? "" : `${number}. `}${w.step((node.lanes ?? [node.lane]).map((lane) => lanes.get(lane)!), node.label)}${times > 1 ? w.again(times) : ""}${answer ? w.arrow(answer.label, label(answer.to)) : ""}`;
     });
     return [w.scenario(name, head), ...lines];
   };

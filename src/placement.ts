@@ -6,11 +6,11 @@
  * run on.
  */
 
-import type { ParseResult, PositionedLane, PositionedLaneGroup, PositionedNode, PositionedPhase, Node } from "./types.js";
-import { evenCeil, getTextEm } from "./utils.js";
+import type { ParseResult, PositionedLane, PositionedLaneGroup, PositionedNode, PositionedPhase, Node, Rect, SpanPart } from "./types.js";
+import { evenCeil, getTextEm, laneRuns, spanStrip } from "./utils.js";
 import { labelRun, labelSize } from "./labels.js";
 import type { Track } from "./router.js";
-import { TRACK_PITCH, TRACK_MARGIN, PHASE_GAP, nodeLines, noteLines, nodeTextWidth, titleLines, nodeSize, phaseTitleExtent } from "./metrics.js";
+import { TRACK_PITCH, TRACK_MARGIN, PHASE_GAP, nodeLines, noteLines, nodeTextWidth, titleLines, nodeSize, phaseTitleExtent, spanWrapWidth } from "./metrics.js";
 import type { Metrics } from "./metrics.js";
 import { packGeometry, packWidth, recordGap, sideGap, sideWidths, sideTotal } from "./packing.js";
 import type { PackGroup, PackSlot } from "./packing.js";
@@ -36,7 +36,12 @@ export interface LaneExtent {
  * @param packs - Packed groups
  * @returns The reach per lane, for the lanes that have steps
  */
-export function laneExtents(nodes: readonly Node[], m: Metrics, packs: ReadonlyMap<string, PackSlot> = new Map()): Map<string, LaneExtent> {
+export function laneExtents(
+  nodes: readonly Node[],
+  m: Metrics,
+  packs: ReadonlyMap<string, PackSlot> = new Map(),
+  order: readonly { readonly alias: string }[] = []
+): Map<string, LaneExtent> {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const sides = sideWidths(nodes, packs, m);
   const extents = new Map<string, { left: number; right: number }>();
@@ -44,6 +49,20 @@ export function laneExtents(nodes: readonly Node[], m: Metrics, packs: ReadonlyM
     const slot = packs.get(node.id);
     let left = nodeSize(node, m).width / 2;
     let right = left;
+    if (node.lanes) {
+      // A step across lanes reaches half its width left of its first lane's
+      // line and half right of its last lane's line; its other lanes give it
+      // no room of their own. Each solid part over lanes that are neighbours
+      // does so over its own lanes (DD-124)
+      for (const run of order.length > 0 ? laneRuns(node.lanes, order) : [node.lanes]) {
+        const [first, last] = [run[0], run[run.length - 1]];
+        const atFirst = extents.get(first) ?? { left: 0, right: 0 };
+        extents.set(first, { left: Math.max(atFirst.left, left), right: atFirst.right });
+        const atLast = extents.get(last) ?? { left: 0, right: 0 };
+        extents.set(last, { left: atLast.left, right: Math.max(atLast.right, right) });
+      }
+      continue;
+    }
     if (slot?.group.record) {
       // The record's room is counted with its step
       if (slot.column !== 0) continue;
@@ -104,7 +123,7 @@ export function calculateLaneWidths(
     widths.set(lane.alias, Math.max(minimum, headerWidth));
   }
 
-  for (const [alias, { left, right }] of laneExtents(nodes, m, packs)) {
+  for (const [alias, { left, right }] of laneExtents(nodes, m, packs, lanes)) {
     widths.set(alias, Math.max(widths.get(alias) ?? minimum, left + right + m.lanePadding * 2));
   }
 
@@ -153,7 +172,7 @@ export function withLabelRoom(
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const laneIndex = new Map(lanes.map((l, i) => [l.alias, i]));
   const widths = calculateLaneWidths(lanes, nodes, m, packs);
-  const extents = laneExtents(nodes, m, packs);
+  const extents = laneExtents(nodes, m, packs, lanes);
   const rowGapAfter: number[] = [];
   const laneExtra = new Map<string, number>();
   /** Whether a lane has a step in a row strictly between two ranks, or a row one in a lane between two lanes */
@@ -339,6 +358,46 @@ export function phasesBottom(m: Metrics): number {
 }
 
 /**
+ * The solid parts of a step across lanes that are not neighbours and what
+ * joins them (DD-124), on the step's row: a box over each run of neighbouring
+ * lanes, from half a step before its first lane's line to half a step beyond
+ * its last one's, joined by a stretch at the middle of the row, where the tie
+ * is drawn. Across vertical lanes the name wraps in each part at that part's
+ * width.
+ *
+ * @param node - The step
+ * @param runs - The lanes of each run, positioned
+ * @param line - The line of a lane
+ * @param step - The width of a step, which a box adds beside its lines
+ * @param y - The row's center
+ * @param height - The step's height (the tallest part's)
+ * @param m - Layout metrics
+ * @returns The parts and the joins, in the order of the lanes
+ */
+function spanParts(
+  node: Node,
+  runs: readonly (readonly PositionedLane[])[],
+  line: (alias: string) => number,
+  step: number,
+  y: number,
+  height: number,
+  m: Metrics
+): { parts: SpanPart[]; joins: Rect[] } {
+  const top = y - height / 2;
+  const parts = runs.map((run) => {
+    const [a, b] = [run[0], run[run.length - 1]];
+    const left = line(a.alias) - step / 2;
+    const right = line(b.alias) + step / 2;
+    const width = right - left;
+    const wrapped = m.spanWrapEm?.has(node.id) ? nodeLines(node, { ...m, spanWrapEm: new Map([[node.id, spanWrapWidth(node, width, m)]]) }) : [];
+    return { x: left, y: top, width, height, ...(wrapped.length > 0 ? { lines: wrapped } : {}) };
+  });
+  const t = spanStrip(Math.min(step, height));
+  const joins = parts.slice(1).map((p, k) => ({ x: parts[k].x + parts[k].width, y: y - t / 2, width: p.x - parts[k].x - parts[k].width, height: t }));
+  return { parts, joins };
+}
+
+/**
  * Calculates positions for all nodes.
  * Since lane-aware rank assignment guarantees no lane+rank collisions (DD-009),
  * each node occupies a unique cell.
@@ -347,6 +406,7 @@ export function phasesBottom(m: Metrics): number {
  * @param ranks - Node ranks
  * @param positionedLanes - Positioned lanes
  * @param m - Layout metrics
+ * @param gap - The look of a step across lanes that are not neighbours (DD-124)
  * @returns Array of positioned nodes
  */
 export function positionNodes(
@@ -359,7 +419,7 @@ export function positionNodes(
   const laneMap = new Map(positionedLanes.map((l) => [l.alias, l]));
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const sides = sideWidths(nodes, packs, m);
-  const extents = laneExtents(nodes, m, packs);
+  const extents = laneExtents(nodes, m, packs, positionedLanes);
   /** Center of a side-by-side position relative to the lane's center */
   const sideCenter = (lane: string, side: number): number => {
     const widths = sides.get(lane)!;
@@ -367,10 +427,20 @@ export function positionNodes(
     return -sideTotal(widths, m) / 2 + before + widths[side] / 2;
   };
 
+  /** The line of a lane, on which its steps stand */
+  const lineOf = (alias: string): number => {
+    const lane = laneMap.get(alias)!;
+    return lane.x + lane.width / 2 + lineOffset(extents.get(alias));
+  };
   return nodes.map((node) => {
     const lane = laneMap.get(node.lane)!;
     const rank = ranks.get(node.id) ?? 0;
-    const { width, height } = nodeSize(node, m);
+    const size = nodeSize(node, m);
+    const { height } = size;
+    let { width } = size;
+    let x = lane.x + lane.width / 2 + lineOffset(extents.get(node.lane));
+    let parts: SpanPart[] | undefined;
+    let joins: Rect[] | undefined;
     const lines = nodeLines(node, m);
     const notes = noteLines(node, m);
     const number = m.numbers.get(node.id);
@@ -386,14 +456,25 @@ export function positionNodes(
         (slot.column - (slot.group.columns - 1) / 2) * packGeometry(slot.group, nodeById, m).pitch +
         (slot.side === undefined ? 0 : sideCenter(node.lane, slot.side));
     }
+    if (node.lanes) {
+      // A step across lanes runs from half a step left of its first lane's
+      // line to half a step right of its last lane's line
+      const [first, last] = [lineOf(node.lanes[0]), lineOf(node.lanes[node.lanes.length - 1])];
+      const runs = laneRuns(node.lanes, positionedLanes);
+      if (runs.length > 1) ({ parts, joins } = spanParts(node, runs.map((run) => run.map((a) => laneMap.get(a)!)), lineOf, width, rowCenter(rank, m), height, m));
+      x = (first + last) / 2;
+      width = last - first + width;
+    }
     return {
       id: node.id,
-      x: lane.x + lane.width / 2 + lineOffset(extents.get(node.lane)) + offset,
+      x: x + offset,
       y: rowCenter(rank, m),
       width,
       height,
       type: node.type,
       label: node.label,
+      ...(node.lanes === undefined ? {} : { lanes: node.lanes }),
+      ...(parts === undefined ? {} : { parts, joins }),
       ...(node.link === undefined ? {} : { link: node.link }),
       ...(lines.length > 1 ? { lines } : {}),
       ...(node.phase === undefined ? {} : { phase: node.phase }),
@@ -537,7 +618,8 @@ export function gutterTracks(
   // Fork/join bars reach across the lanes of their branches, and arrows may
   // cross them (DD-036): they do not take the gutters next to their own lane
   const extent = (lane: PositionedLane, side: "left" | "right"): number => {
-    const members = nodes.filter((n) => laneOf.get(n.id) === lane.alias && n.type !== "parallel");
+    // A step across lanes is left out too: it blocks the arrows on its row by itself
+    const members = nodes.filter((n) => laneOf.get(n.id) === lane.alias && n.type !== "parallel" && n.lanes === undefined);
     if (members.length === 0) return lane.x + lane.width / 2;
     return side === "right"
       ? Math.max(...members.map((n) => n.x + n.width / 2))

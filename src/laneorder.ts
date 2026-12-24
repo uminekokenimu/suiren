@@ -38,15 +38,28 @@ function laneWeights(parseResult: ParseResult): number[][] {
  * @param weights - Edge counts between lanes
  * @param startLane - Lane of the first node, preferred on the left
  * @param groupOf - The group of each lane (DD-076), or -1: an order that takes a group apart is no order at all
+ * @param spans - The lanes of each step across lanes (DD-124): an order that takes them apart is no order either
+ * @param apart - The steps among them whose lanes are written apart already: taking them further apart costs as an arrow over each lane in between
  */
 function orderCost(
   order: readonly number[],
   weights: readonly number[][],
   startLane: number,
-  groupOf: readonly number[]
+  groupOf: readonly number[],
+  spans: readonly (readonly number[])[] = [],
+  apart: ReadonlySet<readonly number[]> = new Set()
 ): number {
   const position = new Array<number>(order.length);
   order.forEach((lane, pos) => (position[lane] = pos));
+  // The lanes of a step across lanes stand next to each other, unless the
+  // diagram has written them apart (DD-124): then each lane in between costs
+  let between = 0;
+  for (const covered of spans) {
+    const at = covered.map((lane) => position[lane]);
+    const gaps = Math.max(...at) - Math.min(...at) - (covered.length - 1);
+    if (gaps > 0 && !apart.has(covered)) return Infinity;
+    between += gaps;
+  }
   // The lanes of a group stand next to each other: a group that was left is not entered again
   const left = new Set<number>();
   for (let pos = 1; pos < order.length; pos++) {
@@ -55,7 +68,7 @@ function orderCost(
     if (before >= 0) left.add(before);
     if (left.has(here)) return Infinity;
   }
-  let cost = 0;
+  let cost = between;
   for (let a = 0; a < order.length; a++) {
     for (let b = a + 1; b < order.length; b++) {
       cost += weights[a][b] * Math.abs(position[a] - position[b]);
@@ -118,7 +131,8 @@ function withNeighboursSwapped(order: readonly number[], i: number, groupOf: rea
  * one with the starting lane furthest left, then the one closest to the
  * written order, is returned; a diagram that is already well ordered keeps
  * its order. The lanes of a group (DD-076) stay next to each other: a
- * group passes its neighbour in one piece.
+ * group passes its neighbour in one piece. So do the lanes of a step
+ * across lanes (DD-124); beyond eight lanes they keep their places.
  *
  * @param parseResult - Output from the parser
  * @returns Lane aliases from left to right
@@ -131,7 +145,11 @@ export function suggestLaneOrder(parseResult: ParseResult): string[] {
   const firstNode = parseResult.nodes[0];
   const startLane = Math.max(0, lanes.findIndex((l) => l.alias === firstNode?.lane));
   const groupOf = lanes.map((l) => (parseResult.groups ?? []).findIndex((g) => g.lanes.includes(l.alias)));
-  const cost = (order: readonly number[]): number => orderCost(order, weights, startLane, groupOf);
+  const index = new Map(lanes.map((l, i) => [l.alias, i]));
+  const spans = parseResult.nodes.flatMap((node) => (node.lanes ? [node.lanes.map((alias) => index.get(alias)!)] : []));
+  // Lanes written apart may stay apart (DD-124)
+  const apart = new Set(spans.filter((covered) => covered[covered.length - 1] - covered[0] !== covered.length - 1));
+  const cost = (order: readonly number[]): number => orderCost(order, weights, startLane, groupOf, spans, apart);
 
   let best = Array.from({ length: n }, (_, i) => i);
   let bestCost = cost(best);
@@ -163,7 +181,8 @@ export function suggestLaneOrder(parseResult: ParseResult): string[] {
 }
 
 /**
- * Returns a copy of a parse result with its lanes in the given order.
+ * Returns a copy of a parse result with its lanes in the given order; the
+ * lanes of each step across lanes (DD-124) follow that order too.
  *
  * @param parseResult - Output from the parser
  * @param order - Lane aliases from left to right (must contain every lane)
@@ -171,5 +190,9 @@ export function suggestLaneOrder(parseResult: ParseResult): string[] {
  */
 export function withLaneOrder(parseResult: ParseResult, order: readonly string[]): ParseResult {
   const byAlias = new Map(parseResult.lanes.map((l) => [l.alias, l]));
-  return { ...parseResult, lanes: order.map((alias) => byAlias.get(alias)!) };
+  const position = new Map(order.map((alias, i) => [alias, i]));
+  const nodes = parseResult.nodes.some((n) => n.lanes)
+    ? parseResult.nodes.map((n) => (n.lanes ? { ...n, lanes: [...n.lanes].sort((a, b) => position.get(a)! - position.get(b)!) } : n))
+    : parseResult.nodes;
+  return { ...parseResult, lanes: order.map((alias) => byAlias.get(alias)!), nodes };
 }

@@ -243,7 +243,7 @@ export function policyLanes(rule: PolicyRule): string[] {
     for (const entry of set?.steps ?? []) {
       const text = typeof entry === "string" ? entry : entry.step;
       const colon = text.search(/[:：]/);
-      if (colon > 0 && text.slice(0, colon).trim() !== "") lanes.add(text.slice(0, colon).trim());
+      if (colon > 0 && text.slice(0, colon).trim() !== "") for (const alias of text.slice(0, colon).split(/[+＋]/)) lanes.add(alias.trim());
     }
     for (const alias of set?.lanes ?? []) lanes.add(alias);
   }
@@ -288,19 +288,27 @@ function resolve(set: PolicySteps, field: string, where: string, graph: Graph, p
       problems.push(p.at(at, p.stepNoLane(text)));
       continue;
     }
-    const alias = text.slice(0, colon).trim();
+    // "S+L: Name" names a step across lanes (DD-124), with all its lanes
+    const written = text.slice(0, colon).split(/[+＋]/).map((a) => a.trim());
     const label = parseNodeLabel(text.slice(colon + 1)).label;
-    if (!laneName.has(alias)) {
-      problems.push(p.at(at, p.stepLane(text, unknownLane(alias))));
+    const unknown = written.find((a) => !laneName.has(a));
+    if (unknown !== undefined) {
+      problems.push(p.at(at, p.stepLane(text, unknownLane(unknown))));
       continue;
     }
+    const [alias] = written;
     const step = index.get(`${alias}:${label}`);
-    if (step === undefined) {
+    const node = step === undefined ? undefined : diagram.nodes[step];
+    if (step === undefined || node === undefined || (written.length > 1 && node.lanes === undefined)) {
       const like = graph.lower.get(`${alias}:${label.toLowerCase()}`);
-      problems.push(p.at(at, p.noStep(label, alias, laneName.get(alias)!, like)));
+      problems.push(p.at(at, p.noStep(label, written.join("+"), written.map((a) => laneName.get(a)!).join("+"), like)));
       continue;
     }
-    const node = diagram.nodes[step];
+    // A step across lanes is named with all of them, in any order; never by some
+    if (node.lanes !== undefined && (written.length !== node.lanes.length || !node.lanes.every((l) => written.includes(l)))) {
+      problems.push(p.at(at, p.spanLanes(text, `${node.lanes.join("+")}: ${node.label}`)));
+      continue;
+    }
     if (answer !== undefined) {
       if (node.type !== "decision") {
         problems.push(p.at(at, p.notDecisionAnswer(text, answer)));
@@ -504,15 +512,19 @@ export function checkPolicy(diagram: ParseResult, policy: Policy, options: Polic
   const chosen = options.rules ?? rules.map((_, i) => i + 1);
   checkNumbers("rules", chosen, { min: 1, max: rules.length, whole: true });
   const checked = new Set(chosen);
+  // A step across lanes (DD-124) belongs to every lane it covers: a set of
+  // lanes holds it through each; a step names it by all of them ("S+L: Name"),
+  // found here by any one of them and checked against all in resolve()
+  const lanesOf = (n: ParseResult["nodes"][number]): readonly string[] => n.lanes ?? [n.lane];
   const lanes = new Map<string, number[]>();
-  diagram.nodes.forEach((n, i) => (lanes.get(n.lane) ?? lanes.set(n.lane, []).get(n.lane)!).push(i));
+  diagram.nodes.forEach((n, i) => lanesOf(n).forEach((lane) => (lanes.get(lane) ?? lanes.set(lane, []).get(lane)!).push(i)));
   const graph: Graph = {
     diagram,
     out: waysOut(diagram),
-    index: new Map(diagram.nodes.map((n, i) => [n.id, i])),
+    index: new Map([...diagram.nodes.map((n, i) => [n.id, i] as const), ...diagram.nodes.flatMap((n, i) => (n.lanes ?? []).map((lane) => [`${lane}:${n.label}`, i] as const))].reverse()),
     lanes,
     laneNames: new Map(diagram.lanes.map((l) => [l.alias, l.displayName])),
-    lower: new Map(diagram.nodes.map((n) => [`${n.lane}:${n.label.toLowerCase()}`, n.label])),
+    lower: new Map(diagram.nodes.flatMap((n) => lanesOf(n).map((lane) => [`${lane}:${n.label.toLowerCase()}`, n.label] as const))),
   };
 
   // Every name of every rule first: the work of each grows with its entries
@@ -533,7 +545,7 @@ export function checkPolicy(diagram: ParseResult, policy: Policy, options: Polic
     if (rule.kind === "branch-to") {
       for (const { step } of sets.decisions.steps) {
         const node = diagram.nodes[step];
-        if (node.type !== "decision") problems.push(p.at(p.field(where, "decisions"), p.notDecision(`${node.lane}: ${node.label}`)));
+        if (node.type !== "decision") problems.push(p.at(p.field(where, "decisions"), p.notDecision(`${lanesOf(node).join("+")}: ${node.label}`)));
       }
       const some = sets.decisions.steps.length > 0 || sets.decisions.lanes.some((l) => decisionLanes.has(l));
       if (!some && decisionsFound) problems.push(p.at(p.field(where, "decisions"), p.noDecision));
@@ -603,6 +615,8 @@ interface ProblemWording {
   /** A step whose lane is not there: `problem` is {@link ProblemWording.unknownLane} */
   readonly stepLane: (step: string, problem: string) => string;
   readonly noStep: (label: string, alias: string, laneName: string, like: string | undefined) => string;
+  /** A step across lanes named with only some of its lanes, or with others too (DD-124): `full` is it with all of them */
+  readonly spanLanes: (step: string, full: string) => string;
   readonly notDecisionAnswer: (step: string, answer: string) => string;
   readonly noAnswer: (step: string, answer: string, answers: readonly string[]) => string;
   readonly laneNoSteps: (alias: string, name: string) => string;
@@ -621,6 +635,8 @@ interface PolicyWording {
   readonly name: (name: string) => string;
   /** A step of a way: its lane's name and its own */
   readonly step: (lane: string, name: string) => string;
+  /** Between the names of the lanes of a step across lanes (DD-124) */
+  readonly plus: string;
   /** The answer a way takes at a decision */
   readonly answer: (answer: string) => string;
   readonly problem: ProblemWording;
@@ -639,6 +655,7 @@ const EN: PolicyWording = {
   decisions: "decisions without such an arrow:",
   name: (name) => name,
   step: (lane, name) => `${lane}: ${name}`,
+  plus: " + ",
   answer: (answer) => ` → ${answer}`,
   problem: {
     rule: (name, n) => (name === null ? `rule ${n}` : `rule ${quoted(name)}`),
@@ -667,6 +684,7 @@ const EN: PolicyWording = {
     stepNoLane: (step) => `the step ${quoted(step)} names no lane; write it as "ALIAS: Name"`,
     stepLane: (step, problem) => `the step ${quoted(step)}: ${problem}`,
     noStep: (label, alias, laneName, like) => `no step ${quoted(label)} in lane ${alias} (${laneName})${like === undefined ? "" : `; did you mean ${quoted(like)}?`}`,
+    spanLanes: (step, full) => `the step ${quoted(step)} does not name all the lanes of the step across lanes ${quoted(full)}; write it as ${quoted(full)}`,
     notDecisionAnswer: (step, answer) => `${quoted(step)} is not a decision, so it has no answer ${quoted(answer)}`,
     noAnswer: (step, answer, answers) => `the decision ${quoted(step)} has no answer ${quoted(answer)} (its answers: ${answers.length === 0 ? "none" : answers.map(quoted).join(", ")})`,
     laneNoSteps: (alias, name) => `lane ${alias} (${name}) has no steps`,
@@ -688,6 +706,7 @@ const JA: PolicyWording = {
   decisions: "その矢印がない分岐：",
   name: (name) => `ルール「${name}」`,
   step: (lane, name) => `${lane}：${name}`,
+  plus: "＋",
   answer: (answer) => ` → 「${answer}」`,
   problem: {
     rule: (name, n) => (name === null ? `ルール ${n}` : `ルール「${name}」`),
@@ -716,6 +735,7 @@ const JA: PolicyWording = {
     stepNoLane: (step) => `ステップ「${step}」にレーンがありません。"別名: 名前" と書いてください`,
     stepLane: (step, problem) => `ステップ「${step}」の${problem}`,
     noStep: (label, alias, laneName, like) => `レーン ${alias}（「${laneName}」）にステップ「${label}」がありません${like === undefined ? "" : `。「${like}」のことですか？`}`,
+    spanLanes: (step, full) => `ステップ「${step}」には、複数のレーンにまたがるステップ「${full}」のレーンがすべては書かれていません。「${full}」と書いてください`,
     notDecisionAnswer: (step, answer) => `「${step}」は分岐ではないので、答え「${answer}」はありません`,
     noAnswer: (step, answer, answers) => `分岐「${step}」に答え「${answer}」はありません（答え：${answers.length === 0 ? "なし" : answers.map((a) => `「${a}」`).join("、")}）`,
     laneNoSteps: (alias, name) => `レーン ${alias}（「${name}」）にステップがありません`,
@@ -754,7 +774,8 @@ export function policyText(diagram: ParseResult, results: readonly PolicyResult[
   const w = options.locale === "ja" ? JA : EN;
   const nodes = new Map(diagram.nodes.map((n) => [n.id, n]));
   const lanes = new Map(diagram.lanes.map((l) => [l.alias, l.displayName]));
-  const step = (id: string): string => w.step(lanes.get(nodes.get(id)!.lane)!, nodes.get(id)!.label);
+  // A step across lanes is named with all its lanes (DD-124)
+  const step = (id: string): string => w.step((nodes.get(id)!.lanes ?? [nodes.get(id)!.lane]).map((lane) => lanes.get(lane)!).join(w.plus), nodes.get(id)!.label);
   const violated = results.filter((r) => r.status === "violated").length;
   const unchecked = results.filter((r) => r.status === "unchecked").length;
   const lines = [w.summary(results.length, violated, unchecked)];

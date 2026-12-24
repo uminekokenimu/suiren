@@ -73,6 +73,80 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     assert.deepStrictEqual(brief(">\tx\n</pre>\n```swimlane\nA = L\n```"), ['3-5: "A = L" [0,0]']);
   });
 
+  const FENCE = "~~~swimlane\nA = L\n~~~";
+  /** The blocks as [line, drawn or told with which message] */
+  const read = (text) => findSwimlaneBlocks(text).map((b) => [b.startLine, b.problem?.message.replace(/^This swimlane block is text.*/, "text").replace(/^A tab in the indentation.*/, "tab") ?? "drawn"]);
+
+  it("ends a paragraph at a setext underline of any length, which makes it a heading, so the HTML after it holds the fence (DD-107)", () => {
+    for (const underline of ["-", "--", "=", "===", "   ===", "== ", "=\t"]) assert.deepStrictEqual(read(`word\n${underline}\n</pre>\n${FENCE}`), [[4, "text"]], underline);
+    assert.deepStrictEqual(read(`> word\n> ==\n> </pre>\n> ${FENCE.replaceAll("\n", "\n> ")}`), [[4, "text"]]);
+    assert.deepStrictEqual(read(`- word\n  --\n</pre>\n${FENCE}`), [[4, "text"]]);
+    // An item numbered other than 1 interrupts a heading, not a paragraph
+    assert.deepStrictEqual(read("word\n==\n2. ~~~swimlane\n   A = L\n   ~~~"), [[3, "drawn"]]);
+  });
+
+  it("takes no underline where there is none: a lazy line, too much indentation, other characters, a definition, a table (DD-107)", () => {
+    for (const start of ["> word\n===", "- word\n===", "word\n    ===", "word\n== =", "word\n=-", "[a]: /u\n===", "a | b\n--|--\n==", "==="]) {
+      const line = start.split("\n").length + 2;
+      assert.deepStrictEqual(read(`${start}\n</pre>\n${FENCE}`), [[line, "drawn"]], start);
+    }
+  });
+
+  it("tells a block after a link reference definition and a line that is one HTML tag, which some readers read as HTML that holds the fence (DD-107)", () => {
+    const definitions = ["[a]: /u", "[a]:\n/u", "[a]: <u v>", '[a]: /u "t"', "[a]: /u\n't'", "[a]: /u (t\nt)", "[a\nb]: /u", "[a]: /u\n[b]: /v", "[a]: /u\n    code"];
+    for (const start of definitions) for (const tag of ["</span>", "<span>"]) {
+      assert.deepStrictEqual(read(`${start}\n${tag}\n${FENCE}`), [[start.split("\n").length + 2, "text"]], start);
+      // A blank line ends the HTML, and one before the tag makes the readers alike
+      assert.deepStrictEqual(read(`${start}\n${tag}\n\n${FENCE}`), [[start.split("\n").length + 3, "drawn"]], start);
+    }
+    assert.deepStrictEqual(read(`> [a]: /u\n> </span>\n> ${FENCE.replaceAll("\n", "\n> ")}`), [[3, "text"]]);
+    assert.match(findSwimlaneBlocks(`[a]: /u\n</span>\n${FENCE}`)[0].problem.message, /it stands in an HTML block, .*put a blank line before it$/);
+    // Text before the tag, and lines that are no definition: a paragraph that the tag goes on with
+    for (const start of ["[a]: /u\ntext", "text\n[a]: /u", "[a]:", "[]: /u", "[a]: /u x", '[a]: /u "t" x', "[a[b]: /u", "[a]: <u", "[a]: javascript:x"]) assert.deepStrictEqual(read(`${start}\n</span>\n${FENCE}`), [[start.split("\n").length + 2, "drawn"]], start);
+    // The text after a definition may be a heading; so may a line that only looks like one
+    for (const start of ["[a]: /u\ntext\n===", '[a]: /u "t" x\n===']) assert.deepStrictEqual(read(`${start}\n</pre>\n${FENCE}`), [[start.split("\n").length + 2, "text"]], start);
+    // An image region in such HTML is none: the block before it gets its own
+    const image = "<!-- suiren:begin x -->\n![x](diagrams/x.svg)\n<!-- suiren:end -->";
+    const synced = syncMarkdownImages(`${FENCE.replace("swimlane", "swimlane x")}\n\n[a]: /u\n</span>\n${image}`).markdown;
+    assert.strictEqual(synced, `${FENCE.replace("swimlane", "swimlane x")}\n\n${image}\n\n[a]: /u\n</span>\n${image}`);
+    assert.strictEqual(syncMarkdownImages(synced).markdown, synced);
+  });
+
+  it("tells a block after a link reference definition where one reader has it in code that the other has not, naming the definition (DD-107)", () => {
+    // The HTML of the one ends at the blank line, and the first block's closing fence then opens code that holds the second
+    const blocks = findSwimlaneBlocks("[a]: /u\n</span>\n~~~swimlane\nA = L\n\n~~~\n\n~~~swimlane\nA = L\n~~~");
+    assert.deepStrictEqual(blocks.map((b) => [b.startLine, b.problem?.column]), [[3, 1], [8, 1]]);
+    assert.match(blocks[1].problem.message, /after a link reference definition above it .*put a blank line after the definition$/);
+  });
+
+  it("takes spaces and tabs alone for blank: a line of U+3000, U+00A0, or U+2003 is text (DD-107)", () => {
+    for (const wide of ["\u3000", "\u00A0", "\u2003", " \u3000\t"]) {
+      const name = JSON.stringify(wide);
+      // It ends no HTML block, and starts a paragraph that a lone tag goes on with
+      assert.deepStrictEqual(read(`<div>\n${wide}\n${FENCE}`), [[3, "text"]], name);
+      assert.deepStrictEqual(read(`text\n${wide}\n</span>\n${FENCE}`), [[4, "drawn"]], name);
+      assert.deepStrictEqual(read(`${wide}\n</span>\n${FENCE}`), [[3, "drawn"]], name);
+      // An item that holds it is not empty, a fence with it behind does not close, and an underline is not one
+      assert.deepStrictEqual(read(`text\n- ${wide}\n</span>\n${FENCE}`), [[4, "drawn"]], name);
+      assert.strictEqual(findSwimlaneBlocks(`${FENCE}${wide}\nA: X`)[0].endLine, 4, name);
+      assert.deepStrictEqual(read(`text\n${wide}===\n</pre>\n${FENCE}`), [[4, "drawn"]], name);
+      // The word after the fence ends at any space, as in markdown-it
+      assert.strictEqual(findSwimlaneBlocks(FENCE.replace("swimlane", `swimlane${wide}a`))[0].name, "a", name);
+      // The sync takes no such line away: a region after it is not right after the block
+      const doc = `~~~swimlane a\nA = L\n~~~\n${wide}\n<!-- suiren:begin old -->\n![old](diagrams/old.svg)\n<!-- suiren:end -->`;
+      const synced = syncMarkdownImages(doc).markdown;
+      assert.strictEqual(synced, doc.replace(`~~~\n${wide}`, `~~~\n\n<!-- suiren:begin a -->\n![a](diagrams/a.svg)\n<!-- suiren:end -->\n${wide}`), name);
+      assert.strictEqual(syncMarkdownImages(synced).markdown, synced, name);
+    }
+  });
+
+  it("tells a block after a quote's paragraph and a mark behind a tab, where the readers differ on what holds the fence (DD-107)", () => {
+    for (const start of ["> x\n\t>", "> x\n    >", "> x\n\t> ---", ">>word\n\t*", "> > x\n\t1. y"]) assert.deepStrictEqual(read(`${start}\n</pre>\n${FENCE}`), [[4, "tab"]], start);
+    // Up to the blank line that ends the HTML of the one reader; and only where they differ
+    assert.deepStrictEqual(read(`> x\n\t>\n</pre>\n\n${FENCE}`), [[5, "drawn"]]);
+    for (const start of ["> x\n\t>", "> x\n\t>\ntext\n</pre>", "> x\n\t> y\n</pre>", "> x\n\t*\n</pre>"]) assert.deepStrictEqual(read(`${start}\n${FENCE}`), [[start.split("\n").length + 1, "drawn"]], start);
+  });
+
   it("does not lose the first block after a byte order mark", () => {
     assert.deepStrictEqual(brief("﻿```swimlane\nA = L\n```"), ['1-3: "A = L" [0,0]']);
   });
@@ -215,10 +289,49 @@ describe("the image sync: a reason that is true, one region per block, one image
     assert.strictEqual(syncMarkdownImages(synced).markdown, synced);
   });
 
+  it("leaves a region outside its block's list item or quote where it is when the lines after it would be read otherwise or stand deeper inside, and loses or adds no block", () => {
+    const region = (first, rest = first, name = "old") => `${first}<!-- suiren:begin ${name} -->\n${rest}![${name}](diagrams/${name}.svg)\n${rest}<!-- suiren:end -->`;
+    const block = (first, rest, name) => `${first}~~~swimlane ${name}\n${rest}A = L\n${rest}~~~`;
+    const cases = [
+      // An indented fence at the top is code; inside the item it would be a block
+      [`${block("1. ", "   ", "a")}\n${region("")}\n\n${block("    ", "    ", "b")}`, `${block("1. ", "   ", "a")}\n${region("", "", "a")}\n\n${block("    ", "    ", "b")}`],
+      // Indented code at the top would be the item's text
+      [`${block("- ", "  ", "a")}\n\n${region("")}\n\n    npm install`, `${block("- ", "  ", "a")}\n\n${region("", "", "a")}\n\n    npm install`],
+      // The other way round: without the item of the region, the block in it would be code
+      [`${block("", "", "a")}\n\n${region("-   ", "    ")}\n\n${block("    ", "    ", "b")}`, `${block("", "", "a")}\n\n${region("-   ", "    ", "a")}\n\n${block("    ", "    ", "b")}\n${region("    ", "    ", "b")}`],
+      // Text, HTML, a list, and a table that keep their kind and would become the item's
+      ...["\n  text", "\n  <div>", "  - x", "\n  | a |\n  |---|"].map((after) => [`${block("- ", "  ", "a")}\n${region("")}\n${after}`, `${block("- ", "  ", "a")}\n${region("", "", "a")}\n${after}`]),
+      // The other way round: the text of the region's item would leave it
+      [`${block("", "", "a")}\n\n${region("- ", "  ")}\n\n  text`, `${block("", "", "a")}\n\n${region("- ", "  ", "a")}\n\n  text`],
+      // Two lists that join keep their items as deep as they are: the region goes into the item
+      [`${block("- ", "  ", "a")}\n${region("")}\n- x\n  - y`, `${block("- ", "  ", "a")}\n${region("  ", "  ", "a")}\n- x\n  - y`],
+      // Lines that are read alike either way: the region goes into the item or the quote
+      [`${block("- ", "  ", "a")}\n\n${region("")}\n\nText\n\n    code`, `${block("- ", "  ", "a")}\n${region("  ", "  ", "a")}\n\nText\n\n    code`],
+      [`${block("> ", "> ", "a")}\n\n${region("")}\n\n    code`, `${block("> ", "> ", "a")}\n${region("> ", "> ", "a")}\n\n    code`],
+    ];
+    for (const [text, expected] of cases) {
+      const synced = syncMarkdownImages(text).markdown;
+      assert.strictEqual(synced, expected);
+      assert.strictEqual(syncMarkdownImages(synced).markdown, synced);
+      assert.deepStrictEqual(findSwimlaneBlocks(synced).map((b) => b.name), findSwimlaneBlocks(text).map((b) => b.name));
+    }
+  });
+
+  it("writes the mark of a list item once, on the first line of a region that begins there, and a quote's on each line (DD-107)", () => {
+    const block = "~~~swimlane a\nA = L\n~~~";
+    const region = (first, rest) => `${first}<!-- suiren:begin a -->\n${rest}![a](diagrams/a.svg)\n${rest}<!-- suiren:end -->`;
+    for (const [first, rest] of [["- ", "  "], ["1. ", "   "], ["10)  ", "     "], ["- - ", "    "], ["> - ", ">   "], ["- > ", "  > "], ["> ", "> "], ["-\t", " \t"]]) {
+      const doc = `${block}\n\n${region(first, rest)}\n\n${first}after`;
+      assert.strictEqual(syncMarkdownImages(doc).markdown, doc, first);
+      // Three items, as a region was written before, are one again
+      assert.strictEqual(syncMarkdownImages(`${block}\n\n${region(first, first)}\n\n${first}after`).markdown, doc, first);
+    }
+  });
+
   it("keeps a byte order mark on the first line alone when a block's region there is rewritten in the line's marks", () => {
     const text = "\uFEFF- <!-- suiren:begin d-1 -->\n<!-- suiren:end -->\n>  ~~~swimlane\n> A = L\n>  ~~~";
     const synced = syncMarkdownImages(text, { namePrefix: "d" }).markdown;
-    assert.strictEqual(synced, "\uFEFF- <!-- suiren:begin d-1 -->\n- ![d-1](diagrams/d-1.svg)\n- <!-- suiren:end -->\n>  ~~~swimlane\n> A = L\n>  ~~~");
+    assert.strictEqual(synced, "\uFEFF- <!-- suiren:begin d-1 -->\n  ![d-1](diagrams/d-1.svg)\n  <!-- suiren:end -->\n>  ~~~swimlane\n> A = L\n>  ~~~");
     assert.strictEqual(syncMarkdownImages(synced, { namePrefix: "d" }).markdown, synced);
   });
 

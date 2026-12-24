@@ -234,6 +234,24 @@ function longestPath(
  *
  * @returns Map from bar ID to its first and last lane index
  */
+/**
+ * The positions of the lanes that each step across lanes covers, in order
+ * (none for a step in one lane).
+ */
+function coveredLanes(nodes: readonly Node[], laneIndex: ReadonlyMap<string, number>): Map<string, readonly number[]> {
+  return new Map(nodes.filter((n) => n.lanes !== undefined).map((n) => [n.id, n.lanes!.map((alias) => laneIndex.get(alias)!)]));
+}
+
+/**
+ * The lane of a step nearest to the lane at position `other`: one of its
+ * covered lanes for a step across lanes (of two as near, the earlier one;
+ * DD-124), else its own lane `lane`.
+ */
+function nearestLane(cover: readonly number[] | undefined, lane: number, other: number): number {
+  if (!cover) return lane;
+  return cover.reduce((best, at) => (Math.abs(at - other) < Math.abs(best - other) ? at : best));
+}
+
 function barSpans(
   nodes: readonly Node[],
   adjacency: Map<string, string[]>,
@@ -242,6 +260,7 @@ function barSpans(
   packed: ReadonlySet<string>
 ): Map<string, { lo: number; hi: number }> {
   const laneOf = new Map(nodes.map((n) => [n.id, laneIndex.get(n.lane)!]));
+  const covers = coveredLanes(nodes, laneIndex);
   const spans = new Map<string, { lo: number; hi: number }>();
   for (const bar of nodes.filter((n) => n.type === "parallel")) {
     const outgoing = (adjacency.get(bar.id) ?? []).filter((id) => id !== bar.id);
@@ -252,7 +271,9 @@ function barSpans(
         : incoming.length >= 2 && outgoing.length < 2
           ? incoming
           : [...outgoing, ...incoming];
-    const lanes = [bar.id, ...neighbors.filter((id) => !packed.has(id))].map((id) => laneOf.get(id)!);
+    // A step across lanes reaches the bar from its covered lane nearest the bar's
+    const own = laneOf.get(bar.id)!;
+    const lanes = [bar.id, ...neighbors.filter((id) => !packed.has(id))].map((id) => nearestLane(covers.get(id), laneOf.get(id)!, own));
     spans.set(bar.id, { lo: Math.min(...lanes), hi: Math.max(...lanes) });
   }
   return spans;
@@ -283,7 +304,9 @@ export function assignRanksAroundBars(
       const row = ranks.get(bar);
       const blocked = nodes.some((n) => {
         const lane = laneIndex.get(n.lane)!;
-        return n.id !== bar && ranks.get(n.id) === row && lane >= lo && lane <= hi;
+        // A step across lanes blocks every lane it covers
+        const [first, last] = n.lanes ? [laneIndex.get(n.lanes[0])!, laneIndex.get(n.lanes[n.lanes.length - 1])!] : [lane, lane];
+        return n.id !== bar && ranks.get(n.id) === row && last >= lo && first <= hi;
       });
       if (blocked && row !== undefined) {
         barMinRanks.set(bar, row + 1);
@@ -340,6 +363,8 @@ function assignRanks(
   // Build node ID to lane and type lookups
   const nodeLanes = new Map(nodes.map((n) => [n.id, n.lane]));
   const nodeTypes = new Map(nodes.map((n) => [n.id, n.type]));
+  /** The lanes each step across lanes covers */
+  const covers = coveredLanes(nodes, laneIndex);
 
   // Track occupied lane+rank cells
   const occupiedCells = new Set<string>();
@@ -357,8 +382,13 @@ function assignRanks(
    */
   function rowStep(pred: string, successor: string): number {
     const bar = nodeTypes.get(pred) === "parallel" || nodeTypes.get(successor) === "parallel";
-    const from = laneIndex.get(nodeLanes.get(pred)!)!;
-    const to = laneIndex.get(nodeLanes.get(successor)!)!;
+    let from = laneIndex.get(nodeLanes.get(pred)!)!;
+    let to = laneIndex.get(nodeLanes.get(successor)!)!;
+    if (covers.size > 0) {
+      // Between steps across lanes, the lanes of the two that stand nearest each other
+      from = nearestLane(covers.get(pred), from, nearestLane(covers.get(successor), to, from));
+      to = nearestLane(covers.get(successor), to, from);
+    }
     if (staircase || bar || from === to) return 1;
     const direction = Math.sign(to - from);
     const previous = rowDirection.get(pred) ?? 0;
@@ -432,6 +462,16 @@ function assignRanks(
       const spanned = laneAliases.slice(lo, hi + 1);
       rank = Math.max(minRank, barMinRanks.get(nodeId) ?? 0);
       while (spanned.some((alias) => occupiedCells.has(`${alias}:${rank}`))) rank++;
+    } else if (covers.has(nodeId)) {
+      // A step across lanes takes the first row free in all its lanes, and all their cells
+      // (its whole reach: a lane in between gives the row to its thin part)
+      const cover = covers.get(nodeId)!;
+      const covered = laneAliases.slice(cover[0], cover[cover.length - 1] + 1);
+      rank = minRank;
+      while (covered.some((alias) => occupiedCells.has(`${alias}:${rank}`))) rank++;
+      ranks.set(nodeId, rank);
+      for (const alias of covered) occupiedCells.add(`${alias}:${rank}`);
+      return;
     } else {
       rank = findAvailableRank(lane, minRank);
     }
@@ -449,7 +489,7 @@ function assignRanks(
     const after = adjacency.get(n.id) ?? [];
     if (n.type !== "parallel" || after.length !== 1 || (predecessors.get(n.id) ?? []).length < PACK_MIN) continue;
     const step = after[0];
-    if (nodeLanes.get(step) !== n.lane || nodeTypes.get(step) === "parallel" || packs.has(step)) continue;
+    if (nodeLanes.get(step) !== n.lane || nodeTypes.get(step) === "parallel" || packs.has(step) || covers.has(step)) continue;
     // A kit of another phase than its step cannot wait for it
     if (stages && stages.get(step) !== stages.get(n.id)) continue;
     kitsOf.set(step, [...(kitsOf.get(step) ?? []), n.id]);
