@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
 - A step across lanes: `S+L+C: Name` draws one box over several lanes, for work done together. It is written with all its lanes every time it is named (in the diagram and in the rules of `suiren policy`); the name with only some of them is an error, and the texts of the tool name it with all of them. Its lanes need not stand next to each other: a box stands over each run of its lanes, and two thin lines over a lane in between (`B` in `A+C: Name`) tie them (a new theme colour `spanTie`); the arrows of that lane cross the tie straight, and it leaves them a gap. Arrows to a step of one of its lanes meet it over that lane, and its name wraps at the width of its box. The lane order suggestion, differences, scenarios, policies, checks and the browser helper (`node.lanes`) know it, and the VS Code extension renames and completes it (DD-124).
 
@@ -57,6 +59,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.0
 [0.1.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.1
 [0.1.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.0
