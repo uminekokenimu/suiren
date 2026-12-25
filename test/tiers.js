@@ -18,7 +18,7 @@ import { mutate, richDiagram, rng } from "./generators.js";
 const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
 /** The samples of examples/ (not the large ones), as paths below it */
-function samples() {
+export function samples() {
   const root = new URL("../examples/", import.meta.url);
   const found = [];
   const walk = (url, path) => {
