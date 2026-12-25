@@ -44,9 +44,10 @@ export function scrollableHtml(layoutResult: LayoutResult, options: ScrollableOp
   const bodyId = /\bid="([^"]+)"/.exec(body)![1];
   const header = renderLayout(layoutResult, { ...options, idPrefix: `${bodyId}-header`, part: "header" });
   const maxHeight = escapeXml(options.maxHeight ?? "80vh");
-  // The visible title (DD-081) stands above the lane names and scrolls away with the content
+  // The visible title (DD-081) stands above the lane names and scrolls away with the content.
+  // Not "-title": that is the ID of the body's <title>, which names the drawing
   const title = layoutResult.title
-    ? `<div class="suiren-scroll-title" style="width: max-content; line-height: 0">${renderLayout(layoutResult, { ...options, idPrefix: `${bodyId}-title`, part: "title" })}</div>`
+    ? `<div class="suiren-scroll-title" style="width: max-content; line-height: 0">${renderLayout(layoutResult, { ...options, idPrefix: `${bodyId}-heading`, part: "title" })}</div>`
     : null;
   const print = printStyle(bodyId, layoutResult.orientation === "horizontal" ? [svgWidth(header), svgWidth(body)] : null);
   if (layoutResult.orientation === "horizontal") {

@@ -6,7 +6,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { parse, layout, renderLayout, renderScrollable, scrollableHtml } from "../dist/index.js";
+import { parse, layout, render, renderLayout, renderScrollable, scrollableHtml } from "../dist/index.js";
+import { renderMarkdown } from "../dist/markdown.js";
 
 const source = "A = Customer\nB = Sales Department\nA: (Order) --> B: <Approve?> --yes--> B: Ship --> A: ((Done))";
 
@@ -156,7 +157,7 @@ describe("a visible title in the parts and the scroll box (DD-081)", () => {
     assert.doesNotMatch(inside(html, "suiren-scroll-header"), /suiren-title-text/);
     // Its own ID, next to the body's; the colors of the reader for its text
     const bodyId = /class="suiren-scroll-body"[^>]*><svg [^>]*id="([^"]+)"/.exec(html)[1];
-    assert.match(inside(html, "suiren-scroll-title"), new RegExp(`id="${bodyId}-title"[\\s\\S]*#${bodyId}-title \\.suiren-title-text \\{ fill: `));
+    assert.match(inside(html, "suiren-scroll-title"), new RegExp(`id="${bodyId}-heading"[\\s\\S]*#${bodyId}-heading \\.suiren-title-text \\{ fill: `));
     // The body names the diagram by the title
     assert.match(inside(html, "suiren-scroll-body"), /<title id="[^"]+">Order handling<\/title>/);
     // Without a title, the box is as it was
@@ -175,4 +176,34 @@ describe("a visible title in the parts and the scroll box (DD-081)", () => {
     assert.ok(html.endsWith("</div>\n</div>\n</div>"));
     assert.deepStrictEqual(divs(renderScrollable(`swimlane horizontal\n${source}`))[0], "suiren-scroll: overflow: auto; max-height: 80vh; display: flex; align-items: flex-start");
   });
+});
+
+describe("ids", () => {
+  const phased = "phase Take\nA: (Order) --> B: <Approve?>\nphase Send\nB: <Approve?> --yes--> B: Ship\nB: Ship --> A: ((Done))";
+  const lanes = "A = Customer\nB = Sales Department";
+  const sources = ["", " horizontal"].flatMap((words) =>
+    ["", "title Order handling\n"].flatMap((title) =>
+      ["", "group A, B = Our company\n"].flatMap((group) => [phased, phased.replace(/^phase .*\n/gm, "")].map((flow) => `swimlane${words}\n${title}${lanes}\n${group}${flow}`))
+    )
+  );
+  const outputs = {
+    "a plain SVG": (s, options) => render(s, options),
+    "a scroll box": (s, options) => renderScrollable(s, options),
+    "the HTML of a Markdown document": (s, options) => renderMarkdown(`\`\`\`swimlane one\n${s}\n\`\`\`\n\n\`\`\`swimlane\n${s}\n\`\`\`\n`, options),
+  };
+  for (const [name, draw] of Object.entries(outputs)) {
+    it(`stand once in ${name}, and what names the drawing is its <title>`, () => {
+      for (const source of sources) {
+        for (const options of [{}, { interactive: true, theme: "auto" }]) {
+          const html = draw(source, options);
+          const ids = [...html.matchAll(/<([\w-]+)[^>]*? id="([^"]*)"/g)].map((m) => [m[2], m[1]]);
+          const elements = new Map(ids);
+          assert.ok(ids.length > 2);
+          assert.deepStrictEqual(ids.map(([id]) => id).filter((id, i, all) => all.indexOf(id) !== i), [], source);
+          const named = [...html.matchAll(/aria-labelledby="([^" ]+)/g)].map((m) => elements.get(m[1]));
+          assert.ok(named.length > 0 && named.every((element) => element === "title"), source);
+        }
+      }
+    });
+  }
 });

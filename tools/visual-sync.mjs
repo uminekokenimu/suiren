@@ -67,6 +67,8 @@ function previewEngine() {
 
 /** The extension's Markdown plugin, as VS Code's preview uses it, with light diagrams */
 async function markdownExtension() {
+  // The code just built, before it is loaded
+  prepareExtension();
   const fake = createFakeVscode({ config: { theme: "light" } });
   return loadExtension(fake).activate({ subscriptions: [], extensionUri: fake.vscode.Uri.file("/ext") });
 }
@@ -728,6 +730,17 @@ export async function markdownUnnamedCheck(browser) {
       await updatePreview(page, write(...sources));
       const seen = await shown();
       if (JSON.stringify(seen) !== JSON.stringify(wanted)) failures.push(`Markdown preview, diagrams without a name: ${what}: ${JSON.stringify(seen)}, not ${JSON.stringify(wanted)}`);
+    }
+    // Each diagram has its own title above it, or none: a title once shared an id with the name of
+    // the drawing, and the update, which matches elements by id, left or put it elsewhere
+    const named = (...titles) =>
+      titles.map((title, k) => `\`\`\`swimlane part${k}\n${title && `title ${title}\n`}${small("Ship")}\`\`\``).join("\n\n");
+    for (const titles of [["", "Orders"], ["", ""], ["Returns", "Orders"], ["Orders", ""], ["", "Returns"]]) {
+      await updatePreview(page, md.render(named(...titles)));
+      const seen = await page.evaluate(() =>
+        [...document.querySelectorAll(".suiren-diagram-block")].map((b) => [...b.querySelectorAll(".suiren-title-text")].map((t) => t.textContent).join())
+      );
+      if (JSON.stringify(seen) !== JSON.stringify(titles)) failures.push(`Markdown preview: the titles above the diagrams should be ${JSON.stringify(titles)}: ${JSON.stringify(seen)}`);
     }
     if (problems.length > 0) failures.push(`the Markdown preview script failed: ${problems.join("; ")}`);
   } catch (error) {
