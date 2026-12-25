@@ -52,8 +52,8 @@ npx github:uminekokenimu/suiren guide                   # the guide for writing 
 
 The package is not on npm; `npx` installs it from GitHub and builds it on the way.
 Without a version that is the latest `main`. To pin a released version, name its tag:
-`npx github:uminekokenimu/suiren#v0.2.0 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.2.0`. Each release on
+`npx github:uminekokenimu/suiren#v0.2.1 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.2.1`. Each release on
 [GitHub](https://github.com/uminekokenimu/suiren/releases) lists its changes (the
 section of [CHANGELOG.md](../CHANGELOG.md)) and has the VS Code extension (`.vsix`)
 attached.
@@ -392,7 +392,9 @@ What a scenario is, so that it can be checked by hand:
 - A **way back** is an arrow that returns to a step on the way to it (in a loop with
   one way in: to a step that every way to the arrow passes). It is taken at most once in
   each pass of the loops around it: a loop is gone around once, a loop inside another
-  once in each pass of the outer one. The second time, a decision does not take an
+  once in each pass of the outer one. Loops that cross (two ways back into one step from
+  two branches) are passed as one: each way back at most once, in any order, until the
+  work leaves them all. The second time, a decision does not take an
   answer that could lead to an end but now leads only around the loop again.
 - A step is done once in each pass, however many parts of parallel work reach it; a
   decision reached by two parts answers once.
@@ -617,7 +619,12 @@ S: <In stock?> --no--> C: ((Backordered))
 GitHub cannot run custom renderers, so the command writes `diagrams/order-flow.svg` next
 to the Markdown file and keeps an image link right after the block, between
 `<!-- suiren:begin -->` and `<!-- suiren:end -->` markers. Move that region anywhere,
-for example above a block folded into `<details>`, and it is updated there.
+for example above a block folded into `<details>`, and it is updated there. Keep its three
+lines together, with nothing else between the markers: where they stand in different list
+items or quotes and putting them together would change how the lines after them are read,
+or where a text or another picture stands between them, the command leaves the region as
+it is, says so with its lines and what to do, and exits with 1 (also with `--check`).
+Nothing outside the regions is ever changed.
 
 A block is found where a Markdown reader finds it (DD-107): also in a quote (`> `), in a
 list item at any depth (`- `, `10. `, nested), and in their mixes, and the link goes

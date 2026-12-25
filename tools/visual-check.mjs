@@ -31,7 +31,7 @@ import { comparePngs, measure, xmlError } from "./visual-measure.mjs";
 import { selfTest } from "./visual-selftest.mjs";
 import { interactionCheck, readerCheck, screenReaderCheck, stickyCheck, stickyRowsCheck } from "./visual-interaction.mjs";
 import { pdfCheck, swimPreviewCheck, vscodePreviewCheck } from "./visual-media.mjs";
-import { markdownEditCheck, markdownHorizontalCheck, markdownSyncCheck, markdownZoomCheck, markdownZoomForcedColorsCheck, swimHorizontalCheck, swimSyncCheck, swimZoomCheck } from "./visual-sync.mjs";
+import { markdownEditCheck, markdownHorizontalCheck, markdownSyncCheck, markdownUnnamedCheck, markdownZoomCheck, markdownZoomForcedColorsCheck, swimHorizontalCheck, swimSyncCheck, swimZoomCheck } from "./visual-sync.mjs";
 import { changesPageCheck } from "./visual-changes.mjs";
 import { printCheck } from "./visual-print.mjs";
 import { pagesCheck } from "./visual-pages.mjs";
@@ -112,6 +112,7 @@ try {
   interaction.push(...markdownSync.failures, ...swimSync.failures, ...swimScreenSync.failures, ...swimZoomedSync.failures, ...(await swimZoomCheck(browser)), ...markdownZoom.failures);
   // Edits of a Markdown file whose diagrams are zoomed, the page updated by VS Code's own code
   interaction.push(...(await markdownEditCheck(browser)));
+  interaction.push(...(await markdownUnnamedCheck(browser)));
   // Horizontal lanes with a title in both previews, and the zoom buttons under forced colors
   interaction.push(...(await swimHorizontalCheck(browser)), ...(await markdownHorizontalCheck(browser)), ...(await markdownZoomForcedColorsCheck(browser)));
   // The VS Code extension's page of the changes since the last commit (DD-100)

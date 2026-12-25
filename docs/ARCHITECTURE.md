@@ -386,15 +386,21 @@ numbers of the steps (`stepNumbers`). The arrows are those with a head, a two-wa
 from its first step to its second. The ways back are found once, by a depth-first walk
 from the starts with the arrows in the order written (for a loop with one way in: the
 arrows into a step that every way to them passes), and the loop of each is the steps on
-a way from its second step to its first without ways back. A **visit** is a step and the
-ways back already taken whose loops hold it: a scenario reaches each visit at most once,
-so it is finite, and parts of parallel work that reach one step in one pass meet there.
+a way from its second step to its first without ways back. `roundsOf` says where each way
+back stays taken: in the whole knot (steps that lead around to each other) whose outermost
+loops include its own; without the outermost ways back the knot falls apart into the knots
+inside, read in the same way. Loops that cross are outermost together. A **visit** is a
+step and the ways back that stay taken there; taking a way back forgets those of the knots
+inside. No visit leads around to itself, so a scenario reaches each visit at most once and
+is finite, and parts of parallel work that reach one step in one pass meet there.
 `visitsOf` finds every visit any scenario reaches and which of them lead on to an end;
 from that, a decision in a second pass leaves out an answer that could lead to an end
 and no longer does. The list is a depth-first search over the answers, each branch a
 copy of the run so far; the covering set walks scenario after scenario, at each
 decision an answer not taken yet, else the one nearest to such an answer (a breadth-first
-search backward over the visits). Each of the three parts (the flow and the visits, the
+search backward over the visits). A dozen loops that cross have too many visits to read
+(one for each set of their ways back): the list then searches ahead from each answer
+(`searchAhead`), and the covering set goes by the arrows (`coverBySteps`). Each of the three parts (the flow and the visits, the
 list, the covering set) has its own budget of work, counted in arrows followed and
 steps copied, and stops with a flag when it is spent (DD-073).
 

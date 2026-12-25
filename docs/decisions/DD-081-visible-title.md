@@ -53,7 +53,9 @@ shows.
 7. **The scroll box** (`renderScrollable`) draws the title as a part of its own
    (`part: "title"`, an SVG hidden from assistive technology like the header) in a
    `<div class="suiren-scroll-title">` above the sticky lane names: it scrolls away
-   with the content and the lane names stay in view. The parts `header` and `body`
+   with the content and the lane names stay in view. Its id is the body's with
+   `-heading` (it was `-title`, which is the id of the body's `<title>`: an id stood
+   twice in the box). The parts `header` and `body`
    leave the band out. With horizontal lanes the header and the body stand in a row
    (`suiren-scroll-row`, as wide as the diagram) below the title. Without a title the
    HTML is as before.
