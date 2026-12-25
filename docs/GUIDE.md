@@ -52,8 +52,8 @@ npx github:uminekokenimu/suiren guide                   # the guide for writing 
 
 The package is not on npm; `npx` installs it from GitHub and builds it on the way.
 Without a version that is the latest `main`. To pin a released version, name its tag:
-`npx github:uminekokenimu/suiren#v0.2.0 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.2.0`. Each release on
+`npx github:uminekokenimu/suiren#v0.2.1 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.2.1`. Each release on
 [GitHub](https://github.com/uminekokenimu/suiren/releases) lists its changes (the
 section of [CHANGELOG.md](../CHANGELOG.md)) and has the VS Code extension (`.vsix`)
 attached.
