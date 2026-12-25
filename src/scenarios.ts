@@ -4,8 +4,8 @@
  * each decision it reaches; every other step sends the work on along all
  * its arrows (parallel work), and so does a fork bar; a way back (an arrow
  * that returns to a step on the way to it) is taken at most once in each
- * pass of the loops around it, so every scenario is finite. Lines without a
- * head (`---`) are no ways.
+ * pass of the loops around it, and loops that cross count as one, so every
+ * scenario is finite. Lines without a head (`---`) are no ways.
  *
  * Besides the list, a small set of scenarios that takes every answer of
  * every decision that some scenario takes (a covering set: a test plan),
@@ -94,8 +94,12 @@ interface Flow {
   readonly decision: readonly boolean[];
   /** The arrows out of each step, in the order written */
   readonly out: readonly (readonly Arrow[])[];
-  /** For each step, the ways back whose loops hold it, ascending */
-  readonly loops: readonly (readonly number[])[];
+  /** For each step, the ways back that stay taken there ({@link roundsOf}), ascending */
+  readonly rounds: readonly (readonly number[])[];
+  /** For each way back, how many knots hold its own ({@link roundsOf}) */
+  readonly depth: readonly number[];
+  /** Whether several outermost loops of some knot share it */
+  readonly cross: boolean;
   /** Whether arrows lead from the step to an end: a step without arrows out */
   readonly ending: ReadonlySet<number>;
   readonly starts: readonly number[];
@@ -207,26 +211,75 @@ function flowOf(diagram: ParseResult, budget: Budget): Flow {
     }
   }
 
-  // The loop of each way back: reached forward from its second step, and reaching its first
-  const into: number[][] = ids.map(() => []);
-  const ahead: number[][] = ids.map(() => []);
   const before: number[][] = ids.map(() => []);
   out.forEach((arrows, from) => {
-    for (const a of arrows) {
-      before[a.to].push(from);
-      if (a.back >= 0) continue;
-      into[a.to].push(from);
-      ahead[from].push(a.to);
-    }
+    for (const a of arrows) before[a.to].push(from);
   });
-  const loops: number[][] = ids.map(() => []);
-  backs.forEach((back, w) => {
-    const after = reached([back.to], (s) => ahead[s], budget);
-    const leading = reached([back.from], (s) => into[s], budget);
-    for (const s of after) if (leading.has(s)) loops[s].push(w);
-  });
+  const { rounds, depth, cross } = roundsOf(out, backs, budget);
   const ending = reached([...ids.keys()].filter((s) => out[s].length === 0), (s) => before[s], budget);
-  return { ids, decision: diagram.nodes.map((n) => n.type === "decision"), out, loops, ending, starts };
+  return { ids, decision: diagram.nodes.map((n) => n.type === "decision"), out, rounds, depth, cross, ending, starts };
+}
+
+/**
+ * For each step, the ways back that stay taken there, ascending: its round.
+ *
+ * The loop of a way back from X to Y: the steps on a way from Y to X without
+ * ways back. A loop is inside another that Y is a later step of, or that
+ * begins at Y too and holds all its steps and more. A knot: steps that lead
+ * around to each other. The ways back of its outermost loops (inside no other
+ * loop of the knot: one, or several that cross) stay taken in the whole knot.
+ * Without these arrows the knot falls apart into smaller ones, which are read
+ * in the same way.
+ *
+ * So no course comes back to a step with the same ways back taken. The steps
+ * between lie in a smallest knot, and one of its outermost ways back is among
+ * the arrows between: without them they would lie in a smaller knot. That way
+ * back stays taken in all of the knot, so it was not free to be taken.
+ */
+function roundsOf(out: readonly (readonly Arrow[])[], backs: readonly { readonly from: number; readonly to: number }[], budget: Budget): { rounds: number[][]; depth: number[]; cross: boolean } {
+  const into: { readonly from: number; readonly back: number }[][] = out.map(() => []);
+  out.forEach((arrows, from) => {
+    for (const a of arrows) into[a.to].push({ from, back: a.back });
+  });
+  /** The steps on a way from Y to X along the arrows that are free, inside `within` */
+  const between = (back: { readonly from: number; readonly to: number }, free: (way: number) => boolean, within?: ReadonlySet<number>): Set<number> => {
+    const after = reached([back.to], (s) => out[s].flatMap((a) => ((a.back < 0 || free(a.back)) && within?.has(a.to) !== false ? [a.to] : [])), budget);
+    const leading = reached([back.from], (s) => into[s].flatMap((a) => ((a.back < 0 || free(a.back)) && within?.has(a.from) !== false ? [a.from] : [])), budget);
+    return new Set([...after].filter((s) => leading.has(s)));
+  };
+  // Each loop is found in the first knot that has several, so that the steps outside cost nothing
+  const loops: ReadonlySet<number>[] = [];
+  const isInside = (v: number, w: number): boolean => {
+    spend(budget, 1);
+    if (backs[v].to !== backs[w].to) return loops[w].has(backs[v].to);
+    return loops[v].size < loops[w].size && [...loops[v]].every((s) => loops[w].has(s));
+  };
+
+  const rounds: number[][] = out.map(() => []);
+  // The outermost ways back of the knots read so far: no arrows of the knots inside
+  const outer = backs.map(() => false);
+  const depths = backs.map(() => 0);
+  let cross = false;
+  const work: { readonly within?: ReadonlySet<number>; readonly ways: readonly number[]; readonly depth: number }[] = [{ ways: [...backs.keys()], depth: 0 }];
+  while (work.length > 0) {
+    const { within, ways, depth } = work.pop()!;
+    if (ways.length === 0) continue;
+    // The knot of the first way back, and the others in it
+    const knot = between(backs[ways[0]], (w) => !outer[w], within);
+    const inKnot = ways.filter((w) => knot.has(backs[w].from) && knot.has(backs[w].to));
+    if (inKnot.length > 1) for (const w of inKnot) loops[w] ??= between(backs[w], () => false, knot);
+    const outermost = inKnot.filter((v) => !inKnot.some((w) => w !== v && isInside(v, w)));
+    spend(budget, outermost.length * knot.size);
+    cross ||= outermost.length > 1;
+    for (const w of outermost) {
+      outer[w] = true;
+      depths[w] = depth;
+      for (const s of knot) rounds[s].push(w);
+    }
+    work.push({ within, ways: ways.filter((w) => !inKnot.includes(w)), depth }, { within: knot, ways: inKnot.filter((w) => !outer[w]), depth: depth + 1 });
+  }
+  for (const ways of rounds) ways.sort((a, b) => a - b);
+  return { rounds, depth: depths, cross };
 }
 
 /** One way on from a visit: the arrow's index and the visit it leads to */
@@ -236,7 +289,7 @@ interface Way {
   readonly ways: readonly number[];
 }
 
-/** A visit's key: its step, and the ways back taken in this pass of the loops around it */
+/** A visit's key: its step, and the ways back that stay taken there: its pass */
 function keyOf(step: number, ways: readonly number[]): string {
   return `${step}:${ways.join(",")}`;
 }
@@ -244,16 +297,17 @@ function keyOf(step: number, ways: readonly number[]): string {
 /**
  * The ways on from a visit: every arrow out of its step but a way back
  * already taken in this pass. The visit an arrow leads to keeps the ways
- * back taken whose loops hold it, and the arrow itself when it is one.
+ * back taken that stay taken there, and the arrow itself when it is one.
  */
 function waysOn(flow: Flow, step: number, ways: readonly number[], budget: Budget): Way[] {
   const result: Way[] = [];
   flow.out[step].forEach((arrow, i) => {
     if (arrow.back >= 0 && ways.includes(arrow.back)) return;
-    const taken = arrow.back >= 0 ? [...ways, arrow.back] : ways;
-    const loops = flow.loops[arrow.to];
-    spend(budget, 1 + loops.length);
-    result.push({ arrow: i, step: arrow.to, ways: loops.filter((w) => taken.includes(w)) });
+    // A way back starts the loops inside its own anew: their ways back, deeper than it, are free again
+    const taken = arrow.back >= 0 ? [...ways.filter((w) => flow.depth[w] <= flow.depth[arrow.back]), arrow.back] : ways;
+    const rounds = flow.rounds[arrow.to];
+    spend(budget, 1 + rounds.length);
+    result.push({ arrow: i, step: arrow.to, ways: rounds.filter((w) => taken.includes(w)) });
   });
   return result;
 }
@@ -261,7 +315,7 @@ function waysOn(flow: Flow, step: number, ways: readonly number[], budget: Budge
 /**
  * Every visit that a scenario could reach, with every way on, and whether
  * a visit leads on to an end. The visits are finite: a step, and a set of
- * the ways back whose loops hold it.
+ * the ways back that stay taken there; none leads around to itself.
  */
 interface Visits {
   readonly index: Map<string, number>;
@@ -295,15 +349,53 @@ function visitsOf(flow: Flow, budget: Budget): Visits {
   return { index, all, alive: reached(ends, (k) => before[k] ?? [], budget) };
 }
 
+/** Whether a way on leads to an end of the diagram, in the pass it leads to */
+type LeadsToEnd = (way: Way, budget: Budget) => boolean;
+
+/** {@link LeadsToEnd} from all the visits, read once */
+function readAhead(visits: Visits): LeadsToEnd {
+  return (way) => visits.alive.has(visits.index.get(keyOf(way.step, way.ways))!);
+}
+
+/**
+ * {@link LeadsToEnd} for a flow with too many visits to read them all (each
+ * order of a dozen loops that begin at one step has visits of its own): the
+ * visits after a way, nearest first, until an end; what it finds is kept.
+ */
+function searchAhead(flow: Flow): LeadsToEnd {
+  const known = new Map<string, boolean>();
+  return (way, budget) => {
+    const found = [{ step: way.step, ways: way.ways, from: -1 }];
+    const seen = new Set([keyOf(way.step, way.ways)]);
+    for (let k = 0; k < found.length; k++) {
+      const { step, ways } = found[k];
+      const before = known.get(keyOf(step, ways));
+      if (before === false) continue;
+      if (before || flow.out[step].length === 0) {
+        for (let at = k; at >= 0; at = found[at].from) known.set(keyOf(found[at].step, found[at].ways), true);
+        return true;
+      }
+      for (const on of waysOn(flow, step, ways, budget)) {
+        const key = keyOf(on.step, on.ways);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        found.push({ step: on.step, ways: on.ways, from: k });
+      }
+    }
+    for (const key of seen) known.set(key, false);
+    return false;
+  };
+}
+
 /**
  * The answers a decision may take in a visit: each way on, but one that
  * could lead to an end of the diagram and in this pass leads to none (the
  * only way on from it is around a loop already gone around), unless every
  * answer is such a one.
  */
-function answersOf(flow: Flow, visits: Visits, step: number, ways: readonly number[], budget: Budget): Way[] {
+function answersOf(flow: Flow, leads: LeadsToEnd, step: number, ways: readonly number[], budget: Budget): Way[] {
   const all = waysOn(flow, step, ways, budget);
-  const open = all.filter((w) => visits.alive.has(visits.index.get(keyOf(w.step, w.ways))!) || !flow.ending.has(w.step));
+  const open = all.filter((w) => !flow.ending.has(w.step) || leads(w, budget));
   return open.length > 0 ? open : all;
 }
 
@@ -351,7 +443,7 @@ function follow(run: Run, from: number, way: Way): void {
  *
  * @returns The index of that decision's visit, or -1 when the run has ended
  */
-function proceed(flow: Flow, visits: Visits, run: Run, budget: Budget): number {
+function proceed(flow: Flow, leads: LeadsToEnd, run: Run, budget: Budget): number {
   for (; run.head < run.visits.length; run.head++) {
     const at = run.head;
     const visit = run.visits[at];
@@ -359,7 +451,7 @@ function proceed(flow: Flow, visits: Visits, run: Run, budget: Budget): number {
       for (const way of waysOn(flow, visit.step, visit.ways, budget)) follow(run, at, way);
       continue;
     }
-    const answers = answersOf(flow, visits, visit.step, visit.ways, budget);
+    const answers = answersOf(flow, leads, visit.step, visit.ways, budget);
     if (visit.answer < 0 && answers.length > 1) return at;
     if (visit.answer < 0 && answers.length === 1) visit.answer = answers[0].arrow;
     const taken = answers.find((w) => w.arrow === visit.answer);
@@ -392,16 +484,12 @@ function scenarioOf(flow: Flow, run: Run): Scenario {
   const waiting = visits.map(() => 0);
   for (const v of visits) for (const n of v.next) waiting[n]++;
   const order: number[] = [];
-  const placed = visits.map(() => false);
   const branches: string[] = visits.map(() => "");
   const arriving: (string | null)[] = visits.map(() => null);
   const stack = [0];
-  while (order.length < visits.length) {
-    // A circle of visits (loops that cross) waits for nothing: take the one reached first
-    if (stack.length === 0) stack.push(placed.indexOf(false));
+  // No visit leads around to itself ({@link roundsOf}), so each is placed once all that lead to it are
+  while (stack.length > 0) {
     const at = stack.pop()!;
-    if (placed[at]) continue;
-    placed[at] = true;
     order.push(at);
     const branch = arriving[at] ?? "";
     branches[at] = branch;
@@ -425,20 +513,20 @@ function scenarioOf(flow: Flow, run: Run): Scenario {
 }
 
 /** Every scenario, start by start, the first answers first, up to the limits */
-function enumerate(flow: Flow, visits: Visits, max: number, budget: Budget): { scenarios: Scenario[]; complete: boolean } {
+function enumerate(flow: Flow, leads: LeadsToEnd, max: number, budget: Budget): { scenarios: Scenario[]; complete: boolean } {
   const scenarios: Scenario[] = [];
   try {
     for (const [s, start] of flow.starts.entries()) {
       const stack = [newRun(start)];
       while (stack.length > 0) {
         const run = stack.pop()!;
-        const at = proceed(flow, visits, run, budget);
+        const at = proceed(flow, leads, run, budget);
         if (at < 0) {
           scenarios.push(scenarioOf(flow, run));
           if (scenarios.length >= max) return { scenarios, complete: stack.length === 0 && s === flow.starts.length - 1 };
           continue;
         }
-        const answers = answersOf(flow, visits, run.visits[at].step, run.visits[at].ways, budget);
+        const answers = answersOf(flow, leads, run.visits[at].step, run.visits[at].ways, budget);
         for (let i = answers.length - 1; i >= 0; i--) {
           const branch = i === 0 ? run : copyRun(run, budget);
           branch.visits[at].answer = answers[i].arrow;
@@ -453,6 +541,19 @@ function enumerate(flow: Flow, visits: Visits, max: number, budget: Budget): { s
   return { scenarios, complete: true };
 }
 
+/** Goes through a flow from a start, with an answer chosen at each decision that has several */
+function walk(flow: Flow, leads: LeadsToEnd, start: number, choose: (step: number, answers: readonly Way[]) => Way, budget: Budget): Run {
+  const run = newRun(start);
+  for (let at = proceed(flow, leads, run, budget); at >= 0; at = proceed(flow, leads, run, budget)) {
+    const visit = run.visits[at];
+    visit.answer = choose(visit.step, answersOf(flow, leads, visit.step, visit.ways, budget)).arrow;
+  }
+  return run;
+}
+
+/** An answer: a decision and its arrow */
+const answerKey = (step: number, arrow: number): string => `${step}/${arrow}`;
+
 /**
  * A covering set, greedily: scenario after scenario, each taking at every
  * decision an answer that no scenario so far took, else the one nearest to
@@ -465,6 +566,7 @@ function coverOf(flow: Flow, visits: Visits, budget: Budget): { cover: Scenario[
   try {
     // The visits a scenario reaches, with the ways it may take from each
     const { all, index } = visits;
+    const leads = readAhead(visits);
     const taken = all.map(() => false);
     const before: number[][] = all.map(() => []);
     const on: (readonly Way[])[] = all.map(() => []);
@@ -472,7 +574,7 @@ function coverOf(flow: Flow, visits: Visits, budget: Budget): { cover: Scenario[
     for (const k of queue) taken[k] = true;
     for (let q = 0; q < queue.length; q++) {
       const k = queue[q];
-      const ways = flow.decision[all[k].step] ? answersOf(flow, visits, all[k].step, all[k].ways, budget) : all[k].on;
+      const ways = flow.decision[all[k].step] ? answersOf(flow, leads, all[k].step, all[k].ways, budget) : all[k].on;
       on[k] = ways;
       for (const way of ways) {
         const to = index.get(keyOf(way.step, way.ways))!;
@@ -483,24 +585,14 @@ function coverOf(flow: Flow, visits: Visits, budget: Budget): { cover: Scenario[
         }
       }
     }
-    const answer = (step: number, arrow: number): string => `${step}/${arrow}`;
-    const open = new Set(queue.flatMap((k) => (flow.decision[all[k].step] ? on[k].map((w) => answer(all[k].step, w.arrow)) : [])));
-    const stepOf = new Map(flow.ids.map((id, i) => [id, i]));
+    const open = new Set(queue.flatMap((k) => (flow.decision[all[k].step] ? on[k].map((w) => answerKey(all[k].step, w.arrow)) : [])));
 
-    const walk = (start: number, choose: (step: number, answers: readonly Way[]) => Way): Scenario => {
-      const run = newRun(start);
-      for (let at = proceed(flow, visits, run, budget); at >= 0; at = proceed(flow, visits, run, budget)) {
-        const visit = run.visits[at];
-        visit.answer = choose(visit.step, answersOf(flow, visits, visit.step, visit.ways, budget)).arrow;
-      }
-      return scenarioOf(flow, run);
-    };
-    if (open.size === 0 && flow.starts.length > 0) cover.push(walk(flow.starts[0], (_, answers) => answers[0]));
+    if (open.size === 0 && flow.starts.length > 0) cover.push(scenarioOf(flow, walk(flow, leads, flow.starts[0], (_, answers) => answers[0], budget)));
     while (open.size > 0) {
       // How far each visit is from an answer not taken yet
       const distance = all.map(() => Infinity);
       spend(budget, all.length + open.size);
-      const near = queue.filter((k) => flow.decision[all[k].step] && on[k].some((w) => open.has(answer(all[k].step, w.arrow))));
+      const near = queue.filter((k) => flow.decision[all[k].step] && on[k].some((w) => open.has(answerKey(all[k].step, w.arrow))));
       for (const k of near) distance[k] = 0;
       for (let q = 0; q < near.length; q++) {
         spend(budget, 1 + before[near[q]].length);
@@ -516,25 +608,72 @@ function coverOf(flow: Flow, visits: Visits, budget: Budget): { cover: Scenario[
       const pending = new Set(open);
       const far = (w: Way): number => distance[index.get(keyOf(w.step, w.ways))!];
       const nearest = (ways: readonly Way[]): Way => ways.reduce((best, w) => (far(w) < far(best) ? w : best));
-      const scenario = walk(start, (step, answers) => {
-        const fresh = answers.filter((w) => pending.has(answer(step, w.arrow)));
+      const choose = (step: number, answers: readonly Way[]): Way => {
+        const fresh = answers.filter((w) => pending.has(answerKey(step, w.arrow)));
         const chosen = nearest(fresh.length > 0 ? fresh : answers);
-        pending.delete(answer(step, chosen.arrow));
+        pending.delete(answerKey(step, chosen.arrow));
         return chosen;
-      });
-      for (const a of scenario.answers) {
-        const step = stepOf.get(a.decision)!;
-        flow.out[step].forEach((arrow, i) => {
-          if (arrow.label === a.label && flow.ids[arrow.to] === a.to) open.delete(answer(step, i));
-        });
-      }
-      cover.push(scenario);
+      };
+      const run = walk(flow, leads, start, choose, budget);
+      for (const visit of run.visits) open.delete(answerKey(visit.step, visit.answer));
+      cover.push(scenarioOf(flow, run));
     }
   } catch (e) {
     if (e !== CUT) throw e;
     return { cover, complete: false };
   }
   return { cover, complete: true };
+}
+
+/**
+ * A covering set for a flow with too many visits to read them all: from each
+ * start, scenario after scenario as long as each takes a new answer. At a
+ * decision an answer not taken yet comes first, else the one whose step is
+ * the fewest arrows from a decision with such an answer, else the first.
+ * Complete when every answer of the decisions the starts lead to is taken.
+ */
+function coverBySteps(flow: Flow, leads: LeadsToEnd, budget: Budget): { cover: Scenario[]; complete: boolean } {
+  const cover: Scenario[] = [];
+  try {
+    const before: number[][] = flow.ids.map(() => []);
+    flow.out.forEach((arrows, from) => arrows.forEach((a) => before[a.to].push(from)));
+    const met = [...reached(flow.starts, (s) => flow.out[s].map((a) => a.to), budget)];
+    const open = new Set(met.flatMap((s) => (flow.decision[s] ? flow.out[s].map((_, i) => answerKey(s, i)) : [])));
+    /** The way whose step is the fewest arrows from one of the targets */
+    const nearest = (ways: readonly Way[], targets: readonly number[]): Way | undefined => {
+      for (const s of reached(targets, (s) => before[s], budget)) {
+        const way = ways.find((w) => w.step === s);
+        if (way) return way;
+      }
+      return undefined;
+    };
+    for (const start of flow.starts) {
+      for (let more = true; more; ) {
+        const pending = new Set(open);
+        const run = walk(
+          flow,
+          leads,
+          start,
+          (step, answers) => {
+            const targets = met.filter((s) => flow.decision[s] && flow.out[s].some((_, i) => pending.has(answerKey(s, i))));
+            const fresh = answers.find((w) => pending.has(answerKey(step, w.arrow)));
+            const chosen = fresh ?? nearest(answers, targets) ?? answers[0];
+            pending.delete(answerKey(step, chosen.arrow));
+            return chosen;
+          },
+          budget
+        );
+        const left = open.size;
+        for (const visit of run.visits) open.delete(answerKey(visit.step, visit.answer));
+        more = open.size < left;
+        if (more || cover.length === 0) cover.push(scenarioOf(flow, run));
+      }
+    }
+    return { cover, complete: open.size === 0 };
+  } catch (e) {
+    if (e !== CUT) throw e;
+    return { cover, complete: false };
+  }
 }
 
 /** A limit given as an option: a whole number of 1 or more */
@@ -553,12 +692,15 @@ function limit(value: number | undefined, fallback: number, name: string): numbe
  * among them, sends the work on along all its arrows. A way back, an arrow
  * that returns to a step on the way to it, is taken at most once in each
  * pass of the loops around it: a loop is gone around once, a loop inside it
- * once in each pass of the outer one. A decision does not take an answer
- * that could lead to an end but in this pass leads only around a loop
- * already gone around. A step is reached once in each pass, however many
- * parts of parallel work lead to it, and a decision reached by two of them
- * answers once. A scenario ends when no part has a way on. Lines without a
- * head are no ways; a two-way arrow runs from its first step to its second.
+ * once in each pass of the outer one. Loops that cross (two ways back into
+ * one step from two branches) are passed as one: each way back is taken at
+ * most once, in any order, until the work leaves them all. A decision does
+ * not take an answer that could lead to an end but in this pass leads only
+ * around a loop already gone around. A step is reached once in each pass,
+ * however many parts of parallel work lead to it, and a decision reached by
+ * two of them answers once. A scenario ends when no part has a way on. Lines
+ * without a head are no ways; a two-way arrow runs from its first step to its
+ * second.
  *
  * @param diagram - A parsed diagram (`parse(source)`)
  * @param options - Limits on the scenarios listed and on the work
@@ -575,18 +717,24 @@ export function listScenarios(diagram: ParseResult, options: ScenarioOptions = {
   options = stated(options);
   const max = limit(options.maxScenarios, DEFAULT_MAX_SCENARIOS, "maxScenarios");
   const work = limit(options.maxWork, DEFAULT_MAX_WORK, "maxWork");
+  const budget = { left: work };
   let flow: Flow;
-  let visits: Visits;
   try {
-    const budget = { left: work };
     flow = flowOf(diagram, budget);
-    visits = visitsOf(flow, budget);
   } catch (e) {
     if (e !== CUT) throw e;
     return { scenarios: [], cover: [], complete: false, coverComplete: false };
   }
-  const { scenarios, complete } = enumerate(flow, visits, max, { left: work });
-  const { cover, complete: coverComplete } = coverOf(flow, visits, { left: work });
+  let visits: Visits | undefined;
+  try {
+    visits = visitsOf(flow, budget);
+  } catch (e) {
+    if (e !== CUT) throw e;
+    // Too many visits. A dozen loops that cross (a menu that every item returns to) have so many: the list and the covering set go without them
+    if (!flow.cross) return { scenarios: [], cover: [], complete: false, coverComplete: false };
+  }
+  const { scenarios, complete } = enumerate(flow, visits ? readAhead(visits) : searchAhead(flow), max, { left: work });
+  const { cover, complete: coverComplete } = visits ? coverOf(flow, visits, { left: work }) : coverBySteps(flow, searchAhead(flow), { left: work });
   return { scenarios, cover, complete, coverComplete };
 }
 

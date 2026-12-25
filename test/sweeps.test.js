@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkDiagram, checkFixes, listScenarios, parse, renderMarkdown, scenarioText } from "../dist/index.js";
-import { checkProblems, cliProblems, diffProblems, markdownBlockProblems, markdownProblems, markdownRegionProblems, policyProblems, richOf, scenarioProblems } from "./sweeps.js";
+import { checkProblems, cliProblems, crossingLoopProblems, diffProblems, markdownBlockProblems, markdownProblems, markdownRegionProblems, policyProblems, richOf, scenarioProblems } from "./sweeps.js";
 
 const seeds = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const sweep = (property, list) => list.flatMap((seed) => property(seed));
@@ -20,6 +20,10 @@ describe("properties over random diagrams (fast tier)", () => {
   });
   it("the scenarios: walks along arrows, no two alike, the covering set, the limits", () => {
     assert.deepStrictEqual(sweep(scenarioProblems, [1, 2, ...seeds(4, 12)]), []);
+  });
+  it("the scenarios of loops that cross: no course runs into itself, in the list and in the covering set", () => {
+    // Seeds where one did, by an answer or by an arrow of parallel work; the heavy tier runs 900
+    assert.deepStrictEqual(sweep(crossingLoopProblems, [73, 80, 95, 110, 114, 142, 203, 289, 330, 351, 380]), []);
   });
   it("the policy: must-pass against a brute-force search, with from, answers, and lanes; no matter the order of the rules", () => {
     assert.deepStrictEqual(sweep(policyProblems, seeds(1, 200)), []);

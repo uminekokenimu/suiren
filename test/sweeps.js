@@ -14,7 +14,7 @@ import { markdownItSuiren } from "../dist/markdown-it.js";
 import { remarkSuiren } from "../dist/remark.js";
 import { applyEdits } from "../dist/utils.js";
 import { run } from "../dist/cli.js";
-import { richDiagram, rng } from "./generators.js";
+import { randomDiagram, richDiagram, rng } from "./generators.js";
 import { checkLayout, layoutProblems } from "./invariants.js";
 
 const MarkdownIt = createRequire(import.meta.url)("markdown-it");
@@ -164,6 +164,48 @@ const scenarioKey = (s) => JSON.stringify([s.start, s.answers, s.steps]);
 const answerKey = (a) => `${a.decision}\u0000${a.label}\u0000${a.to}`;
 
 /**
+ * Where a scenario runs into its own course (DD-088, loops that cross): an
+ * answer whose step does not stand after its decision, or another step with
+ * an arrow whose step does not stand after it, though the step was not here
+ * before, so that the arrow is no way back already taken.
+ */
+export function circleProblems(diagram, scenario) {
+  const problems = [];
+  const after = (at, id) => scenario.steps.some((s, i) => i > at && s.id === id);
+  for (const a of scenario.answers) if (!after(a.step, a.to)) problems.push(`the answer ${a.label} of ${a.decision} at ${a.step} is followed by no ${a.to}`);
+  const type = new Map(diagram.nodes.map((n) => [n.id, n.type]));
+  const out = Map.groupBy(diagram.edges.filter((e) => e.heads !== "none"), (e) => e.from);
+  const met = new Set();
+  scenario.steps.forEach((s, i) => {
+    if (type.get(s.id) !== "decision" && !met.has(s.id)) {
+      for (const e of out.get(s.id) ?? []) if (!after(i, e.to)) problems.push(`${s.id} at ${i} is followed by no ${e.to}`);
+    }
+    met.add(s.id);
+  });
+  return problems;
+}
+
+/**
+ * The scenarios of diagrams with many ways back, most of them of loops that
+ * cross: no course runs into itself, in the list and in the covering set,
+ * and the covering set takes exactly the answers of the list, with scenarios
+ * of the list.
+ */
+export function crossingLoopProblems(seed) {
+  const diagram = parse(randomDiagram(seed));
+  const { scenarios, cover, complete, coverComplete } = listScenarios(diagram);
+  const problems = [...scenarios, ...cover].flatMap((s) => circleProblems(diagram, s));
+  if (!coverComplete) problems.push("no whole covering set");
+  if (complete) {
+    const answers = (list) => [...new Set(list.flatMap((s) => s.answers.map(answerKey)))].sort().join("\n");
+    if (answers(scenarios) !== answers(cover)) problems.push("the covering set takes other answers than the list");
+    const keys = new Set(scenarios.map(scenarioKey));
+    if (cover.some((s) => !keys.has(scenarioKey(s)))) problems.push("a scenario of the covering set is not listed");
+  }
+  return problems.map((p) => `seed ${seed}: ${p}`);
+}
+
+/**
  * The scenarios (DD-088): each a walk along arrows from its start, each
  * answer an arrow of its decision, no two alike; the covering set takes
  * exactly the answers of the list, with scenarios of the list; `complete`
@@ -187,6 +229,7 @@ export function scenarioProblems(seed) {
       s.steps.forEach((step, i) => {
         if (i > 0 && !s.steps.some((p, j) => j !== i && steps.has(`${p.id}\u0000${step.id}`))) problems.push(`${name}: ${step.id} is reached along no arrow`);
       });
+      problems.push(...circleProblems(diagram, s).map((p) => `${name}: ${p}`));
       for (const a of s.answers) if (!answers.has(answerKey(a)) || s.steps[a.step]?.id !== a.decision) problems.push(`${name}: an answer that is no arrow of its decision`);
     }
     if (new Set(full.scenarios.map(scenarioKey)).size !== full.scenarios.length) problems.push(`${name}: two scenarios alike`);
@@ -210,7 +253,9 @@ export function scenarioProblems(seed) {
       const cut = listScenarios(diagram, { maxWork });
       if (cut.complete && !prefix(cut, Infinity)) problems.push(`${name}: complete under maxWork ${maxWork}, and not the whole list`);
       if (!cut.complete && full.complete && prefix(cut, Infinity)) problems.push(`${name}: not complete under maxWork ${maxWork}, and the whole list`);
-      if (cut.coverComplete && JSON.stringify(cut.cover.map(scenarioKey)) !== JSON.stringify(full.cover.map(scenarioKey))) problems.push(`${name}: coverComplete under maxWork ${maxWork}, and another covering set`);
+      // Where the visits of loops that cross are too many for the limit, the set is found without them: other scenarios, the same answers
+      const taken = (list) => JSON.stringify([...new Set(list.flatMap((s) => s.answers.map(answerKey)))].sort());
+      if (cut.coverComplete && full.coverComplete && taken(cut.cover) !== taken(full.cover)) problems.push(`${name}: coverComplete under maxWork ${maxWork}, and other answers`);
     }
     for (const options of [{}, { cover: true, locale: "ja" }]) {
       try {

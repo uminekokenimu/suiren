@@ -392,7 +392,9 @@ What a scenario is, so that it can be checked by hand:
 - A **way back** is an arrow that returns to a step on the way to it (in a loop with
   one way in: to a step that every way to the arrow passes). It is taken at most once in
   each pass of the loops around it: a loop is gone around once, a loop inside another
-  once in each pass of the outer one. The second time, a decision does not take an
+  once in each pass of the outer one. Loops that cross (two ways back into one step from
+  two branches) are passed as one: each way back at most once, in any order, until the
+  work leaves them all. The second time, a decision does not take an
   answer that could lead to an end but now leads only around the loop again.
 - A step is done once in each pass, however many parts of parallel work reach it; a
   decision reached by two parts answers once.

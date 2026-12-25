@@ -168,6 +168,77 @@ describe("listScenarios: diagrams whose scenarios are listed by hand (DD-088)", 
     assert.ok(brief(l.scenarios).includes("D?=a D?=a | S D? X D? X"), brief(l.scenarios).join("\n"));
     assert.strictEqual(l.scenarios.length, 6);
   });
+
+  it("two ways back into one step: each at most once, in either order", () => {
+    const l = listed(
+      "A = L\nA: (S) --> A: Do --> A: <Check?>\nA: <Check?> --bad--> A: Fix --> A: Do\nA: <Check?> --good--> A: <Apply?>\nA: <Apply?> --no--> A: Do\nA: <Apply?> --yes--> A: ((E))"
+    );
+    assert.deepStrictEqual(brief(l.scenarios), [
+      "Check?=bad Check?=good Apply?=no Check?=good Apply?=yes | S Do Check? Fix Do Check? Apply? Do Check? Apply? E",
+      "Check?=bad Check?=good Apply?=yes | S Do Check? Fix Do Check? Apply? E",
+      "Check?=good Apply?=no Check?=bad Check?=good Apply?=yes | S Do Check? Apply? Do Check? Fix Do Check? Apply? E",
+      "Check?=good Apply?=no Check?=good Apply?=yes | S Do Check? Apply? Do Check? Apply? E",
+      "Check?=good Apply?=yes | S Do Check? Apply? E",
+    ]);
+    assert.deepStrictEqual(brief(l.cover), [brief(l.scenarios)[2]]);
+  });
+
+  it("an incident reopened (examples/business/incident.swim, smaller): the vendor asked and the ticket reopened, in either order, and a fix refused once in each pass", () => {
+    const l = listed(
+      [
+        "A = L",
+        "A: (S) --> A: Look --> A: <Cause?>",
+        "A: <Cause?> --unknown--> A: Ask --> A: Look",
+        "A: <Cause?> --bug--> A: Fix --> A: <Approve?>",
+        "A: <Approve?> --no--> A: Fix",
+        "A: <Approve?> --yes--> A: <Solved?>",
+        "A: <Solved?> --no--> A: Reopen --> A: Look",
+        "A: <Solved?> --yes--> A: ((E))",
+      ].join("\n")
+    );
+    // From Look to Solved?, the fix approved at once or refused once; and before it, the vendor asked
+    const once = ["Cause?=bug Approve?=no Approve?=yes", "Cause?=bug Approve?=yes"];
+    const asked = once.map((w) => `Cause?=unknown ${w}`);
+    const again = (first, second) => first.flatMap((a) => [...second.map((b) => `${a} Solved?=no ${b} Solved?=yes`), `${a} Solved?=yes`]);
+    assert.deepStrictEqual(brief(l.scenarios).map((s) => s.split(" | ")[0]), [...again(asked, once), ...again(once, [...asked, ...once])]);
+    assert.strictEqual(l.scenarios.length, 16);
+    assert.strictEqual(brief(l.scenarios)[3].split(" | ")[1], "S Look Cause? Ask Look Cause? Fix Approve? Solved? Reopen Look Cause? Fix Approve? Fix Approve? Solved? E");
+    assert.strictEqual(l.cover.length, 1);
+    assert.strictEqual(answersOf(l.cover).size, 6);
+  });
+
+  it("two loops that cross inside a third: in any order in each pass of the outer one", () => {
+    const l = listed(
+      "A = L\nA: (S) --> A: Plan --> A: <Do?>\nA: <Do?> --a--> A: X --> A: <Do?>\nA: <Do?> --b--> A: Y --> A: <Do?>\nA: <Do?> --go--> A: <Again?>\nA: <Again?> --yes--> A: Plan\nA: <Again?> --no--> A: ((E))"
+    );
+    const pass = [["a", "b"], ["a"], ["b", "a"], ["b"], []].map((ways) => [...ways, "go"].map((w) => `Do?=${w}`).join(" "));
+    assert.deepStrictEqual(
+      brief(l.scenarios).map((s) => s.split(" | ")[0]),
+      pass.flatMap((first) => [...pass.map((second) => `${first} Again?=yes ${second} Again?=no`), `${first} Again?=no`])
+    );
+    assert.strictEqual(brief(l.scenarios)[2].split(" | ")[1], "S Plan Do? X Do? Y Do? Again? Plan Do? Y Do? X Do? Again? E");
+    assert.deepStrictEqual(brief(l.cover), ["Do?=go Again?=yes Do?=a Do?=b Do?=go Again?=no | S Plan Do? Again? Plan Do? X Do? Y Do? Again? E"]);
+  });
+
+  it("a loop whose way back passes a step of its own is inside the loop around it, not across it", () => {
+    // Rework is on no way from Look to Solved? without a way back, and still in the outer loop's pass
+    const l = listed("A = L\nA: (S) --> A: Look --> A: Mend --> A: <Good?>\nA: <Good?> --no--> A: Rework --> A: Mend\nA: <Good?> --yes--> A: <Solved?>\nA: <Solved?> --no--> A: Look\nA: <Solved?> --yes--> A: ((E))");
+    const pass = ["Good?=no Good?=yes", "Good?=yes"];
+    assert.deepStrictEqual(
+      brief(l.scenarios).map((s) => s.split(" | ")[0]),
+      pass.flatMap((first) => [...pass.map((second) => `${first} Solved?=no ${second} Solved?=yes`), `${first} Solved?=yes`])
+    );
+  });
+
+  it("an outer way back frees the ways back inside it, also where the loops inside cross and one begins with it", () => {
+    const l = listed("A = L\nA: (S) --> A: P --> A: Q --> A: <Good?>\nA: <Good?> --no--> A: P\nA: <Good?> --yes--> A: <Done?>\nA: <Done?> --redo--> A: P\nA: <Done?> --more--> A: Q\nA: <Done?> --yes--> A: ((E))");
+    // One pass of "redo": six ways to Done? with "no" once and "more" once in each pass of "no"; then done, or redo and six ways again
+    const pass = ["yes", "no yes", "no yes more yes", "yes more yes", "yes more no yes", "yes more no yes more yes"];
+    const course = (first, second) => `${first}${second ? ` redo ${second}` : ""} yes`;
+    const expected = pass.flatMap((first) => [course(first), ...pass.map((second) => course(first, second))]);
+    assert.deepStrictEqual(new Set(l.scenarios.map((s) => s.answers.map((a) => a.label).join(" "))), new Set(expected));
+    assert.strictEqual(l.scenarios.length, 42);
+  });
 });
 
 describe("listScenarios: properties on random diagrams (DD-088)", () => {
@@ -201,7 +272,8 @@ describe("listScenarios: properties on random diagrams (DD-088)", () => {
           assert.strictEqual(s.steps[a.step].id, a.decision);
           assert.strictEqual(nodes.get(a.decision).type, "decision");
           assert.ok((outOf.get(a.decision) ?? []).some((e) => e.to === a.to && e.label === a.label));
-          assert.ok(ids.has(a.to));
+          // The course goes on: the answer's step stands after the decision
+          assert.ok(s.steps.some((st, i) => i > a.step && st.id === a.to), `${a.decision}: ${a.label} leads to no later ${a.to}`);
         }
         const answered = new Set(at);
         s.steps.forEach((st, i) => {
@@ -270,6 +342,16 @@ describe("listScenarios: limits (DD-088, DD-073)", () => {
     assert.deepStrictEqual(listed(loops.join("\n"), { maxWork: 20000 }), { scenarios: [], cover: [], complete: false, coverComplete: false });
   });
 
+  it("a menu that thirty items return to: too many orders to read them all, and still a list and a covering set", () => {
+    const items = Array.from({ length: 30 }, (_, i) => `A: <Menu?> --${i}--> A: Item ${i} --> A: <Menu?>`);
+    const l = listed(["A = L", "A: (S) --> A: <Menu?>", "A: <Menu?> --leave--> A: ((E))", ...items].join("\n"));
+    assert.ok(l.scenarios.length > 100 && !l.complete, `${l.scenarios.length}`);
+    for (const s of [...l.scenarios, ...l.cover]) assert.strictEqual(s.steps.at(-1).id, "A:E");
+    assert.deepStrictEqual([l.cover.length, l.coverComplete, answersOf(l.cover).size], [2, true, 31]);
+    const one = listed(["A = L", "A: (S) --> A: <Menu?>", "A: <Menu?> --leave--> A: ((E))", ...items].join("\n"), { maxWork: 1000 });
+    assert.strictEqual(one.coverComplete, false);
+  });
+
   it("counts the work of the covering set over all its visits for each of its scenarios", () => {
     // 300 starts, each with a decision of its own: 600 scenarios in the covering set, each walk short
     const lines = ["A = L"];
@@ -301,7 +383,7 @@ describe("listScenarios: limits (DD-088, DD-073)", () => {
     counts.sort((a, b) => a - b);
     // The numbers of DD-088; the 21st was 7 until the service billing and the
     // subcontracting samples lost their warranty, dealer, and paid-supply branches
-    assert.deepStrictEqual([counts[19], counts[20], counts.at(-1)], [6, 6, 157]);
+    assert.deepStrictEqual([counts[19], counts[20], counts.at(-1)], [6, 6, 165]);
   });
 });
 

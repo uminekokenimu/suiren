@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - The same after a line that ends a table (an empty list item, indented code, a line outside its quote or list) and a lone HTML tag, and in a quote with an open script or comment after a `>` behind a tab. A block in a list item numbered other than 1 right below a table is now drawn; it was refused as text (DD-107).
 - In VS Code's Markdown preview a diagram without a name keeps its own zoom, and where it was scrolled sideways, when another one is added or removed ahead of it: the one that then stood at its place took them (DD-094).
 - The scroll box of a diagram with a title no longer writes one id twice (the title's own drawing is now `…-heading`). In a page updated in place by ids, as VS Code's Markdown preview is, the title of one diagram could stay above another (DD-081).
+- `suiren scenarios` and `listScenarios()` no longer list courses that stop at a decision in the middle of the flow where loops cross (two ways back into one step from two branches) or where a loop inside another has a step of its own on its way back. Each way back of loops that cross is taken at most once, in any order, until the work leaves them all, and the courses that were missing are listed: `examples/business/incident.swim` has 45 scenarios instead of 105, 68 of which stopped. Other flows have the list they had (DD-088).
 
 ## [0.2.0] - 2026-12-25
 

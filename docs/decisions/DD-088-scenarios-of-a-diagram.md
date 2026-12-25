@@ -1,6 +1,7 @@
 # DD-088: The Scenarios of a Diagram
 
-**Status**: Current. Option A4 of DD-054 (2026-11-24). The
+**Status**: Current. Option A4 of DD-054 (2026-11-24); loops that cross amended
+2026-12-25 (the section at the end). The
 meaning in outline: one answer at every decision, parallel work along every other arrow,
 a way back at most once, lines without a head no ways; with a covering set, a core
 module on the parse result, bounded work, and a command with its outputs.
@@ -35,11 +36,13 @@ drawing by hand, and a model reading the text had to do the same without a defin
      lines; a test holds the claim's loop to that. The **loop** of a way back from X to
      Y is the steps on a way from Y to X that uses no way back.
    - **At most once**: a **pass** of a step is the set of ways back already taken whose
-     loops hold the step. A way back is taken at most once in each pass, so a loop is
-     gone around once, and a loop inside another once in each pass of the outer one
-     (its way back is taken again after the outer way back, which starts a new pass of
-     the inner loop's steps). Loops that cross (each entered where the other is not) are
-     handled by the same rule; a step outside a loop is in no pass of it, so the work
+     loops hold the step (the section at the end says how far exactly). A way back is
+     taken at most once in each pass, so a loop is gone around once, and a loop inside
+     another once in each pass of the outer one (its way back is taken again after the
+     outer way back, which starts a new pass of the inner loop's steps). Loops that
+     cross (two ways back into one step, from two branches) are passed as one: each of
+     their ways back is taken at most once, in any order, until the work leaves them all
+     (the section at the end). A step outside a loop is in no pass of it, so the work
      after a loop is not repeated. In the second pass a decision does not take an answer
      that could lead to an end of the diagram but now leads only around the loop again
      (the scenario would stop in the middle of the loop: in the claim, `no` the second
@@ -71,14 +74,14 @@ drawing by hand, and a model reading the text had to do the same without a defin
    set.
 4. **Limits** (DD-073): the scenarios of decisions in a row multiply (2^40 for 40
    decisions with two answers each). `maxScenarios` (default 1,000) stops the list, and
-   `complete: false` says so; `maxWork` (default 1,000,000; the hardest inputs tried take
-   about 0.1 s in all) bounds each of three parts on its own: reading the flow with its visits,
-   the list, and the covering set, counted in arrows followed and steps copied (no
-   clock). A part that runs out stops with what it has: the list with
+   `complete: false` says so; `maxWork` (default 1,000,000; the hardest inputs tried
+   take about 0.1 s in all) bounds each of three parts on its own: reading the flow with
+   its visits, the list, and the covering set, counted in arrows followed and steps
+   copied (no clock). A part that runs out stops with what it has: the list with
    `complete: false`, the covering set with `coverComplete: false`, and a flow too large
-   to read with an empty listing that says both. The covering set has its own budget, so
-   a long list leaves it its share. A limit that is not a whole number of 1 or more is a
-   `RangeError`.
+   to read with an empty listing that says both (but see the end: loops that cross). The
+   covering set has its own budget, so a long list leaves it its share. A limit that is
+   not a whole number of 1 or more is a `RangeError`.
 5. **The command**: `suiren scenarios file.swim` (also `-` and Markdown files, block by
    block, as `check` reads them) prints, for each diagram, its name (a block: the file
    and its first line), the count, then each scenario: its answers, and its steps each
@@ -113,15 +116,15 @@ Scenario 2: OK?: yes
 Scenario 1 takes every answer.
 ```
 
-**Measured** (the definition above, on the 40 samples in `examples/**/*.swim`): a
-median of 6 to 7 scenarios (the 20th and 21st of 40), 157 at most
-(`service/maintenance.swim`), then 129 (`business/returns-claims.swim`), 105
-(`business/incident.swim`), 49 (`business/ringi.swim`), and 30
-(`ai/agent-guardrails.swim`); 16 for the 1000-part machine; covering sets of 1 to 7
-scenarios (7 for `ringi.swim`, 5 at most among the 32 samples of DD-054's time). Every
-sample is listed in full within 21,140 units of work (the machine), a fiftieth of the
-default. On the 32 samples of DD-054's time, as they are today, the median is 7 and the
-largest 157.
+**Measured** (the definition above, on the 41 samples in `examples/**/*.swim`): a median
+of 6 (the 20th and 21st of 41), 165 at most (`business/returns-claims.swim`), then 157
+(`service/maintenance.swim`), 49 (`business/ringi.swim`), 45 (`business/incident.swim`),
+and 32 (`ai/agent-guardrails.swim`), as counted on 2026-12-25; 16 for the 1000-part
+machine; covering sets of 1 to 7 scenarios (7 for `ringi.swim`, 5 at most among the 32
+samples of DD-054's time). Every sample is listed in full within 21,165 units of work
+(the machine), a fiftieth of the default. On the 32 samples of DD-054's time, as they
+are today, the median is 7 and the largest 157 (counted before the amendment at the
+end).
 
 DD-054 counted, with a prototype, a median of 5, at most
 21, and 16 for the machine. The machine agrees; the large differences are in three
@@ -237,3 +240,87 @@ answer into a loop that nothing leaves was left out with the others, a decision 
 every answer was left out took none, and the work of each round of the covering set
 was not counted. A fourth, the work of the steps that a search does not reach, went
 with the search's arrays: the searches now cost what they reach.
+
+## Loops that cross, amended 2026-12-25
+
+**What was wrong**: the list held courses that stop in the middle of the flow at a
+decision, with an answer and nothing after it, though an end could be reached. A way back
+was forgotten as soon as the work stood on a step outside its loop. Two loops that cross
+therefore reset each other: after the first way back and then the second, the first was
+free again, and taking it led to a step in a pass where the scenario already was. The
+scenario ran into its own course and ended there; courses that go around both loops and
+then on to an end were missing. The same happened where the second loop is inside the
+first but its way back passes a step of its own (*Rework* on the way from *Good?* back to
+*Mend*): that step is on no way forward to the end of the outer loop, so the outer way
+back was forgotten on it. Four samples listed such answers (68 of the 105 scenarios of
+`incident.swim`, 6 of 30 of `agent-guardrails.swim`, 4 of 24 of
+`ai-assisted-development.swim`, 2 of 6 of `batch-plant.swim`), a fifth
+(`returns-claims.swim`) ran into itself along the arrow of a plain step, and so did 258 of
+900 random diagrams, 76 of them at an answer.
+
+**The rule now**:
+
+- A **knot** is a set of steps that lead around to each other: from each of them the work
+  can come back to it by way of any other. The loop of a way back is what it was (the
+  steps on a way from its second step to its first without ways back).
+- A loop is **inside** another when it begins at a later step of the other, or begins at
+  the same step and the other holds all its steps and more. Loops of a knot of which
+  neither is inside the other **cross**: in the usual case, two ways back into one step
+  from two branches.
+- The ways back of a knot's **outermost** loops (inside no other of the knot) stay taken
+  in the whole knot: each is taken at most once, in any order, until the work leaves the
+  knot. Leave these arrows out, and the knot falls apart into smaller knots, the loops
+  inside; the same rule holds for each of them. Taking a way back starts everything
+  inside its knot anew, so an inner loop is gone around once in each pass of the outer
+  one, as before.
+
+By hand: `bad` and `no` both lead back to *Do*, and only then can the work go on to the
+end. The courses are those with no way back, `bad`, `no`, `bad` then `no`, and `no` then
+`bad`: five. Inside an outer loop, each of its two passes has these five: 5 + 5 × 5 = 30.
+
+No scenario can run into itself now: the steps of a circle lie in a smallest knot, and
+one of the outermost ways back of that knot is among its arrows (without them the steps
+would lie in a smaller knot); it stays taken all around, so it cannot be taken again. A
+scenario still ends inside a loop where the only way on is a way back already taken.
+
+**What changes for a reader**: `incident.swim` has 45 scenarios (105 before),
+`returns-claims.swim` 165 (129), `agent-guardrails.swim` 32 (30),
+`ai-assisted-development.swim` 26 (24), `batch-plant.swim` 6 (6, three of them others);
+the covering sets of `ai-assisted-development.swim` (3 to 2) and `batch-plant.swim` (2 to
+1) lost the scenario that stopped. A flow whose scenarios never ran into themselves has
+the list it had, in the same order (all other samples; 642 of the 900 random diagrams).
+Of the scenarios that did reach their end, two kinds are no longer listed. Parts of
+parallel work that met at a step of a loop although one had gone around it and the other
+had not are in two passes now, and answer the decisions after that step each for itself
+(18 of `returns-claims.swim`: the supplier's answer to the first claim no longer stands
+for the second). And a course that went around one loop twice with a crossing loop
+between, which only the forgetting allowed (in 3 random diagrams of 765 without parallel
+work whose lists could be compared in full).
+
+**Limits**: loops that cross have a pass for every set of their ways back, so a dozen of
+them (a menu to which twelve items return) are too many visits to read within the default
+limit. The list then finds whether an answer still leads to an end by a search from that
+answer, and the covering set goes by the arrows of the diagram instead of the visits: at a
+decision an answer not taken yet, else the one whose step is the fewest arrows from such an
+answer. That set takes every answer too, or says `coverComplete: false`, but it may be
+another set than a larger `maxWork` gives. For loops one inside another the empty listing
+of point 4 stays. More courses that go on to an end also make some lists longer: the
+slowest of the 900 random diagrams takes 0.34 s (0.18 s before), the samples what they
+took.
+
+**What the tests hold** in addition: `test/scenarios.test.js`: two ways back into one
+step, an incident reopened, two loops that cross inside a third, a loop whose way back
+passes a step of its own, an outer way back that frees loops inside it that cross, a menu
+of thirty items; in the property on random diagrams, the step of each answer stands after
+the decision. `test/sweeps.js`: no scenario of the list or of the covering set runs into
+itself, by an answer or by another arrow, on 11 random diagrams (900 in the heavy tier).
+Seven parts of the rule and its limits were taken out of the built code one after the
+other: the tests failed for six, and the seventh, which nothing needed, was removed.
+
+**Alternatives considered**:
+- **Remember a way back in all loops that overlap its own**: it lets a course run into
+  itself where loops share no step and still lead into each other (a loop with two ways
+  in), and forbids an inner loop its second time where a crossing loop is around it.
+- **Take the steps of inner detours into the loop** (every step that leads back to the way
+  back's first step without passing its second): the same for loops with one way in, but
+  for others an inner loop then holds the outer one, and lists change that had no fault.
