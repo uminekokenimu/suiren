@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 - The sample workflow (`examples/markdown/update-diagrams.yml`) runs a released version. It ran whatever was on suiren's `main`, with the right to write to your repository: if you copied it, take over its new `run:` line. The documents now tell first how to run a release by the address of its file, which needs no build on your machine and is a smaller download (DD-077).
+- The specification said that Mermaid has no swimlanes. It has a swimlane diagram since its version 11.16; the text now says so, and what that diagram lacks in Mermaid 13.0.0.
 
 ## [0.2.1] - 2026-12-25
 

@@ -38,7 +38,7 @@ interactive diagrams describe every step for screen readers in English or Japane
    about as long as the DSL (median 1.1×); BPMN 2.0 XML is 7.7× longer as a semantic
    model and 18.5× with the diagram coordinates BPMN tools save (42× over all samples, 60×
    for the 1000-part machine). Against Mermaid the gain is not size but meaning: lanes as roles,
-   decisions, the check, and links.
+   decisions, the check, and links. (Mermaid has had a swimlane diagram of its own since 11.16.)
 4. **Policy checks** (graph rules on a diagram): "every path to *Deploy* passes the
    release approval's *yes*" holds on `examples/ai/ai-assisted-development.swim`; adding
    one hotfix arrow breaks it, and the check returns the path that skips the approval.
@@ -95,7 +95,8 @@ text-first alternative to BPMN engines, not a replacement for them.
 **Alternatives considered**:
 - BPMN 2.0 and an execution engine → the standard for executable processes, but 8–19×
   more text, a heavy runtime, and hard for an AI or a reviewer to read in a diff
-- Mermaid → as short, but no lanes as roles, no decision semantics or check
+- Mermaid → as short, but no lanes as roles (it has a swimlane diagram since 11.16), no
+  decision semantics or check
 - Graphs in code (agent frameworks) → executable, but not a picture people review, and
   tied to one framework and language
 - Instructions only (B1 alone) → nothing holds the agent to them
