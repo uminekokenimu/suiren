@@ -55,14 +55,19 @@ the scroll sync of DD-055 stays right?
    and the drawing at a scale are one file for both previews (`vscode/zoom.js`, put into
    both scripts by `prepare.mjs`).
 3. **Each diagram by itself**, its zoom and its place sideways kept in the page's script
-   by the id of its body SVG (made from the block's name, or its number among unnamed
-   blocks). They last as long as the page: a preview opened again starts at 100%.
+   by the diagram. They last as long as the page: a preview opened again starts at 100%.
+   After an edit a diagram is known again by the id of its body SVG (made from the
+   block's name, or its number among unnamed blocks) and its words together; by its words
+   alone where the id is a number, since a diagram added or removed ahead moves the
+   numbers (equal diagrams by their order); and by the id alone where its words changed.
+   An unnamed diagram edited in the same update as one is added ahead starts at 100%, or
+   with the zoom of the one that had its number and is gone.
 4. **An element says what is drawn in it, and says no more than that.** The script assumes
    neither that an update brings new elements nor that an element stays the same
    diagram's. What is true of a drawing is an attribute on its element (the scale on the
    block, the first place on an anchor), which a patch takes away with the drawing: a
    block without the scale is one to give buttons, zoom, and place, whether it is new or
-   patched. What outlives an edit is kept by the diagram's id. Events are listened to on
+   patched. What outlives an edit is kept in a record of the diagram. Events are listened to on
    the page, never on an element of a diagram, so nothing is listened to twice and no
    element keeps a listener of what it was. The script does this at VS Code's event, and
    a `MutationObserver` does it for the first content.
@@ -82,7 +87,9 @@ step renamed, steps added and removed, lines added above, a diagram added and re
 error and its mending, and another document; after each, every diagram has its buttons,
 its zoom (Fit and Width pressed and fitted to the new drawing), and its place sideways
 before the page is painted, the anchors are at the rows of the new drawing, the lane
-names in view, the cursor's steps marked, and one click or key acts once (seen to fail
+names in view, the cursor's steps marked, and one click or key acts once; diagrams
+without a name keep their zoom and place when one comes or goes ahead of them
+(`markdownUnnamedCheck`) (seen to fail
 on a script that expects new elements, and when broken on purpose in eight ways). The fast tier holds the shared limits, step, and words of the two
 previews and the margin of markdown.ts and the script to each other. Horizontal lanes
 with a title (`markdownHorizontalCheck`): zoomed to 195%, the anchors still bring each

@@ -687,6 +687,58 @@ export async function markdownZoomCheck(browser) {
 }
 
 /**
+ * Diagrams without a name in the Markdown preview after edits (DD-094): the
+ * place in the document is in their ids, yet the zoom and the place sideways
+ * stay with the diagram they were set on when one is added or removed ahead
+ * of it, when it is edited, and when an equal one stands beside it.
+ *
+ * @param {import("playwright-core").Browser} browser
+ * @returns {Promise<string[]>} Failures
+ */
+export async function markdownUnnamedCheck(browser) {
+  const failures = [];
+  const md = (await markdownExtension()).extendMarkdownIt(previewEngine());
+  const small = (step) => `C = Customer\nS = Shop\nC: Order --> S: ${step}\nS: ${step} --> C: Get\n`;
+  const write = (...sources) => md.render(["# Notes", ...sources.map((s) => `\`\`\`swimlane\n${s.trimEnd()}\n\`\`\``), "The end. ".repeat(400)].join("\n\n"));
+  const { page, problems } = await openMarkdownPreview(browser, write(SAMPLE, small("Ship")));
+  try {
+    const press = (nth, action) => page.click(`.suiren-diagram-block >> nth=${nth} >> [data-zoom="${action}"]`, { timeout: 5000 });
+    const shown = async () => {
+      const lefts = await page.evaluate(() => [...document.querySelectorAll(".suiren-diagram-block .suiren-scroll")].map((box) => Math.round(box.scrollLeft)));
+      return (await diagramStates(page)).map((d, k) => `${d.label}${/(\w+)=true/.test(d.pressed) ? ` ${/(\w+)=true/.exec(d.pressed)[1]}` : ""} at ${lefts[k]}`);
+    };
+    await press(0, "in");
+    await press(0, "in");
+    await press(1, "fit");
+    await page.evaluate(() => (document.querySelector(".suiren-scroll").scrollLeft = 150));
+    await page.waitForTimeout(50);
+    const [large, other] = ["156% at 150", "100% fit at 0"];
+    const plain = "100% at 0";
+    const renamed = SAMPLE.replaceAll("Flash slot B", "Write slot B");
+    for (const [what, sources, wanted] of [
+      ["the page before the edits", [SAMPLE, small("Ship")], [large, other]],
+      ["a diagram added ahead", [small("Pack"), SAMPLE, small("Ship")], [plain, large, other]],
+      ["it is edited", [small("Wrap"), SAMPLE, small("Ship")], [plain, large, other]],
+      ["the zoomed one is edited", [small("Wrap"), renamed, small("Ship")], [plain, large, other]],
+      ["the diagram ahead removed", [renamed, small("Ship")], [large, other]],
+      ["the zoomed one is edited again", [SAMPLE, small("Ship")], [large, other]],
+      ["one like the second added at the end", [SAMPLE, small("Ship"), small("Ship")], [large, other, plain]],
+      ["the first removed", [small("Ship"), small("Ship")], [other, plain]],
+    ]) {
+      await updatePreview(page, write(...sources));
+      const seen = await shown();
+      if (JSON.stringify(seen) !== JSON.stringify(wanted)) failures.push(`Markdown preview, diagrams without a name: ${what}: ${JSON.stringify(seen)}, not ${JSON.stringify(wanted)}`);
+    }
+    if (problems.length > 0) failures.push(`the Markdown preview script failed: ${problems.join("; ")}`);
+  } catch (error) {
+    failures.push(`Markdown preview, diagrams without a name: the check stopped: ${error.message.split("\n")[0]}`);
+  } finally {
+    await page.close();
+  }
+  return failures;
+}
+
+/**
  * The Markdown preview after edits (DD-094), the page updated by VS Code's
  * own code: it patches the elements in place, so a diagram's elements stay
  * and get the HTML of a new diagram, at 100% and without buttons. After each

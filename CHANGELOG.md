@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - `suiren markdown` and `syncMarkdownImages()` no longer change anything of a document outside its image regions where one was taken apart by hand: its markers and its link in different list items or quotes, or something else than the link between the markers (text there was deleted). Such a region is put together where nothing after it changes, and is otherwise left as it is and told as an error with its lines and what to do; the command then exits with 1, also with `--check` (DD-107).
 - A swimlane block in Markdown after several lines that begin with a tab and `>` below a quote is drawn where both kinds of readers have it (it was told as an error), and told where one of them has it inside HTML (it was drawn) (DD-107).
 - The same after a line that ends a table (an empty list item, indented code, a line outside its quote or list) and a lone HTML tag, and in a quote with an open script or comment after a `>` behind a tab. A block in a list item numbered other than 1 right below a table is now drawn; it was refused as text (DD-107).
+- In VS Code's Markdown preview a diagram without a name keeps its own zoom, and where it was scrolled sideways, when another one is added or removed ahead of it: the one that then stood at its place took them (DD-094).
 
 ## [0.2.0] - 2026-12-25
 

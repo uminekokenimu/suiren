@@ -12,7 +12,7 @@
 // and gets the attributes and children of the new HTML, or stands for another
 // diagram from then on. So what is true of the drawing in an element is
 // written on the element as an attribute, which a patch takes away with the
-// drawing; what outlives an edit is kept by the diagram's id; and events are
+// drawing; what outlives an edit is kept in a record of the diagram (recordOf); and events are
 // listened to on the page, never on an element of a diagram.
 let detachInteractions = attachInteractions(document.body, {});
 
@@ -78,13 +78,17 @@ function stickLaneNames() {
 /** Space markdown.ts leaves between the lane names and an anchored row (its ANCHOR_MARGIN): it does not scale */
 const ANCHOR_MARGIN = 8;
 /**
- * The zoom of each diagram, by the id of its body SVG (made from the block's
- * name): a scale, or "fit" or "width". Kept while the page lives, so a
- * diagram keeps it across edits.
+ * What each diagram keeps across edits, while the page lives: its zoom (a
+ * scale, or "fit" or "width") and how far it is scrolled sideways, with the
+ * id of its body SVG and its words when last seen, by which the next page
+ * knows it again. Those seen last are at the end.
  */
-const zooms = new Map();
-/** How far each diagram is scrolled sideways, by the same id */
-const lefts = new Map();
+let records = [];
+let recordCount = 0;
+/** How many of the last records are the diagrams on the page, in its order */
+let shownCount = 0;
+/** On a block that has its buttons: the number of its record. Taken away by an update, as DRAWN is */
+const RECORD = "data-suiren-record";
 /** On a block that has its buttons: the scale its elements are drawn at. An update of the page takes it away */
 const DRAWN = "data-suiren-drawn";
 /** On a line anchor: where markdown.ts put it, at 100% and without the buttons. Taken away likewise */
@@ -92,8 +96,46 @@ const ANCHOR_TOP = "data-suiren-top";
 
 const diagramBlocks = () => [...document.querySelectorAll(".suiren-diagram-block[data-suiren-lines]")];
 const scrollBox = (block) => block.querySelector(":scope > .suiren-scroll");
-const keyOf = (block) => block.querySelector(".suiren-scroll-body > svg")?.id ?? "";
+const recordOf = (block) => records.find((r) => String(r.number) === block.getAttribute(RECORD));
+/** A diagram's id, made from its name (or its place in the document, without one), and its words: what is written in its body and the ids of its steps (a patch can leave another diagram's title above them) */
+const idOf = (block) => block.querySelector(".suiren-scroll-body > svg")?.id ?? "";
+const wordsIn = (block) => JSON.stringify([...block.querySelectorAll(".suiren-scroll-body text, .suiren-scroll-body [data-id]")].map((e) => (e.localName === "text" ? e.textContent : e.getAttribute("data-id"))));
 const drawnAt = (block) => Number(block.getAttribute(DRAWN) ?? 1);
+
+/**
+ * Gives each new drawing the record of its diagram. One without a name has
+ * its place in its id, which a diagram added or removed ahead changes, so
+ * its words count before its id: first both the same (an id that ends in a
+ * number may be another's now), then the words (equal diagrams in their
+ * order, those of the page before first), then the id (one that was edited).
+ */
+function recognize(fresh) {
+  const free = new Set(records);
+  for (const block of diagramBlocks()) if (!fresh.includes(block)) free.delete(recordOf(block));
+  let left = fresh.map((block) => ({ block, id: idOf(block), words: wordsIn(block) }));
+  const last = new Set(records.slice(records.length - shownCount));
+  const take = (find) => {
+    left = left.filter((d) => {
+      const record = find(d, [...free]);
+      if (!record) return true;
+      free.delete(record);
+      Object.assign(record, { id: d.id, words: d.words });
+      d.block.setAttribute(RECORD, String(record.number));
+      return false;
+    });
+  };
+  take((d, all) => all.find((r) => r.id === d.id && r.words === d.words && !/-\d+$/.test(d.id)));
+  take((d, all) => all.find((r) => r.words === d.words && last.has(r)) ?? all.find((r) => r.words === d.words));
+  take((d, all) => all.filter((r) => r.id === d.id).at(-1));
+  take(() => {
+    records.push({ number: ++recordCount, zoom: 1, left: 0 });
+    return records.at(-1);
+  });
+  // Those of the page to the end, in its order; of the others the last hundred, since every edit may leave one
+  const shown = diagramBlocks().map(recordOf).filter(Boolean);
+  shownCount = shown.length;
+  records = [...records.filter((r) => !shown.includes(r)).slice(-100), ...shown];
+}
 
 /** The scale of a zoom: a number, or what fits the column ("width") or also the view's height ("fit"), never above 100% */
 function scaleOf(block, zoom) {
@@ -161,7 +203,8 @@ function drawScale(block, zoom, scale) {
 function scrollSideways(block, left) {
   const box = scrollBox(block);
   box.scrollLeft = Math.max(0, left);
-  lefts.set(keyOf(block), box.scrollLeft);
+  const record = recordOf(block);
+  if (record) record.left = box.scrollLeft;
 }
 
 /**
@@ -185,7 +228,8 @@ function drawBlock(block, zoom, at = null) {
 }
 
 function setZoom(block, zoom, at = null) {
-  zooms.set(keyOf(block), zoom);
+  const record = recordOf(block);
+  if (record) record.zoom = zoom;
   drawBlock(block, zoom, at);
 }
 
@@ -208,14 +252,15 @@ function zoomAction(block, action) {
 function refresh() {
   const fresh = diagramBlocks().filter((block) => !block.hasAttribute(DRAWN) && scrollBox(block));
   if (fresh.length === 0) return;
-  const zoomOf = (block) => zooms.get(keyOf(block)) ?? 1;
+  recognize(fresh);
+  const zoomOf = (block) => recordOf(block).zoom;
   for (const block of fresh) {
     addButtons(block);
     if (typeof zoomOf(block) === "number") drawBoxAt(scrollBox(block), zoomOf(block));
   }
   for (const block of fresh) {
     drawScale(block, zoomOf(block), clampZoom(scaleOf(block, zoomOf(block))));
-    scrollSideways(block, lefts.get(keyOf(block)) ?? 0);
+    scrollSideways(block, recordOf(block).left);
   }
   if (cursor && cursor.body === pageBody()) markLine(cursor.line, false);
   // The steps are numbered anew: forget the way the keyboard took through the old drawing
@@ -246,7 +291,8 @@ document.addEventListener(
   "scroll",
   (event) => {
     const block = event.target.closest?.(".suiren-diagram-block[data-suiren-lines]");
-    if (block?.hasAttribute(DRAWN) && event.target === scrollBox(block)) lefts.set(keyOf(block), event.target.scrollLeft);
+    const record = block?.hasAttribute(DRAWN) && event.target === scrollBox(block) ? recordOf(block) : undefined;
+    if (record) record.left = event.target.scrollLeft;
   },
   { capture: true, passive: true }
 );
@@ -266,7 +312,7 @@ new MutationObserver(() => {
 window.addEventListener("scroll", stickLaneNames, { passive: true });
 window.addEventListener("resize", () => {
   for (const block of diagramBlocks()) {
-    const zoom = zooms.get(keyOf(block));
+    const zoom = recordOf(block)?.zoom;
     if (zoom === "fit" || zoom === "width") drawBlock(block, zoom);
   }
   stickLaneNames();
