@@ -43,21 +43,29 @@ S: <In stock?> --no--> C: Backorder notice --> C: ((Received))
 **One diagram, from the command line** (no installation):
 
 ```sh
-npx github:uminekokenimu/suiren flow.swim            # writes flow.svg next to it
-npx github:uminekokenimu/suiren flow.swim --watch    # again whenever the file changes
-npx github:uminekokenimu/suiren check flow.swim      # likely mistakes that still draw
-npx github:uminekokenimu/suiren scenarios flow.swim  # the courses of events, and a test plan
-npx github:uminekokenimu/suiren policy rules.json flow.swim  # approvals that no way may skip
-npx github:uminekokenimu/suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
+# writes flow.svg next to it
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.1/suiren-0.2.1.tgz flow.swim
 ```
 
-`npx github:uminekokenimu/suiren#v0.2.1 flow.swim` pins a released version (a tag; see
-[releases](https://github.com/uminekokenimu/suiren/releases)); without it you get the
-latest `main`.
+This runs a [release](https://github.com/uminekokenimu/suiren/releases), already built.
+`npx github:uminekokenimu/suiren#v0.2.1 flow.swim` runs the same version from its source,
+a larger download that is built on your machine first; without `#v0.2.1` it is the latest
+`main`.
+
+**The command `suiren`**, installed once from the same file:
+
+```sh
+npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.2.1/suiren-0.2.1.tgz
+suiren flow.swim --watch    # again whenever the file changes
+suiren check flow.swim      # likely mistakes that still draw
+suiren scenarios flow.swim  # the courses of events, and a test plan
+suiren policy rules.json flow.swim  # approvals that no way may skip
+suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
+```
 
 **In a Markdown file**: write the diagram as a ```` ```swimlane ```` code block and run
-`npx github:uminekokenimu/suiren markdown README.md`. The command writes the SVG and
-keeps an image link after the block, which is what GitHub shows
+`suiren markdown README.md`. The command writes the SVG and keeps an image link after the
+block, which is what GitHub shows
 ([guide](docs/GUIDE.md#writing-diagrams-inside-markdown)).
 
 **In code**:
