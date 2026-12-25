@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { parse, layout, render, renderLayout } from "../dist/index.js";
-import { connectorTagCase, FAST } from "./tiers.js";
+import { connectorTagCase, FAST, tagLinks } from "./tiers.js";
 
 const IOT = readFileSync(new URL("../examples/technical/iot-firmware-rollout.swim", import.meta.url), "utf8");
 const SMALL = "swimlane\nA = One\nB = Two\nA: Start --> B: A step with a rather long name that wraps onto several lines of text --> A: Next --> B: End\n";
@@ -146,7 +146,55 @@ describe("connectors (DD-049)", () => {
   });
 });
 
-describe("connector tags stay inside the drawing (DD-049)", () => {
+describe("connector tags where every place at the stub is taken (DD-049)", () => {
+  const tagsOf = (source) => [...renderLayout(layout(parse(source), { mode: "screen" }))
+    .matchAll(/<rect class="suiren-connector-tag" x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"[^>]*>\s*<text[^>]*>([^<]*)</g)]
+    .map(([, x, y, w, h, text]) => ({ x: +x, y: +y, w: +w, h: +h, text }));
+  const overlap = (t, b) => t.x < b.x + b.w && b.x < t.x + t.w && t.y < b.y + b.h && b.y < t.y + t.h;
+
+  it("take a place clear of steps, lines, labels, and each other nearby", () => {
+    const source = readFileSync(new URL("../examples/business/moving-in.swim", import.meta.url), "utf8");
+    const result = layout(parse(source), { mode: "screen" });
+    const taken = [
+      ...result.nodes.map((n) => ({ x: n.x - n.width / 2, y: n.y - n.height / 2, w: n.width, h: n.height })),
+      ...result.edges.filter((e) => !e.connector).flatMap((e) => {
+        const p = [e.from, ...e.waypoints, e.to];
+        const lines = p.slice(1).map((b, i) => ({ x: Math.min(p[i].x, b.x), y: Math.min(p[i].y, b.y), w: Math.abs(b.x - p[i].x), h: Math.abs(b.y - p[i].y) }));
+        return e.labelBox ? [...lines, { x: e.labelBox.x, y: e.labelBox.y, w: e.labelBox.width, h: e.labelBox.height }] : lines;
+      }),
+    ];
+    const tags = tagsOf(source);
+    assert.strictEqual(tags.length, 8);
+    tags.forEach((t, i) => assert.ok(![...taken, ...tags.slice(0, i)].some((b) => overlap(t, b)), `the tag "${t.text}" at ${t.x},${t.y} covers something`));
+  });
+
+  it("are joined to their stubs by a thin link that crosses no step and no other tag", () => {
+    const source = readFileSync(new URL("../examples/business/moving-in.swim", import.meta.url), "utf8");
+    const result = layout(parse(source), { mode: "screen" });
+    const tags = tagLinks(result, renderLayout(result), "moving-in");
+    for (const text of ["→ 不足書類を用意 (不備)", "→ 受け取り (なし)", "該当する手続きは? →"]) {
+      const tag = tags.find((t) => t.text === text);
+      assert.ok(tag.gap > 2 && tag.link, `"${text}", ${tag.gap} px from its stub, has a link`);
+    }
+    // A tag that touches the end of its stub, or is beside it, needs none
+    assert.ok(tags.some((t) => !t.link));
+    for (const t of tags) if (!t.link) assert.ok(t.gap < 25, `"${t.text}" is ${t.gap} px from its stub without a link`);
+  });
+
+  it("have links dashed as their arrows and colored with them, but thinner", () => {
+    const source = readFileSync(new URL("../examples/business/moving-in.swim", import.meta.url), "utf8");
+    const svg = renderLayout(layout(parse(source), { mode: "screen" }), { theme: "auto" });
+    const links = [...svg.matchAll(/<path class="suiren-edge([^"]*) suiren-connector-link"[^>]*>/g)];
+    assert.ok(links.length > 0);
+    for (const [link, kind] of links) {
+      assert.match(link, /stroke-width="1"/);
+      assert.ok(!link.includes("marker"));
+      assert.strictEqual(link.includes("stroke-dasharray"), /loop|dotted/.test(kind));
+    }
+  });
+});
+
+describe("connector tags stay inside the drawing and off the steps (DD-049)", () => {
   it("in samples drawn in the screen mode, both orientations", () => {
     // A few samples; the heavy tier draws the others (DD-110)
     const tags = FAST.connectorTags.reduce((n, sample) => n + connectorTagCase(sample), 0);

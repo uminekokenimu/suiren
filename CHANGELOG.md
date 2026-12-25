@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - The sample workflow (`examples/markdown/update-diagrams.yml`) runs a released version. It ran whatever was on suiren's `main`, with the right to write to your repository: if you copied it, take over its new `run:` line. The documents now tell first how to run a release by the address of its file, which needs no build on your machine and is a smaller download (DD-077).
 - The error of a diagram that takes more routing work than `limits.work` allows names the limit you gave, in its message and in `details.max`. It could name a smaller number, down to 0: what was left of the limit when the arrows were routed a second time (DD-073).
 - The specification said that Mermaid has no swimlanes. It has a swimlane diagram since its version 11.16; the text now says so, and what that diagram lacks in Mermaid 13.0.0.
+- In the screen mode the tag of an arrow whose ends are more than a screen apart no longer lies hidden under a step. Where the places at the arrow's end are taken, the tag goes to the nearest free place around it; it covers a line, a label, or another tag only where nothing nearby is free, and never a step. A tag that had to move away from its arrow's end is joined to it by a thin line (class `suiren-connector-link`). A drawing whose tags all had a free place at their arrows is as it was (DD-049).
 
 ## [0.2.1] - 2026-12-25
 

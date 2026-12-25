@@ -1,6 +1,8 @@
 # DD-049: Modes for Where a Diagram Is Read (Screen Layout)
 
 **Status**: Current. The whole proposal was chosen; implemented as described below.
+The note of 2026-12-25 at the end changes where a tag goes when every place at its stub
+is taken, and joins such a tag to its stub.
 
 **Question**: Can steps sit at equal distances, each one row lower than the step before
 it unless they happen at the same time? Diagrams read on a screen, scrolled, are hard to
@@ -117,3 +119,66 @@ never on screen at the same time.
   Space on a focused one; focus scrolls the step into view and traces its path.
 - Sample: `examples/screen/iot-firmware-rollout.swim`. Tests: `test/modes.test.js`, plus
   CLI and interactive cases.
+
+**Note of 2026-12-25: a tag never lies on a step, and a tag away from its stub is joined
+to it.** When none of the five places at a stub was free, the tag was put ahead of the stub
+unchecked, and the steps, drawn after the arrows, hid it. The places are now tried in this
+order (`tagPlace` in `renderer.ts`):
+1. As before: ahead of the stub, then the four places beside it; the first inside the
+   drawing that is free of steps, lines, labels, and other tags. A drawing whose tags all
+   had such a place is as it was.
+2. As before: the same five, each moved into the drawing.
+3. New: the places of a 6 px grid up to 120 px from the stub's end, across and along, that
+   keep 4 px to every step. Among them a place with a way for the link (below) goes before
+   one without; then the one that covers the least of the lines, labels, stubs, and other
+   tags (each with 4 px around it), which is nothing where there is a free place; then the
+   nearest to the stub's end, then the nearest to the place ahead.
+4. New: where every place within reach meets a step, the same with twice the reach, and so
+   on over the whole drawing.
+
+A tag from the grid stands away from its stub, and alone it would read as if it belonged
+to the step it stands by. So it is joined to its stub:
+- **The link** goes from the stub's end to the nearest point of the tag's outline: straight,
+  or with one bend where the straight way crosses a step, another tag, or a label (`tagLink`
+  in `renderer.ts`). It keeps 2 px to steps and tags; of a decision only the diamond counts,
+  because a stub can end beside a slanted side, inside the box.
+- **Its look**: 1 px at 60% (an arrow has 1.5 px), dashed or dotted as its arrow, no head.
+  It is the first element of the tag's group, with the classes `suiren-edge
+  suiren-connector-link`, so that it takes the colors of a theme and grows thicker with its
+  arrow, like the stub, and no drawing without a link has another rule in its style.
+- A label the link crosses counts as covered by the tag. Where no place within reach has a
+  way, the tag keeps its place and has no link: a line across a step says something false.
+- The usual places have no link. One moved into the drawing (step 2) has one when that took
+  it more than 4 px from the stub.
+- Tags placed later treat a link as they treat a line.
+
+Measured over the 42 samples in the screen mode, tags before → after:
+
+| Drawings | Tags | On a step | On anything |
+|----------|------|-----------|-------------|
+| Vertical, without the drive unit | 64 | 4 → 0 | 6 → 0 |
+| Horizontal, without the drive unit | 138 | 9 → 0 | 21 → 0 |
+| `drive-unit.swim`, vertical | 356 | 139 → 0 | 308 → 165 |
+| `drive-unit.swim`, horizontal | 338 | 56 → 0 | 168 → 154 |
+
+And the links, both orientations together:
+
+| Drawings | Tags | With a link | Link left out | Longest |
+|----------|------|-------------|---------------|---------|
+| The samples without the drive unit | 202 | 24 | 0 | 95 px |
+| `drive-unit.swim` | 694 | 393 | 18 | 249 px |
+| 150 random diagrams | 3994 | 761 | 23 | 200 px |
+
+- "Left out" counts tags more than 25 px from the stub's end without a link. In the 150
+  random diagrams 325 tags lay on a step before, none after.
+- In the drive unit dozens of far arrows end at one step, more than the 120 px around it
+  hold: its tags still cover each other, a later tag lies on 169 of the links, and drawing
+  it takes about a second longer (a tenth to a fifth of the whole time of the command).
+  A longer reach would part the tags from their arrows.
+- A link may cross an arrow's line: 9 of the 24 do; none crosses a label or a tag.
+- The usual places do not look at the stubs of other far arrows, as before: to do so would
+  move tags of drawings that have no tag on a step.
+- Of 415 drawings (the samples in the screen mode and the cases of the fingerprints) 65
+  changed, in nothing but tags, and each had a tag that covered something. Seven tags that
+  had a free place moved too, because a tag chosen before them now stands elsewhere.
+- A tag wider than the whole drawing sticks out at its right, as before.

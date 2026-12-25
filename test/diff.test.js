@@ -270,8 +270,8 @@ describe("the drawing of a difference (DD-090)", () => {
         assert.match(group[1], /suiren-removed/);
         if (s.type !== "parallel") assert.match(group[1], /text-decoration="(underline )?line-through"/);
       }
-      // A connector (DD-049) is two stubs
-      const thin = svg.match(/class="suiren-edge[^"]* suiren-edge-removed[^"]*"/g) ?? [];
+      // A connector (DD-049) is two stubs, and the links of tags away from these
+      const thin = (svg.match(/class="suiren-edge[^"]* suiren-edge-removed[^"]*"/g) ?? []).filter((c) => !c.includes("suiren-connector-link"));
       assert.strictEqual(thin.filter((c) => !c.includes("stub")).length + thin.filter((c) => c.includes("stub")).length / 2, d.arrows.filter((x) => x.change === "removed").length);
       assert.strictEqual(svg.includes("suiren-removed"), d.steps.some((s) => s.change === "removed") || d.lanes.some((l) => l.change === "removed"));
       assert.deepStrictEqual(svgProblems(svg), []);

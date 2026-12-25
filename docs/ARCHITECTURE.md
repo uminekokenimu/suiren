@@ -366,8 +366,12 @@ at the path's start: dashes are counted from where a path begins, and counted fr
 each arrow's own start they filled each other's gaps on the shared stretch, which then
 read as a solid line (DD-075).
 A connector (DD-049) is drawn as two 18 px stubs with tags naming the other end, placed
-clear of steps, lines, labels, and other tags; junction dots and crossing gaps leave it
-out. In interactive diagrams the tags are focusable links that `suiren/interactive`
+clear of steps, lines, labels, and other tags (`tagPlace`: five places at the stub, then
+a grid around its end; a tag never lies on a step, and covers a line, a label, or another
+tag only where nothing nearby is free). A tag away from its stub is joined to it by a thin
+link in the tag's group (`tagLink`: straight, else with one bend); a place whose link
+crosses no step and no other tag goes before one without such a way, whose tag has no
+link. Junction dots and crossing gaps leave it out. In interactive diagrams the tags are focusable links that `suiren/interactive`
 follows to the other end.
 Class hooks (`suiren-*`) are named in the guide.
 
