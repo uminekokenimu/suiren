@@ -346,8 +346,8 @@ function compare(old: Version, now: Version): { diff: DiagramDiff; united: Parse
     return [{ change: l.change, alias: l.alias, name: l.displayName, ...(before ? { oldName: before.lane.displayName } : {}), place: place("new", newLaneAt.get(l.alias)!) }];
   });
   const newNodeAt = new Map(n.nodes.map((node, i) => [node.id, now.locations.nodes[i]]));
-  // The lanes of the steps across lanes of each version, by ID: a text names them with all their lanes (DD-124)
-  const oldAcross = new Map(o.nodes.flatMap((node) => (node.lanes ? [[node.id, node.lanes] as const] : [])));
+  // The lanes of the steps across lanes of each version, by ID, both as that version writes them: a text names them with all their lanes (DD-124)
+  const oldAcross = new Map(old.result.nodes.flatMap((node) => (node.lanes ? [[node.id, node.lanes] as const] : [])));
   const newAcross = new Map(n.nodes.flatMap((node) => (node.lanes ? [[node.id, node.lanes] as const] : [])));
   const across = (version: ReadonlyMap<string, readonly string[]>, id: string): { lanes?: readonly string[] } => {
     const lanes = version.get(id);

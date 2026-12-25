@@ -591,6 +591,25 @@ describe("a step across lanes (DD-124)", () => {
     assert.deepStrictEqual(diffDiagrams(OLD, renamed).steps, []);
   });
 
+  it("names a removed one with all its lanes as the old version writes them, also when the alias of one of them changes", () => {
+    const gone = OLD.replace(" --> S+L: Review", "");
+    for (const [now, alias] of [
+      [gone.replace("S = Sales", "T = Sales").replace(/^S: Draft/m, "T: Draft"), "lane alias changed: Sales (S → T)"],
+      [gone.replace("L = Legal", "J = Legal"), "lane alias changed: Legal (L → J)"],
+    ]) {
+      const diff = diffDiagrams(OLD, now);
+      const own = now.includes("T = Sales") ? "T" : "S";
+      assert.deepStrictEqual(diff.steps.map((d) => [d.change, d.id, d.lane, d.lanes]), [["removed", "S:Review", "S", ["S", "L"]]]);
+      assert.deepStrictEqual(diffText(diff).split("\n").slice(1), [
+        "old:5:14: removed step S+L: Review",
+        "old:5:1: removed arrow S: Draft --> S+L: Review",
+        "old:5:14: removed arrow S+L: Review --> C: Sign",
+        `new:5:1: added arrow ${own}: Draft --> C: Sign`,
+        alias,
+      ]);
+    }
+  });
+
   it("draws the changed step over its new lanes in the union, marked changed", () => {
     const svg = renderDiff(OLD, WIDER);
     const group = /<g class="suiren-node-group suiren-span"[^>]*data-lanes="S L C"[^>]*>([\s\S]*?)\n  <\/g>/.exec(svg);
