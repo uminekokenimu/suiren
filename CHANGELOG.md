@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-26
+
+### Fixed
+- The sample workflow (`examples/markdown/update-diagrams.yml`) runs a released version. It ran whatever was on suiren's `main`, with the right to write to your repository: if you copied it, take over its new `run:` line. The documents now tell first how to run a release by the address of its file, which needs no build on your machine and is a smaller download (DD-077).
+- The error of a diagram that takes more routing work than `limits.work` allows names the limit you gave, in its message and in `details.max`. It could name a smaller number, down to 0: what was left of the limit when the arrows were routed a second time (DD-073).
+- The specification said that Mermaid has no swimlanes. It has a swimlane diagram since its version 11.16; the text now says so, and what that diagram lacks in Mermaid 13.0.0.
+- In the screen mode the tag of an arrow whose ends are more than a screen apart no longer lies hidden under a step. Where the places at the arrow's end are taken, the tag goes to the nearest free place around it; it covers a line, a label, or another tag only where nothing nearby is free, and never a step. A tag that had to move away from its arrow's end is joined to it by a thin line (class `suiren-connector-link`). A drawing whose tags all had a free place at their arrows is as it was (DD-049).
+- A command that writes files no longer fails where a temporary file of the same name (`.suiren-<process>-<n>.tmp`) is there already, as a killed run can leave it in a container, where process numbers come again. It takes another name and leaves that file alone; before, it failed with a message about the output and removed the file (DD-123).
+- `suiren diff` and `diffDiagrams()` name a removed step across lanes, also as the end of a removed arrow, with all its lanes as the old version writes them when the alias of one of its lanes changed too: `S+L: Meet`. It was named by one lane (`S: Meet`, with no `lanes` in the data) or with the new alias (`S+J: Meet`) (DD-104, DD-124).
+
 ## [0.2.1] - 2026-12-25
 
 ### Fixed
@@ -69,7 +79,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.2
 [0.2.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.1
 [0.2.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.0
 [0.1.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.1

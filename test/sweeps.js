@@ -10,6 +10,7 @@
 import { writeFileSync as writeFile } from "node:fs";
 import { createRequire } from "node:module";
 import { checkDiagram, checkFixes, checkPolicy, diffDiagrams, diffText, findSwimlaneBlocks, layout, listScenarios, locate, parse, policyText, renderMarkdown, scenarioText, syncMarkdownImages, unitedDiagram } from "../dist/index.js";
+import { referenceScenarios } from "./scenarioref.js";
 import { markdownItSuiren } from "../dist/markdown-it.js";
 import { remarkSuiren } from "../dist/remark.js";
 import { applyEdits } from "../dist/utils.js";
@@ -203,6 +204,66 @@ export function crossingLoopProblems(seed) {
     if (cover.some((s) => !keys.has(scenarioKey(s)))) problems.push("a scenario of the covering set is not listed");
   }
   return problems.map((p) => `seed ${seed}: ${p}`);
+}
+
+/** A scenario without the order of its steps, which the definition leaves open between parallel parts */
+function unordered(scenario) {
+  const at = (i) => `${scenario.steps[i].id} [${scenario.steps[i].branch}]`;
+  const answers = scenario.answers.map((a) => [a.decision, a.label, a.to, at(a.step)]);
+  return JSON.stringify([scenario.start, answers.map((a) => JSON.stringify(a)).sort(), scenario.steps.map((_, i) => at(i)).sort()]);
+}
+
+/**
+ * The scenarios of a diagram against the plain reference (scenarioref.js):
+ * the same ones, each with the same steps in the same parts and the same
+ * answers; in the same order where no work is parallel (else the definition
+ * leaves the order open); and a covering set of scenarios of the reference
+ * that takes every answer of it.
+ *
+ * `split` counts the scenarios in which a join stands before the end of a
+ * part that leads to it (a step of part "a.b" next to one outside "a").
+ *
+ * @returns {{ problems: string[], listed: number, split: number } | null} null where the limit cuts the list
+ */
+export function againstReference(diagram, maxScenarios = 1000) {
+  const { scenarios, cover, complete } = listScenarios(diagram, { maxScenarios });
+  if (!complete) return null;
+  const reference = [];
+  for (const s of referenceScenarios(diagram)) {
+    reference.push(s);
+    if (reference.length > scenarios.length) break; // one more than listed is a difference; the rest may be many
+  }
+  const parallel = reference.some((s) => s.steps.some((x) => x.branch !== ""));
+  const texts = (list) => (parallel ? list.map(unordered).sort() : list.map(scenarioKey));
+  const [listed, expected] = [texts(scenarios), texts(reference)];
+  const problems = [];
+  if (JSON.stringify(listed) !== JSON.stringify(expected)) {
+    problems.push(`${listed.length} listed, ${expected.length} expected; first not expected: ${listed.find((t) => !expected.includes(t))}; first missing: ${expected.find((t) => !listed.includes(t))}`);
+  }
+  const answers = (list) => [...new Set(list.flatMap((s) => s.answers.map(answerKey)))].sort().join("\n");
+  if (answers(cover) !== answers(reference)) problems.push("the covering set takes other answers than the reference");
+  const known = new Set(reference.map(unordered));
+  if (cover.some((s) => !known.has(unordered(s)))) problems.push("a scenario of the covering set is not in the reference");
+  const outer = (branch) => branch.split(".").slice(0, -1).join(".");
+  const within = (branch, part) => part === "" || branch === part || branch.startsWith(`${part}.`);
+  const split = scenarios.filter((s) => s.steps.some((x, i) => i > 0 && !within(s.steps[i - 1].branch, outer(x.branch)))).length;
+  return { problems, listed: listed.length, split };
+}
+
+/** {@link againstReference} over many sources: every problem with its source, and how many diagrams were compared, cut, and hold a split part */
+export function referenceSweep(sources, maxScenarios) {
+  const sum = { problems: [], compared: 0, cut: 0, split: 0 };
+  for (const [name, source] of sources) {
+    const result = againstReference(parse(source), maxScenarios);
+    if (result === null) {
+      sum.cut++;
+      continue;
+    }
+    sum.compared++;
+    if (result.split > 0) sum.split++;
+    sum.problems.push(...result.problems.map((p) => `${name}: ${p}\n${source}`));
+  }
+  return sum;
 }
 
 /**

@@ -97,10 +97,11 @@ release workflow create it from GitHub's web page (DD-098).
 
 1. In the pull request that ends the release: give both packages the new version
    (`npm version 0.2.0 --no-git-tag-version`, which also updates `package-lock.json`,
-   and `"version"` in `vscode/package.json`), and turn `## [Unreleased]` in
+   and `"version"` in `vscode/package.json`), put it into every command of the documents
+   that names a release (the test names the ones left behind), and turn `## [Unreleased]` in
    [CHANGELOG.md](CHANGELOG.md) into `## [0.2.0] - YYYY-MM-DD` with a new empty
    `## [Unreleased]` above it and the links at the bottom updated. The fast tests fail
-   while the two versions and the newest section of the changelog differ.
+   while the two versions, the newest section of the changelog, and those commands differ.
 2. A maintainer merges it and pushes the tag:
    `git fetch origin && git tag v0.2.0 origin/main && git push origin v0.2.0`.
 3. The workflow `.github/workflows/release.yml` does the rest: it checks the tag

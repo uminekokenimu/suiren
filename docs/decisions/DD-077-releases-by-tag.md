@@ -29,6 +29,12 @@ build it. The package is not on npm, so npm cannot carry versions.
 5. **The fast tier holds the versions together**: both packages and the newest released
    section of the changelog name one version, so a bump without a section fails before
    the merge, not at the tag.
+6. **The documents name the release's package file first** (added after 0.2.1):
+   `npx https://github.com/uminekokenimu/suiren/releases/download/v<version>/suiren-<version>.tgz`
+   needs no build on the user's machine and is a smaller download; the tag (item 1) is
+   the second way. The sample workflow, which may write to the user's repository, runs
+   that file and not `main`. The same test holds every such command to the version of
+   `package.json`.
 
 **Alternatives considered**:
 - The workflow tags and releases by itself after a merge that changes the version (or

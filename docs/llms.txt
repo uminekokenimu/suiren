@@ -228,9 +228,10 @@ legend --- = Record
 ## Check, fix, render
 
 ```sh
-npx github:uminekokenimu/suiren check --json flow.swim   # or: suiren check --json flow.swim
-cat flow.swim | npx github:uminekokenimu/suiren check --json -
-npx github:uminekokenimu/suiren check --json README.md   # every swimlane block of a Markdown file
+# `suiren` is npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz
+suiren check --json flow.swim
+cat flow.swim | suiren check --json -
+suiren check --json README.md   # every swimlane block of a Markdown file
 ```
 
 The output is a JSON array; an empty array `[]` means nothing was found. For `C: (Order) -> S: ((Paid))` under the lanes above, one of the entries is:
@@ -272,8 +273,8 @@ Exit status of `suiren check`:
 The loop: write, run the check, fix the first finding (an error first), and repeat until the list is empty. To apply a fix, make all of its edits together, from the last to the first, so that the positions of the others stay right; take a `preferred` fix unless you meant something else. Then check again: the other findings' positions have moved. When the list is empty, render:
 
 ```sh
-npx github:uminekokenimu/suiren flow.swim                  # writes flow.svg next to it
-cat flow.swim | npx github:uminekokenimu/suiren - > flow.svg
+suiren flow.swim                  # writes flow.svg next to it
+cat flow.swim | suiren - > flow.svg
 ```
 
 In code (`import { checkDiagram, render } from "suiren"`): `checkDiagram(source)` returns the findings (without `file`), `render(source)` the SVG string; both throw `SwimlaneProcessingError` with `line` and `column` on an error.
@@ -300,7 +301,7 @@ C: (Order) --> S: ((Shipped))
 ```
 ````
 
-`npx github:uminekokenimu/suiren markdown README.md` writes the SVG files and an image link after each block. A `.swim` file holds the same text without the fence.
+`suiren markdown README.md` writes the SVG files and an image link after each block. A `.swim` file holds the same text without the fence.
 
 ## More
 

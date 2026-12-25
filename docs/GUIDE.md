@@ -38,25 +38,42 @@ its commit at the bottom; it is `examples/browser-example.html`, which a local w
 server (`npx serve .`) also shows with the library built in the working tree (DD-122).
 
 ```sh
-npx github:uminekokenimu/suiren flow.swim               # flow.svg next to the file
-npx github:uminekokenimu/suiren flow.swim -o out/       # into a folder
-npx github:uminekokenimu/suiren - < flow.swim > flow.svg  # as a filter in a pipe
-npx github:uminekokenimu/suiren flow.swim --watch       # again whenever the file changes
-npx github:uminekokenimu/suiren check flow.swim         # likely mistakes that still draw
-npx github:uminekokenimu/suiren markdown README.md      # the diagrams of a Markdown file
-npx github:uminekokenimu/suiren scenarios flow.swim     # the courses of events, and a test plan
-npx github:uminekokenimu/suiren policy flow.policy.json flow.swim  # rules that every way must keep
-npx github:uminekokenimu/suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
-npx github:uminekokenimu/suiren guide                   # the guide for writing diagrams, for a language model
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz flow.swim
 ```
 
-The package is not on npm; `npx` installs it from GitHub and builds it on the way.
-Without a version that is the latest `main`. To pin a released version, name its tag:
-`npx github:uminekokenimu/suiren#v0.2.1 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.2.1`. Each release on
-[GitHub](https://github.com/uminekokenimu/suiren/releases) lists its changes (the
-section of [CHANGELOG.md](../CHANGELOG.md)) and has the VS Code extension (`.vsix`)
-attached.
+This writes `flow.svg` next to the file. The address is the package file of a release: it
+is already built, so nothing is built on your machine. The package is not on npm. In a
+project, install the same file, and `npx suiren` runs it:
+
+```sh
+npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz
+```
+
+`npm install --global` and the same address put the command `suiren` on your path.
+
+The second way takes the source from GitHub and builds it on your machine, a larger
+download: `npx github:uminekokenimu/suiren#v0.2.2 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.2.2`. Without the tag that is the
+latest `main`, which may change any day.
+
+In this guide `suiren` stands for whichever you use:
+
+```sh
+suiren flow.swim               # flow.svg next to the file
+suiren flow.swim -o out/       # into a folder
+suiren - < flow.swim > flow.svg  # as a filter in a pipe
+suiren flow.swim --watch       # again whenever the file changes
+suiren check flow.swim         # likely mistakes that still draw
+suiren markdown README.md      # the diagrams of a Markdown file
+suiren scenarios flow.swim     # the courses of events, and a test plan
+suiren policy flow.policy.json flow.swim  # rules that every way must keep
+suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
+suiren guide                   # the guide for writing diagrams, for a language model
+```
+
+Each release on [GitHub](https://github.com/uminekokenimu/suiren/releases) lists its
+changes (the section of [CHANGELOG.md](../CHANGELOG.md)) and has the VS Code extension
+(`.vsix`) attached.
 
 In code, `render()` takes the source and returns the SVG as a string:
 
@@ -653,8 +670,8 @@ before one. A block without a closing fence is drawn, but gets no image link (th
 would be part of it): the command says so.
 
 ```sh
-npx github:uminekokenimu/suiren markdown README.md docs/*.md          # update
-npx github:uminekokenimu/suiren markdown --check README.md docs/*.md  # in CI: fail if out of date
+suiren markdown README.md docs/*.md          # update
+suiren markdown --check README.md docs/*.md  # in CI: fail if out of date
 ```
 
 This repository's own README and [cookbook](COOKBOOK.md) are written that way;
@@ -802,7 +819,8 @@ anything is written, and a run that fails writes nothing:
   `suiren markdown a.md b.md` with a broken block in `b.md` writes no image and no
   document. `--check` still compares every output and names those out of date.
 - What is written goes into place whole: each file is written beside its place under a
-  temporary name (`.suiren-<process>-<n>.tmp`), and only when all are written are they
+  temporary name (`.suiren-<process>-<n>.tmp`; a name that is taken is passed over, and
+  the file that has it is left alone), and only when all are written are they
   renamed into place, images before the documents that link to them. A failure while
   they are written (a full disk, a name too long) leaves every file as it was, and
   removes the temporary files and the folders made for them. A rename replaces a file

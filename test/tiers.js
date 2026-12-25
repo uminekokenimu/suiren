@@ -18,7 +18,7 @@ import { mutate, richDiagram, rng } from "./generators.js";
 const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
 /** The samples of examples/ (not the large ones), as paths below it */
-function samples() {
+export function samples() {
   const root = new URL("../examples/", import.meta.url);
   const found = [];
   const walk = (url, path) => {
@@ -250,6 +250,50 @@ export function lineEndCase(seed) {
 }
 
 /**
+ * The tags of a drawing with their stubs and links (DD-049): a tag away from
+ * the end of its stub has a thin link that begins there, ends on the tag's
+ * outline, and crosses no step and no tag placed before it, or, where there is
+ * no way for one, none.
+ *
+ * @param {object} result - The layout that was drawn
+ * @param {string} svg - Its drawing
+ * @param {string} name - For the messages
+ * @returns {{ text: string, gap: number, link: number[][] | undefined }[]} Tags, gaps to their stubs, and links
+ */
+export function tagLinks(result, svg, name) {
+  const numbers = (d) => [...d.matchAll(/[ML] ([\d.-]+) ([\d.-]+)/g)].map((m) => [+m[1], +m[2]]);
+  const stubs = [...svg.matchAll(/suiren-connector-stub" d="([^"]+)"/g)].map((m) => numbers(m[1]));
+  const boxes = result.nodes.map((n) => ({ x: n.x - n.width / 2, y: n.y - n.height / 2, w: n.width, h: n.height, diamond: n.type === "decision" }));
+  /** Whether a point lies in a box, of a decision in its diamond */
+  const within = (px, py, s) => {
+    const [dx, dy] = [Math.abs(px - s.x - s.w / 2) / (s.w / 2), Math.abs(py - s.y - s.h / 2) / (s.h / 2)];
+    return s.diamond ? dx + dy < 1 : dx < 1 && dy < 1;
+  };
+  return [...svg.matchAll(/<g class="suiren-connector"[\s\S]*?<\/g>/g)].map(([group], i) => {
+    const [x, y, w, h] = /<rect class="suiren-connector-tag" x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/.exec(group).slice(1).map(Number);
+    const text = />([^<]*)<\/text>/.exec(group)[1];
+    const at = `${name}: the link of "${text}"`;
+    const end = i % 2 === 0 ? stubs[i][1] : stubs[i][0];
+    /** Distance of a point from the tag's outline, whose ends are round */
+    const from = ([px, py]) => Math.hypot(px - Math.max(x + h / 2, Math.min(px, x + w - h / 2)), py - y - h / 2) - h / 2;
+    const path = /<path class="suiren-edge[^"]* suiren-connector-link" d="([^"]+)"/.exec(group);
+    const link = path ? numbers(path[1]) : undefined;
+    if (link) {
+      assert.ok(Math.hypot(link[0][0] - end[0], link[0][1] - end[1]) < 0.02, `${at} begins at its stub's end`);
+      assert.ok(Math.abs(from(link.at(-1))) < 0.02, `${at} ends on its tag`);
+      link.slice(1).forEach((b, k) => {
+        for (let t = 0; t <= 200; t++) {
+          const [px, py] = [0, 1].map((c) => link[k][c] + ((b[c] - link[k][c]) * t) / 200);
+          assert.ok(!boxes.some((s) => within(px, py, s)), `${at} crosses a step or a tag at ${px},${py}`);
+        }
+      });
+    }
+    boxes.push({ x, y, w, h });
+    return { text, gap: Math.max(0, from(end)), link };
+  });
+}
+
+/**
  * Connector tags stay inside the drawing (DD-049): a sample drawn in the
  * screen mode, in both orientations.
  *
@@ -260,13 +304,17 @@ export function connectorTagCase(sample) {
   const source = readFileSync(new URL(`../examples/${sample}`, import.meta.url), "utf8");
   let tags = 0;
   for (const orientation of ["vertical", "horizontal"]) {
-    const svg = renderLayout(layout(parse(source), { mode: "screen", orientation }));
+    const result = layout(parse(source), { mode: "screen", orientation });
+    const svg = renderLayout(result);
     const [, vx, vy, vw, vh] = /viewBox="([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+)"/.exec(svg).map(Number);
     for (const m of svg.matchAll(/<rect class="suiren-connector-tag" x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/g)) {
       const [x, y, w, h] = m.slice(1).map(Number);
       tags++;
       assert.ok(x >= vx - 0.01 && y >= vy - 0.01 && x + w <= vx + vw + 0.01 && y + h <= vy + vh + 0.01, `${sample} ${orientation}: tag at ${x},${y} outside ${vx},${vy} ${vw}x${vh}`);
+      const under = result.nodes.find((n) => x < n.x + n.width / 2 - 0.01 && n.x - n.width / 2 + 0.01 < x + w && y < n.y + n.height / 2 - 0.01 && n.y - n.height / 2 + 0.01 < y + h);
+      assert.strictEqual(under?.id, undefined, `${sample} ${orientation}: tag at ${x},${y} lies on a step`);
     }
+    tagLinks(result, svg, `${sample} ${orientation}`);
   }
   return tags;
 }

@@ -114,6 +114,32 @@ describe("versions", () => {
     assert.strictEqual(new Set(Object.values(versions)).size, 1, `the versions differ: ${JSON.stringify(versions)}; a new version needs both packages bumped and a section "## [version] - date" in CHANGELOG.md`);
   });
 
+  it("every command that names a release, by its tag or by its file, names the version of package.json", () => {
+    const { version } = JSON.parse(read("package.json"));
+    const files = (dir) =>
+      readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? files(`${dir}/${e.name}`) : [`${dir}/${e.name}`]
+      );
+    // Decisions name the versions of their time
+    const history = /^docs\/decisions\//;
+    const documents = ["README.md", "vscode/README.md", ...files("docs"), ...files("examples")].filter((f) => /\.(md|txt|yml|html)$/.test(f) && !history.test(f));
+    const forms = /suiren#v([\w.-]*\w)|releases\/download\/v([^/\s]+)\/suiren-(\S+?)\.tgz|suiren-swimlane-(\d\S*?)\.vsix/g;
+    const wrong = [];
+    const byFile = new Set();
+    for (const file of documents) {
+      for (const [text, ...named] of read(file).matchAll(forms)) {
+        if (named.some((v) => v !== undefined && v !== version)) wrong.push(`${file}: ${text}`);
+        if (text.endsWith(".tgz")) byFile.add(file);
+      }
+    }
+    assert.deepStrictEqual(wrong, [], `not version ${version}`);
+    for (const file of ["README.md", "docs/GUIDE.md", "docs/llms.txt", "vscode/README.md", "examples/markdown/README.md", "examples/markdown/update-diagrams.yml"]) {
+      assert.ok(byFile.has(file), `${file} names no release file`);
+    }
+    // It may write to the repository of whoever copies it, so it never runs main
+    assert.doesNotMatch(read("examples/markdown/update-diagrams.yml"), /github:/);
+  });
+
   it("the release workflow checks the tag before it builds and creates the release last", () => {
     const workflow = read(".github/workflows/release.yml");
     const at = (text) => {

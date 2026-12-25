@@ -5,7 +5,7 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1394,6 +1394,52 @@ describe("cli: every input read and judged before anything is written (DD-123)",
     assert.strictEqual(program("markdown", "doc.md").stdout, "doc.md: 1 diagram, unchanged\n");
     assert.deepStrictEqual(snapshot(), written);
     assert.deepStrictEqual(Object.keys(written).filter((f) => /\.tmp$/.test(f)), []);
+  });
+
+  it("tries another temporary name where one is taken, in every command that writes, and leaves alone what was there", () => {
+    writeFileSync(join(dir, "a.swim"), SWIM);
+    writeFileSync(join(dir, "b.swim"), SWIM.replace("Ship", "Send"));
+    writeFileSync(join(dir, "doc.md"), "```swimlane\nA = L\nA: x\n```\n");
+    mkdirSync(join(dir, "diagrams"));
+    // Left by a killed run whose process had the number of this one: files, and what else can have the name
+    const name = (n) => `.suiren-${process.pid}-${n}.tmp`;
+    for (const folder of [dir, join(dir, "diagrams")]) {
+      writeFileSync(join(folder, name(0)), "left 0");
+      writeFileSync(join(folder, name(1)), "left 1");
+      symlinkSync("nowhere", join(folder, name(2)));
+      mkdirSync(join(folder, name(3)));
+    }
+    for (const [args, written] of [
+      [["a.swim", "b.swim"], ["a.svg", "b.svg"]],
+      [["markdown", "doc.md"], ["diagrams/doc-1.svg", "doc.md"]],
+      [["diff", "a.swim", "b.swim", "-o", "diff.svg"], ["diff.svg"]],
+    ]) {
+      const names = readdirSync(dir, { recursive: true });
+      const old = written.map((f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : null));
+      const r = suiren(...args.map((a) => (/\./.test(a) ? join(dir, a) : a)));
+      assert.strictEqual(r.code, 0, `${args.join(" ")}: ${r.err}`);
+      written.forEach((f, i) => assert.notStrictEqual(readFileSync(join(dir, f), "utf8"), old[i], f));
+      assert.deepStrictEqual(readdirSync(dir, { recursive: true }).sort(), [...new Set([...names, ...written.map((f) => join(f))])].sort(), args.join(" "));
+      for (const folder of [dir, join(dir, "diagrams")]) {
+        assert.deepStrictEqual([0, 1].map((n) => readFileSync(join(folder, name(n)), "utf8")), ["left 0", "left 1"]);
+        assert.ok(lstatSync(join(folder, name(2))).isSymbolicLink() && statSync(join(folder, name(3))).isDirectory());
+      }
+    }
+  });
+
+  it("removes only the temporary files of the run when it fails", () => {
+    // The second document's image has a name too long, which is known once its folder is made: after the first image is written
+    for (const [folder, md] of [["one", "a.md"], ["two", `${"x".repeat(250)}.md`]]) {
+      mkdirSync(join(dir, folder));
+      writeFileSync(join(dir, folder, md), "```swimlane\nA = L\nA: x\n```\n");
+    }
+    mkdirSync(join(dir, "one", "diagrams"));
+    for (const folder of ["one", "one/diagrams", "two"]) for (const n of [0, 1, 2]) writeFileSync(join(dir, folder, `.suiren-${process.pid}-${n}.tmp`), "left");
+    const before = snapshot();
+    const r = suiren("markdown", join(dir, "one", "a.md"), join(dir, "two", `${"x".repeat(250)}.md`));
+    assert.strictEqual(r.code, 2);
+    assert.match(r.err, /-1\.svg: cannot be written: .*\nNothing was written\.$/);
+    assert.deepStrictEqual(snapshot(), before);
   });
 
   it("refuses an output that is an input in --check too, and passes a check that is current", () => {

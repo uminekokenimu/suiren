@@ -27,7 +27,9 @@ text that leaves the picture as it was, yet the difference called it a rewrite.
    drawing is the new version's, byte for byte, and `same` is true.
 4. Each removed part is named as the old version writes it (its `id`, `lane`, and the
    steps of an arrow with the old alias), at its place in the old source; added and
-   changed parts as the new version writes them. Groups of lanes are compared under the
+   changed parts as the new version writes them. A removed step across lanes (DD-124), also
+   as the end of a removed arrow, has all its lanes with their old aliases; until
+   2026-12-25 it was named by one lane, or with a new alias among them. Groups of lanes are compared under the
    new aliases, so a group whose member's alias alone changed is no change.
 
 **Consequences**: `DiffTopic` has one more value, `"alias"`. The sweep of known

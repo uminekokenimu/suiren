@@ -7,7 +7,10 @@ It runs in Node.js and browsers and has no runtime dependencies.
 
 ## Why
 
-- Mermaid, Nomnoml, and Flowchart.js have no swimlanes; PlantUML has them but needs Java.
+- Mermaid draws swimlanes since 11.16 (each lane a subgraph of a flowchart), but in 13.0.0
+  has no headings over lanes, steps across lanes, or phases, and nothing that reads the
+  flow: scenarios, checks, differences. Nomnoml and Flowchart.js have no swimlanes;
+  PlantUML has them but needs Java.
 - Process diagrams belong next to the documents and code they describe: plain text in
   Git, reviewed in diffs, shown in Markdown.
 

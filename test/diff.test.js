@@ -270,8 +270,8 @@ describe("the drawing of a difference (DD-090)", () => {
         assert.match(group[1], /suiren-removed/);
         if (s.type !== "parallel") assert.match(group[1], /text-decoration="(underline )?line-through"/);
       }
-      // A connector (DD-049) is two stubs
-      const thin = svg.match(/class="suiren-edge[^"]* suiren-edge-removed[^"]*"/g) ?? [];
+      // A connector (DD-049) is two stubs, and the links of tags away from these
+      const thin = (svg.match(/class="suiren-edge[^"]* suiren-edge-removed[^"]*"/g) ?? []).filter((c) => !c.includes("suiren-connector-link"));
       assert.strictEqual(thin.filter((c) => !c.includes("stub")).length + thin.filter((c) => c.includes("stub")).length / 2, d.arrows.filter((x) => x.change === "removed").length);
       assert.strictEqual(svg.includes("suiren-removed"), d.steps.some((s) => s.change === "removed") || d.lanes.some((l) => l.change === "removed"));
       assert.deepStrictEqual(svgProblems(svg), []);
@@ -589,6 +589,25 @@ describe("a step across lanes (DD-124)", () => {
     assert.ok(diffDiagrams(OLD, OLD.replace("S+L: Review", "S+ L: Review")).same);
     const renamed = OLD.replaceAll("L = Legal", "J = Legal").replace("S+L:", "S+J:");
     assert.deepStrictEqual(diffDiagrams(OLD, renamed).steps, []);
+  });
+
+  it("names a removed one with all its lanes as the old version writes them, also when the alias of one of them changes", () => {
+    const gone = OLD.replace(" --> S+L: Review", "");
+    for (const [now, alias] of [
+      [gone.replace("S = Sales", "T = Sales").replace(/^S: Draft/m, "T: Draft"), "lane alias changed: Sales (S → T)"],
+      [gone.replace("L = Legal", "J = Legal"), "lane alias changed: Legal (L → J)"],
+    ]) {
+      const diff = diffDiagrams(OLD, now);
+      const own = now.includes("T = Sales") ? "T" : "S";
+      assert.deepStrictEqual(diff.steps.map((d) => [d.change, d.id, d.lane, d.lanes]), [["removed", "S:Review", "S", ["S", "L"]]]);
+      assert.deepStrictEqual(diffText(diff).split("\n").slice(1), [
+        "old:5:14: removed step S+L: Review",
+        "old:5:1: removed arrow S: Draft --> S+L: Review",
+        "old:5:14: removed arrow S+L: Review --> C: Sign",
+        `new:5:1: added arrow ${own}: Draft --> C: Sign`,
+        alias,
+      ]);
+    }
   });
 
   it("draws the changed step over its new lanes in the union, marked changed", () => {
