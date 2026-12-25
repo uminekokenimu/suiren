@@ -160,9 +160,7 @@ reading of the result.
     block's containers do (the two markers of a region stand in different containers),
     it is written into the block's. Two lists that join, their items as deep as before,
     are no reason to leave it outside. A region of the block's own name is always
-    rewritten in the marks of its begin marker: with its lines in different containers,
-    a block after it can still be lost or added and text can change its depth
-    (`docs/TODO.md`, row 3). A list item's mark on that line is written once, and the
+    rewritten in the marks of its begin marker, or left alone (item 23). A list item's mark on that line is written once, and the
     other lines go on with the item by its indentation; a quote's mark stands on every
     line. (With the item's mark on every line one item became three, and the numbers of
     the items after it moved.) Refusing the region instead, with a new one in the
@@ -173,7 +171,8 @@ reading of the result.
     in, that goes on with a paragraph inside its containers makes the paragraph a
     heading and ends it, so the next line (`</pre>`) may start an HTML block that holds
     a fence. A lazy line is no underline (`> word`, then `===` without the `>`, is still
-    the paragraph). A table (the line under its head has a `|`) takes none here: under
+    the paragraph); lazy lines that look like a table are none, and an underline below
+    them is one. A table (the line under its head has a `|`) takes none here: under
     it such a line is a row. Nor does a paragraph that begins with a link reference
     definition, read as CommonMark reads it; read as markdown-it does (item 21), the
     text after the definition is a paragraph of its own and takes one.
@@ -182,12 +181,18 @@ reading of the result.
     the quote's and ends the paragraph, and after a quote in a quote it does so with any
     block's start (`>>word`, then a tab and `*`). A line that may not interrupt a
     paragraph (`</pre>`) then starts an HTML block for the one reader and not for the
-    other. The finder keeps what such a reader has open beside its own reading, and a
-    block that this HTML would hold is told with the message of item 3, up to the blank
-    line that ends it; a block that both readers find is drawn, save after a chain of such
-    marks, where it may be told. A `>` behind a tab while a script or a comment is open
-    in the quote is not covered (`docs/TODO.md`, row 5). The sweep
-    writes underlines and such marks after its lines of text.
+    other. Where a line of a document is read so, the document is read a second time as
+    markdown-it reads it, with a mark behind any indentation for the quote's, and as with
+    item 21 only a block that both readings have is drawn; one that a single reading has is
+    told with the message of item 3. A chain of such marks is so read to its end: after
+    `> x`, a tab and `>`, a tab and `> y`, and `</pre>` both have the fence, and it is
+    drawn; where the marks hold a script, a fence, or a heading, the one reader has it in
+    HTML, and it is told. (Until 2026-12-25 the finder kept what the other reader has open
+    beside its own reading, for one mark: of 100,000 random chains 1,252 blocks that both
+    have were told, and 1,813 that markdown-it does not have were drawn; now 235 and none.)
+    The same holds where a script, a comment, or other HTML is open in the quote, which a
+    line that begins with a tab (or four spaces) and `>` ends for CommonMark only.
+    The sweep writes underlines and such marks after its lines of text.
 21. **Link reference definitions**: markdown-it takes `[a]: /u` away as soon as it has
     read it, so the next line follows no paragraph: a line that is one HTML tag alone
     (`</span>`) starts an HTML block that holds a fence right after it. To CommonMark
@@ -216,3 +221,48 @@ reading of the result.
     take any space, as markdown-it does: between the words after a fence (`~~~swimlane`,
     U+3000, and a name), and in an HTML tag. A marker of the sync may have any space
     behind it: the line is an HTML block with it too. The sweeps write such lines.
+23. **Nothing outside a region changes, or the region is left alone and told**: a
+    region whose begin marker, link, and end marker stand in different containers opens
+    and ends lists and quotes that the lines after it stand in; put together, it could
+    lose or add a block, turn text into code, or move it into another list. The sync now
+    reads its own result: every line outside the regions it writes must be what it was
+    (blocks with their sources, code, HTML, markers, and every text, heading, code, HTML,
+    table, and break in as many quotes and list items, code and HTML with the spaces
+    before them), and a second run on the result
+    must write nothing. Where that fails, the edit before the line that changed is taken
+    back and the rest read again (after sixteen, all of them), so a document is in order
+    after a run or its region is as it was. Such a block has an error at the region's
+    begin marker (the lines, what is wrong, and what to do: put the three lines together,
+    or delete them; a blank line after the end marker where that is enough), its image is
+    not written and is in `kept`, and the command exits with 1, also with `--check`; the
+    other blocks get their images. Put as the message says, every such document of 10,000
+    random ones is in order. A region taken apart that nothing after it needs so is put
+    together, as before.
+
+    A region that holds something else than one link to an SVG is left alone too: a line
+    of text between the markers, or another picture, was deleted without a word. (A
+    placeholder of one line of text between two markers, which was replaced before, is
+    told as well: nothing tells it from a note.) A line of spaces of any kind is no
+    such content. A picture that is itself an SVG, alone where the link was, is taken for
+    the link. A begin marker without an end is no region: its lines stay, and the block
+    gets a new region.
+
+    The check is the package's own reading of the document, held to markdown-it's by the
+    sweep (`markdownRegionProblems` with regions taken apart).
+24. **Where a table ends**: a table is no paragraph after its second line. Any list item
+    ends it (an empty one, one numbered other than 1), and so do four spaces of
+    indentation (code), a line of spaces that are no blanks (item 22), and a line outside
+    its quote or list item, which is no lazy line. The line after such an end starts
+    anew, so a line that is one HTML tag alone starts an HTML block that holds a fence
+    right after it; a lone tag right below a row is a row. The finder read all of these
+    as lines of a paragraph. Not read so: a table whose first line is a list item's or a
+    quote's own (`- a | b`, then `  --|--`) is one *around* the mark for markdown-it,
+    which looks for tables first; to GitHub it is a table in the item, which the
+    finder follows. A limit, not a task: the two disagree on what the document means,
+    and a block after such a table may be drawn that a page made with markdown-it does
+    not have. A blank line before the block makes them alike.
+25. **A limit: dense mixes of marks**: in 17 of 100,000 dense random documents (seeds
+    30,001 to 130,000 of the sweep; 27 before the second reading of item 20 covered whole
+    chains, and none new) a block is drawn that markdown-it does not have, or its drawing
+    or image stands in another container. They mix marks, tabs, HTML left open, tables,
+    and definitions; their causes were not traced one by one. Seeds 1 to 30,000 have none.

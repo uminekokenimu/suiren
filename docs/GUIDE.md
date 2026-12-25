@@ -617,7 +617,12 @@ S: <In stock?> --no--> C: ((Backordered))
 GitHub cannot run custom renderers, so the command writes `diagrams/order-flow.svg` next
 to the Markdown file and keeps an image link right after the block, between
 `<!-- suiren:begin -->` and `<!-- suiren:end -->` markers. Move that region anywhere,
-for example above a block folded into `<details>`, and it is updated there.
+for example above a block folded into `<details>`, and it is updated there. Keep its three
+lines together, with nothing else between the markers: where they stand in different list
+items or quotes and putting them together would change how the lines after them are read,
+or where a text or another picture stands between them, the command leaves the region as
+it is, says so with its lines and what to do, and exits with 1 (also with `--check`).
+Nothing outside the regions is ever changed.
 
 A block is found where a Markdown reader finds it (DD-107): also in a quote (`> `), in a
 list item at any depth (`- `, `10. `, nested), and in their mixes, and the link goes

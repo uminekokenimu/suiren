@@ -126,7 +126,7 @@ describe("syncMarkdownImages", () => {
   it("updates a region where it was moved, such as above a folded block", () => {
     const doc = [
       "<!-- suiren:begin a -->",
-      "old link",
+      "![old link](old.svg)",
       "<!-- suiren:end -->",
       "",
       "<details>",
@@ -141,7 +141,7 @@ describe("syncMarkdownImages", () => {
     const { markdown } = syncMarkdownImages(doc);
     assert.strictEqual(
       markdown,
-      doc.replace("old link", "![Folded](diagrams/a.svg)")
+      doc.replace("![old link](old.svg)", "![Folded](diagrams/a.svg)")
     );
   });
 

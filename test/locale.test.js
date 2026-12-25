@@ -288,7 +288,7 @@ describe("the Markdown paths in Japanese (DD-106)", () => {
   const PARSE_JA = "ステップ「Q: y」のレーンの別名「Q」は定義されていません";
 
   it("covers every entry of the Markdown table", () => {
-    assertCovered([...PROBLEMS, { covers: ["unclosed", "twice", "heading", "where", "then"] }], wordingKeys("markdown.ts", "EN"), "markdown.ts");
+    assertCovered([...PROBLEMS, { covers: ["unclosed", "twice", "region", "beside", "heading", "where", "then"] }], wordingKeys("markdown.ts", "EN"), "markdown.ts");
   });
 
   it("tells the problems of blocks in Japanese, at the same places", () => {
@@ -308,6 +308,14 @@ describe("the Markdown paths in Japanese (DD-106)", () => {
     const [jaTwice] = syncMarkdownImages(twice, { locale: "ja" }).errors;
     assert.deepStrictEqual({ ...jaTwice, message: "" }, { ...enTwice, message: "" });
     assertJapanese(jaTwice.message, enTwice.message, "twice");
+    // (`beside` is for a new link that changes what follows; no document is known that needs it)
+    for (const region of ["![a](diagrams/a.svg)\n- <!-- suiren:end -->\n\n  text", "Note\n<!-- suiren:end -->", "![a](diagrams/a.svg)\n    <!-- suiren:end -->\ntext"]) {
+      const apart = `\`\`\`swimlane a\nA = L\n\`\`\`\n\n<!-- suiren:begin a -->\n${region}`;
+      const [enApart] = syncMarkdownImages(apart).errors;
+      const [jaApart] = syncMarkdownImages(apart, { locale: "ja" }).errors;
+      assert.deepStrictEqual({ ...jaApart, message: "" }, { ...enApart, message: "" });
+      assertJapanese(jaApart.message, enApart.message, region);
+    }
   });
 
   it("gives parse errors in Japanese through every Markdown path, and English by default", () => {

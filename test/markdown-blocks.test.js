@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findSwimlaneBlocks, renderMarkdown, syncMarkdownImages } from "../dist/index.js";
 import { run, watchFiles } from "../dist/cli.js";
+import MarkdownIt from "markdown-it";
+import { rng } from "./generators.js";
 import { japaneseProblems } from "./japanese.js";
 
 const brief = (markdown) => findSwimlaneBlocks(markdown).map((b) => (b.problem ? `${b.startLine}: problem at ${b.problem.line}:${b.problem.column}` : `${b.startLine}-${b.endLine}: ${JSON.stringify(b.source)} ${JSON.stringify(b.offsets)}`));
@@ -85,6 +87,29 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     assert.deepStrictEqual(read("word\n==\n2. ~~~swimlane\n   A = L\n   ~~~"), [[3, "drawn"]]);
   });
 
+  it("ends a table where readers end it, so the HTML after it holds the fence, and any list item after it is one (DD-107)", () => {
+    const fence = "~~~swimlane\nA = L\n~~~";
+    const kind = (text) => findSwimlaneBlocks(text).map((b) => (b.problem ? (/HTML block/.test(b.problem.message) ? "html" : "told") : "block"));
+    for (const end of ["  -", "    code", "\u3000\n\ntext\n==="]) assert.deepStrictEqual(kind(`a | b\n--|--\n${end}\n</pre>\n${fence}`), ["html"], end);
+    // A row is no end, and a line outside the table's list item or quote is
+    assert.deepStrictEqual(kind(`a | b\n--|--\n</pre>\n${fence}`), ["block"]);
+    assert.deepStrictEqual(kind(`- x\n\n  a | b\n  --|--\n</pre>\n${fence}`), ["html"]);
+    assert.deepStrictEqual(kind(`> a | b\n> --|--\n</pre>\n${fence}`), ["html"]);
+    // An item that may not interrupt a paragraph ends a table
+    assert.deepStrictEqual(kind("a | b\n--|--\n2. ~~~swimlane\n   A = L\n   ~~~"), ["block"]);
+  });
+
+  it("tells a block after a mark behind a tab while HTML is open in a quote, which some readers read on there (DD-107)", () => {
+    const block = "> ~~~swimlane\n> A = L\n> ~~~";
+    for (const [open, mark] of [["<script>", "\t>"], ["<!--", "    >"], ["<pre>", "\t> x"]]) {
+      const [found] = findSwimlaneBlocks(`> ${open}\n${mark}\n${block}`);
+      assert.match(found.problem.message, /A tab in the indentation/, open);
+    }
+    // The HTML ended before the block, for them too
+    assert.ok(!findSwimlaneBlocks(`> <!--\n\t>\n> -->\n${block}`)[0].problem);
+    assert.ok(!findSwimlaneBlocks(`> <div>\n\t> x\n>\n${block}`)[0].problem);
+  });
+
   it("takes no underline where there is none: a lazy line, too much indentation, other characters, a definition, a table (DD-107)", () => {
     for (const start of ["> word\n===", "- word\n===", "word\n    ===", "word\n== =", "word\n=-", "[a]: /u\n===", "a | b\n--|--\n==", "==="]) {
       const line = start.split("\n").length + 2;
@@ -145,6 +170,43 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     // Up to the blank line that ends the HTML of the one reader; and only where they differ
     assert.deepStrictEqual(read(`> x\n\t>\n</pre>\n\n${FENCE}`), [[5, "drawn"]]);
     for (const start of ["> x\n\t>", "> x\n\t>\ntext\n</pre>", "> x\n\t> y\n</pre>", "> x\n\t*\n</pre>"]) assert.deepStrictEqual(read(`${start}\n${FENCE}`), [[start.split("\n").length + 1, "drawn"]], start);
+  });
+
+  it("reads a chain of marks behind tabs to its end, as both readers do (DD-107)", () => {
+    // The last mark has text: a paragraph that the tag goes on with, for both
+    for (const chain of ["\t>\n\t> y", "    >\n    > y", "\t> ===\n\t> y", "\t>\n\t> y\n\t> z"]) {
+      assert.deepStrictEqual(read(`> x\n${chain}\n</pre>\n${FENCE}`), [[chain.split("\n").length + 3, "drawn"]], chain);
+    }
+    // For markdown-it the marks hold a script or a fence, and the tag after them starts HTML that holds the block
+    for (const chain of ["\t> <script>", "\t> ~~~\n\t> ~~~", "\t> # y", "\t> y\n\t>"]) {
+      assert.deepStrictEqual(read(`> x\n${chain}\n</pre>\n${FENCE}`), [[chain.split("\n").length + 3, "tab"]], chain);
+    }
+  });
+
+  it("draws no block after a random chain of marks that markdown-it does not have, and misses none (DD-107)", () => {
+    const heads = ["> x", "> x", "> > x", "- > x", ">x", "> - x"];
+    const further = ["\t>", "\t>", "    >", "\t> y", "\t> y", "    > y", "</pre>", "</pre>", "<span>", "word", ">", "> z", "\t> </pre>", "\t> # h", "\t> - i", "\t> ===", "\t>> q", "> > w", "===", "\t> ~~~", "\t*", "[a]: /u", "\t> <script>", "", "- k", "\ttext"];
+    const md = new MarkdownIt({ html: true });
+    let told = 0;
+    for (let seed = 1; seed <= 5000; seed++) {
+      const r = rng(seed);
+      const pick = (list) => list[Math.floor(r() * list.length)];
+      const lines = [pick(heads)];
+      for (let k = 1 + Math.floor(r() * 6); k > 0; k--) lines.push(pick(further));
+      const doc = `${lines.join("\n")}\n${FENCE}`;
+      const theirs = md.parse(doc, {}).filter((t) => t.type === "fence" && t.info === "swimlane").map((t) => t.map[0] + 1);
+      const found = findSwimlaneBlocks(doc);
+      const drawn = found.filter((b) => !b.problem).map((b) => b.startLine);
+      assert.ok(drawn.every((line) => theirs.includes(line)), `seed ${seed}: drawn, but not there: ${JSON.stringify(doc)}`);
+      assert.ok(theirs.every((line) => found.some((b) => b.startLine === line)), `seed ${seed}: neither drawn nor told: ${JSON.stringify(doc)}`);
+      told += theirs.filter((line) => !drawn.includes(line)).length;
+    }
+    // Blocks of markdown-it that are told: those that CommonMark reads otherwise
+    assert.ok(told <= 20, `${told} blocks told`);
+  });
+
+  it("takes an underline below lazy lines that look like a table (DD-107)", () => {
+    assert.deepStrictEqual(read(`- text\na | b\n--|--\n  -\n<span>\n${FENCE}`), [[6, "text"]]);
   });
 
   it("does not lose the first block after a byte order mark", () => {
@@ -328,6 +390,40 @@ describe("the image sync: a reason that is true, one region per block, one image
     }
   });
 
+  it("leaves a region taken apart by hand as it is where writing it would change or lose a line outside it, and says what to do (DD-107)", () => {
+    const a = "```swimlane a\nA = L\n```\n\n";
+    const [begin, link, end] = ["<!-- suiren:begin a -->", "![a](diagrams/a.svg)", "<!-- suiren:end -->"];
+    const cases = [
+      // Without the item of the end marker the second block would be code
+      [`${begin}\n${link}\n-   ${end}`, "\n\n    ```swimlane b\n    A = L\n    ```", /lines 5 to 7\) stand in different list items or quotes.*put the three lines together/, /別々のリスト項目や引用の中/],
+      // The text would leave the item of the end marker
+      [`${begin}\n${link}\n- ${end}`, "\n\n  text", /stand in different list items or quotes/, /5～7 行目/],
+      // A line of a person's, or a picture, between the markers would be gone
+      [`${begin}\nA note.\n${link}\n${end}`, "", /something other than one image link stands between .*\(lines 5 to 8\).*move it out/, /画像リンク 1 つのほかにも内容/],
+      [`${begin}\n![photo](photo.png)\n${end}`, "", /something other than one image link/, /画像リンク 1 つのほかにも内容/],
+      // The end marker goes on with the link's paragraph, and so does the text
+      [`${begin}\n${link}\n    ${end}`, "\ntext", /its three lines \(5 to 7\) anew .*put a blank line after the end marker/, /終了の印の後に空行/],
+    ];
+    for (const [region, after, en, ja] of cases) {
+      const doc = a + region + after;
+      const { markdown, images, kept, errors } = syncMarkdownImages(doc);
+      assert.ok(markdown.startsWith(doc), markdown);
+      assert.ok(!images.some((i) => i.path === "diagrams/a.svg"));
+      assert.deepStrictEqual(kept.map((k) => k.path), ["diagrams/a.svg"]);
+      assert.deepStrictEqual(errors.map((e) => [e.name, e.line, e.column]), [["a", 5, 1]]);
+      assert.match(errors[0].message, en);
+      assert.match(syncMarkdownImages(doc, { locale: "ja" }).errors[0].message, ja);
+      assert.strictEqual(syncMarkdownImages(markdown).markdown, markdown);
+      // The three lines together, or none of them, are in order
+      for (const cured of [`${begin}\n${link}\n${end}\n`, ""]) assert.deepStrictEqual(syncMarkdownImages(a + cured + after).errors, []);
+    }
+    // Where nothing after it needs them apart, they are put together
+    assert.strictEqual(syncMarkdownImages(`${a}${begin}\n${link}\n- ${end}\n\nText`).markdown, `${a}${begin}\n${link}\n${end}\n\nText`);
+    // Other blocks of the document get their images
+    const both = syncMarkdownImages(`${a}${begin}\nA note.\n${end}\n\n\`\`\`swimlane b\nA = L\n\`\`\``);
+    assert.deepStrictEqual([both.images.map((i) => i.path), both.errors.length], [["diagrams/b.svg"], 1]);
+  });
+
   it("keeps a byte order mark on the first line alone when a block's region there is rewritten in the line's marks", () => {
     const text = "\uFEFF- <!-- suiren:begin d-1 -->\n<!-- suiren:end -->\n>  ~~~swimlane\n> A = L\n>  ~~~";
     const synced = syncMarkdownImages(text, { namePrefix: "d" }).markdown;
@@ -342,6 +438,26 @@ describe("the image sync: a reason that is true, one region per block, one image
     assert.deepStrictEqual(images, []);
     assert.deepStrictEqual(errors.map((e) => [e.line, e.column, /line (\d+)/.exec(e.message)[1]]), [[1, 1, "6"], [6, 1, "1"]]);
     assert.match(syncMarkdownImages(text, { locale: "ja" }).errors[0].message, /6 行目のスイムレーンのブロックにも名前「a」があり/);
+  });
+});
+
+describe("the command: an image region taken apart by hand (DD-107)", () => {
+  it("leaves the document as it is, names the place, and exits with 1, with and without --check", () => {
+    const dir = mkdtempSync(join(tmpdir(), "suiren-apart-"));
+    try {
+      const file = join(dir, "doc.md");
+      const doc = "```swimlane a\nA = L\n```\n\n<!-- suiren:begin a -->\n![a](diagrams/a.svg)\n- <!-- suiren:end -->\n\n  text\n";
+      writeFileSync(file, doc);
+      for (const args of [[file], [file, "--check"], [file]]) {
+        const err = [];
+        assert.strictEqual(run(["markdown", ...args], { out: () => {}, err: (l) => err.push(l), write: () => {} }, "0.0.0"), 1);
+        assert.ok(err[0].startsWith(`${file}:5:1: a: The image link of this swimlane block is left as it is`), err[0]);
+        assert.strictEqual(readFileSync(file, "utf8"), doc);
+        assert.ok(!existsSync(join(dir, "diagrams")));
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

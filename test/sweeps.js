@@ -558,9 +558,7 @@ export function markdownBlockProblems(seed) {
     if (u() >= 0.12) return;
     const from = (list) => list[Math.floor(u() * list.length)];
     const place = () => (u() < 0.6 ? goOn(marks) : u() < 0.7 ? "" : from(OPENINGS));
-    // (not in a script, a comment, or a <pre> that is open: with a tab before a ">" the readers differ there on where it ends)
-    const inside = [["<script>", "</script>"], ["<!--", "-->"], ["<pre>", "</pre>"]].some(([open, close]) => out.findLastIndex((l) => l.includes(open)) > out.findLastIndex((l) => l.includes(close)));
-    if (marks.includes(">") && !inside && u() < 0.4) out.push(`${from(["", "", " ", ">"])}\t${from([">", "> ", "*", "-", "* x", "1. x", "text"])}`);
+    if (marks.includes(">") && u() < 0.4) out.push(`${from(["", "", " ", ">"])}\t${from([">", "> ", "*", "-", "* x", "1. x", "text"])}`);
     else out.push(place() + from(["", "", "", " ", "   ", "    "]) + from(["=", "==", "===", "-", "--", "----", "== ", "- -", "=-"]));
     if (u() < 0.5) out.push(place() + from(["</pre>", "</pre>", "<span>", "</div>"]));
   };
@@ -577,6 +575,21 @@ export function markdownBlockProblems(seed) {
     if (v() < 0.2) out.push(place() + from(["    code", "===", "text", "2. two", "-"]));
     if (v() < 0.7) out.push(place() + from(["</span>", "<span>", '<a href="x">', "</div>", "</pre>"]));
   };
+  // Before a fence, at times: a table, a line that ends it or is a row of it, and often a line that is one HTML tag alone.
+  // (Its head not on a list item's own line, and both lines in the same marks: markdown-it reads others as a table around
+  // the marks.) From a generator of
+  // their own too
+  const w = rng(seed * 61 + 29);
+  const table = () => {
+    if (w() >= 0.06) return;
+    const from = (list) => list[Math.floor(w() * list.length)];
+    const marks = from(["", "", "> "]);
+    const place = () => (w() < 0.8 ? goOn(marks) : "");
+    out.push(marks + "a | b", goOn(marks) + "--|--");
+    if (w() < 0.3) out.push(place() + "| c |");
+    if (w() < 0.8) out.push(place() + from(["  -", "-", "2. two", "    code", "text", "| d |", "==="]));
+    if (w() < 0.7) out.push(place() + from(["</pre>", "</span>", "<span>", "</div>"]));
+  };
   const out = [];
   for (let part = 1 + Math.floor(r() * 4); part > 0; part--) {
     for (let k = Math.floor(r() * 3); k > 0; k--) {
@@ -587,6 +600,7 @@ export function markdownBlockProblems(seed) {
     }
     if (r() < 0.5) out.push("");
     define();
+    table();
     // A tab after the marks of the fence's own line; the lines that go on are written with spaces
     const base = pick(OPENINGS);
     const open = tabbed(base);
@@ -618,7 +632,8 @@ export function markdownBlockProblems(seed) {
     const owner = owners.find((t) => k >= t.map[0] && k < t.map[1]);
     const unseen = owner && (owner.type !== "html_block" || /^\s*<(?:!--|\?|![A-Za-z]|!\[CDATA\[|script|style)/i.test(owner.content));
     const known = blocks.some((b) => b.startLine === k + 1);
-    if (unseen && owner.type === "html_block" && known) problems.push(`${name}: line ${k + 1} is hidden from a reader, yet found or told`);
+    // (a ">" behind a tab or four spaces ends a script or a comment in a quote for one reader and not for another: a block after it is told)
+    if (unseen && owner.type === "html_block" && known && !/^(?=.*(?:\t| {4})[ \t]*>)/m.test(doc)) problems.push(`${name}: line ${k + 1} is hidden from a reader, yet found or told`);
     if (!unseen && !known) problems.push(`${name}: line ${k + 1} looks like a block that a reader sees, and is neither found nor told`);
   });
   const lines = doc.split("\n");
@@ -690,10 +705,12 @@ const AFTER_REGION = ["Text", "  text", "   text", "", "# H", "  # H", "  - x", 
  * document of such blocks and regions, `syncMarkdownImages` leaves every
  * text, heading, code, HTML, table, and rule outside the regions as deep in
  * lists and quotes as it was, and what it was; it keeps every block, a region
- * stands in one list item, and a second run changes nothing. (Not here: a region whose lines stand in
- * different containers.)
+ * stands in one list item, and a second run changes nothing.
+ *
+ * @param apart - Whether some regions are taken apart by hand (item 23): their lines in different lists and quotes,
+ *   lines of a person's between them, one of them gone, or behind a paragraph
  */
-export function markdownRegionProblems(seed) {
+export function markdownRegionProblems(seed, apart = false) {
   const r = rng(seed * 101 + 3);
   const pick = (list) => list[Math.floor(r() * list.length)];
   const goOn = (marks) => marks.replace(/[-*]|\d+[.)]/g, (m) => " ".repeat(m.length));
@@ -703,6 +720,8 @@ export function markdownRegionProblems(seed) {
   let named = true;
   // A space that is no blank to Markdown alone on a line, at times, before or after a region
   const wide = rng(seed * 71 + 19);
+  const p = rng(seed * 67 + 23);
+  const from = (list) => list[Math.floor(p() * list.length)];
   const wideLine = (marks) => {
     if (wide() < 0.08) out.push((wide() < 0.6 ? "" : marks) + (wide() < 0.6 ? "\u3000" : "\u00A0"));
   };
@@ -717,7 +736,14 @@ export function markdownRegionProblems(seed) {
     const name = q() < 0.4 ? `n${part}` : `old${part}`;
     const next = name.startsWith("n") && q() < 0.2 ? own : goOn(own);
     named &&= name.startsWith("n") && (next === goOn(own));
-    out.push(`${own}<!-- suiren:begin ${name} -->`, `${next}![old](diagrams/${name}.svg)`, `${next}<!-- suiren:end -->`);
+    const region = [`${own}<!-- suiren:begin ${name} -->`, `${next}![old](diagrams/${name}.svg)`, `${next}<!-- suiren:end -->`];
+    if (apart && p() < 0.8) {
+      for (let k = 0; k < 3; k++) if (p() < 0.6) region[k] = from(["", "- ", "-   ", "  ", "    ", "> ", "> - ", "- > ", "- - ", "1. ", "   "]) + region[k].slice(k === 0 ? own.length : next.length);
+      if (p() < 0.15) region.splice(1 + Math.floor(p() * 2), 0, from(["", "A note", "- a note", "![photo](photo.png)", "# H"]));
+      if (p() < 0.05) region.splice(Math.floor(p() * region.length), 1);
+      if (p() < 0.15) region.unshift(from(["", "- ", "> "]) + "Before");
+    }
+    out.push(...region);
     wideLine(goOn(own));
     if (r() < 0.5) out.push("");
     for (let k = Math.floor(r() * 4); k > 0; k--) out.push(...pick(AFTER_REGION).split("\n"));
@@ -727,20 +753,27 @@ export function markdownRegionProblems(seed) {
   const md = new MarkdownIt({ html: true });
   /** The pieces of a document outside the regions: what each is, how deep it stands, and the words of code and HTML */
   const pieces = (text) => {
-    let open = false;
-    const region = text.split("\n").map((line) => {
-      if (line.includes("<!-- suiren:begin ")) open = true;
-      const inside = open;
-      if (line.includes("<!-- suiren:end -->")) open = false;
-      return inside;
+    const written = text.split("\n");
+    const region = written.map(() => false);
+    written.forEach((line, k) => {
+      if (!line.includes("<!-- suiren:begin ")) return;
+      // (a begin marker with another one, or a block, before the next end is no region)
+      const end = written.findIndex((l, j) => j > k && /<!-- suiren:(?:begin|end) |~~~/.test(l));
+      if (written[end]?.includes("<!-- suiren:end -->")) region.fill(true, k, end + 1);
     });
     return md
       .parse(text, {})
       .filter((t) => t.map && !region[t.map[0]] && ["paragraph_open", "heading_open", "fence", "code_block", "html_block", "hr", "table_open"].includes(t.type))
       .map((t) => `${t.type} at depth ${t.level}${t.content ? `: ${t.content.trimEnd()}` : ""}`);
   };
-  const { markdown } = syncMarkdownImages(doc);
+  const { markdown, errors } = syncMarkdownImages(doc);
   const problems = [];
+  if (apart) {
+    // What a person wrote, line by line: all but the markers, the sync's links, and blank lines
+    const words = (text) => text.split("\n").map((line) => line.replace(/<!-- suiren:(?:begin \S+|end) -->|!\[[^\]]*\]\(diagrams\/[^)]*\)/, "")).filter((line) => !/^(?:[ \t>]|[-*](?=\s|$)|\d+\.(?=\s|$))*$/.test(line)).join("\n");
+    if (words(markdown) !== words(doc)) problems.push(`seed ${seed}: ${JSON.stringify(doc)}: a line is lost, added, or moved`);
+    if (markdown === doc && errors.length === 0 && /suiren:begin old/.test(doc) && !doc.includes("suiren:begin n")) problems.push(`seed ${seed}: ${JSON.stringify(doc)}: nothing is written and nothing told`);
+  }
   const name = `seed ${seed}: ${JSON.stringify(doc)}`;
   if (JSON.stringify(pieces(markdown)) !== JSON.stringify(pieces(doc))) problems.push(`${name}: the sync changes what stands outside the regions: ${JSON.stringify(pieces(doc))}, then ${JSON.stringify(pieces(markdown))}`);
   if (syncMarkdownImages(markdown).markdown !== markdown) problems.push(`${name}: a second sync changes the document`);
@@ -748,8 +781,8 @@ export function markdownRegionProblems(seed) {
   const items = (text) => md.parse(text, {}).filter((t) => t.type === "list_item_open").map((t) => t.map[0]);
   const written = markdown.split("\n");
   const inside = items(markdown).filter((k) => written.slice(k - 1, k).some((line) => /suiren:begin|!\[/.test(line)));
-  if (inside.length > 0) problems.push(`${name}: a list item begins inside a region, on lines ${inside.map((k) => k + 1).join(", ")}`);
-  if (named && items(markdown).length !== items(doc).length) problems.push(`${name}: ${items(doc).length} list items, then ${items(markdown).length}`);
+  if (!apart && inside.length > 0) problems.push(`${name}: a list item begins inside a region, on lines ${inside.map((k) => k + 1).join(", ")}`);
+  if (!apart && named && items(markdown).length !== items(doc).length) problems.push(`${name}: ${items(doc).length} list items, then ${items(markdown).length}`);
   return problems;
 }
 

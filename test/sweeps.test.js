@@ -39,6 +39,9 @@ describe("properties over random diagrams (fast tier)", () => {
   it("Markdown: what follows a region outside its block's list item or quote stays as deep in lists and quotes as it was (DD-107)", () => {
     assert.deepStrictEqual(sweep(markdownRegionProblems, seeds(1, 60)), []);
   });
+  it("Markdown: of a region taken apart by hand nothing outside it is lost, added, or moved: it is put together or left as it is and told (DD-107)", () => {
+    assert.deepStrictEqual(sweep((seed) => markdownRegionProblems(seed, true), seeds(1, 60)), []);
+  });
   describe("the command line", () => {
     let dir;
     before(() => (dir = mkdtempSync(join(tmpdir(), "suiren-sweep-"))));

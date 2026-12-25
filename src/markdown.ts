@@ -139,6 +139,9 @@ export interface MarkdownSyncResult {
 /** Why a line that looks like a swimlane block is text to Markdown (DD-107) */
 type TextReason = "lazy" | "backtick" | "indent" | "html" | "number" | "definition";
 
+/** Why the sync leaves an image region alone (DD-107): its lines stand in different list items or quotes, it holds more than an image link, or the lines after it need it */
+type RegionReason = "apart" | "holds" | "after";
+
 /**
  * The messages of the Markdown paths in one language (DD-106): the problems
  * of a block, the heading of an error shown in a page, and the place of an
@@ -150,6 +153,10 @@ interface MarkdownWording {
   readonly tab: string;
   /** Two blocks of one name, which would be written to one image (DD-107) */
   readonly twice: (name: string, line: number) => string;
+  /** An image region that is left alone (DD-107, item 23): why, and its first and last line (1-indexed) */
+  readonly region: (why: RegionReason, from: number, to: number) => string;
+  /** A block whose new image link would change how the line after it is read */
+  readonly beside: string;
   /** The heading of an error shown in a page or told by a plugin */
   readonly heading: string;
   /** Where an error is, after the heading in a page, up to its message */
@@ -173,6 +180,15 @@ const EN: MarkdownWording = {
   unclosed: "This swimlane block has no closing fence, so an image link after it would be part of it; close it with the fence it opens with",
   tab: "A tab in the indentation of this swimlane block's lines leaves its columns unsure, so it is not read; indent with spaces",
   twice: (name, line) => `The swimlane block on line ${line} has the name '${name}' too, and both would be written to one image; give one of them another name`,
+  region: (why, from, to) =>
+    `The image link of this swimlane block is left as it is, and no image is written: ${
+      {
+        apart: `the begin marker, the link, and the end marker (lines ${from} to ${to}) stand in different list items or quotes, and writing them anew would change how the lines after them are read; put the three lines together, in one list item or quote or at the top, or delete all three`,
+        holds: `something other than one image link stands between its begin marker and its end marker (lines ${from} to ${to}), and writing them anew would delete it; move it out from between them, or delete the two markers`,
+        after: `writing its three lines (${from} to ${to}) anew would change how the lines after them are read; put a blank line after the end marker, or delete the three lines`,
+      }[why]
+    }`,
+  beside: "This swimlane block gets no image link, and no image is written: the link would change how the lines after the block are read; put a blank line after the block",
   heading: "Swimlane diagram error",
   where: (line, column) => ` (line ${line}${column ? `, column ${column}` : ""}): `,
   then: ": ",
@@ -193,6 +209,15 @@ const JA: MarkdownWording = {
   unclosed: "このスイムレーンのブロックには閉じるフェンスがないため、後ろに置く画像リンクもブロックの一部になります。開いたときと同じフェンスで閉じてください",
   tab: "このスイムレーンのブロックは、行の字下げにタブがあって列が定まらないため、読み込みません。字下げには空白を使ってください",
   twice: (name, line) => `${line} 行目のスイムレーンのブロックにも名前「${name}」があり、両方が同じ画像に書き出されます。どちらかの名前を変えてください`,
+  region: (why, from, to) =>
+    `このスイムレーンのブロックの画像リンクはそのまま残し、画像も書き出しません。${
+      {
+        apart: `開始の印、リンク、終了の印（${from}～${to} 行目）が別々のリスト項目や引用の中にあり、書き直すと後の行の読まれ方が変わります。3 行を同じリスト項目や引用の中（または外）にまとめるか、3 行とも削除してください`,
+        holds: `開始の印と終了の印の間（${from}～${to} 行目）に画像リンク 1 つのほかにも内容があり、書き直すと消えてしまいます。その内容を印の外に移すか、2 つの印を削除してください`,
+        after: `3 行（${from}～${to} 行目）を書き直すと、後の行の読まれ方が変わります。終了の印の後に空行を入れるか、3 行とも削除してください`,
+      }[why]
+    }`,
+  beside: "このスイムレーンのブロックには画像リンクを付けず、画像も書き出しません。リンクを入れると後の行の読まれ方が変わります。ブロックの後に空行を入れてください",
   heading: "スイムレーン図のエラー",
   where: (line, column) => `（${line} 行${column ? ` ${column} 列` : ""}）：`,
   then: "：",
@@ -224,6 +249,8 @@ export function diagramErrorText(error: MarkdownDiagramError, locale?: Locale): 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const MARKER_BEGIN = /^<!-- suiren:begin (\S+) -->$/;
 const MARKER_END = "<!-- suiren:end -->";
+/** A line that is one link to an SVG alone, as the sync writes it between its markers */
+const IMAGE_LINK = /^!\[(?:[^\]\\]|\\.)*\]\([^)]*\.svg\)$/;
 /** Whether a line, or what is left of it, is blank to Markdown: spaces and tabs alone; any other space (U+3000, U+00A0) is text (DD-107) */
 const isBlank = (text: string): boolean => !/[^ \t]/.test(text);
 /** A line's content without its indentation, which is spaces and tabs alone */
@@ -325,12 +352,16 @@ interface MarkdownScan {
   readonly inner: readonly string[];
   /** The containers that each marker of the sync stands in, by its line (0-indexed) */
   readonly open: ReadonlyMap<number, readonly Container[]>;
-  /** For each line that starts text, a heading, code, HTML, or a break: how many quotes and list items it stands in ("1 2"); the same for a lazy line that ends a table, and "table" on the line under a table's head; "" on the others */
+  /** For each line that starts text, a heading, code, HTML, or a break: how many quotes and list items it stands in ("1 2"); "table" on the line under a table's head; "" on the others */
   readonly held: readonly string[];
+  /** For each line that starts a piece of the document, also one that ends a paragraph: what it is, and how many quotes and list items it stands in ("heading 1 2"); "" on the others */
+  readonly pieces: readonly string[];
   /** What the reading of the lines after the last depends on, in one text */
   readonly state: string;
   /** Whether it has link reference definitions, which readers take out of their paragraphs at different times */
   readonly defines: boolean;
+  /** Whether a line is read otherwise by a reader that takes a ">" for a quote's behind any indentation (or a block's start, below a quote in a quote) */
+  readonly loose: boolean;
 }
 
 /** The open fence of a scan: its character and length, its indentation, its depth of containers, and the swimlane block it holds */
@@ -471,13 +502,28 @@ function startsBlock(text: string, at: Cursor): boolean {
 }
 
 /**
+ * Whether a line outside its containers ends their paragraph for markdown-it
+ * though it is indented by four columns or more: below a quote in a quote,
+ * where that no longer counts for the start of a block (DD-107)
+ */
+function endsNested(text: string, at: Cursor, left: readonly Container[]): boolean {
+  return left.filter((c) => c.kind === "quote").length > 1 && startsBlock(unindented(text.slice(at.pos)), { pos: 0, col: 0 });
+}
+
+/**
  * Whether the line (from the cursor) goes on with a container, and if so
  * moves the cursor past the container's marks or indentation
  *
  * @param i - The line, 0-indexed
+ * @param loose - Whether a ">" goes on with a quote behind any indentation, as in markdown-it
  */
-function goesOn(text: string, at: Cursor, container: Container, i: number): boolean {
+function goesOn(text: string, at: Cursor, container: Container, i: number, loose: boolean): boolean {
   if (container.kind === "quote") {
+    if (loose) {
+      const next = { ...at };
+      skip(text, next, indentAt(text, next));
+      if (text[next.pos] === ">") Object.assign(at, next);
+    }
     const next = quoteMarker(text, at);
     if (next) Object.assign(at, next);
     return next !== null;
@@ -577,30 +623,35 @@ function readDefinition(first: string, next: (k: number) => string | null): { re
 }
 
 /**
- * Reads a Markdown document as {@link readLines} does, and where it has link
- * reference definitions a second time as markdown-it does: a definition is
- * no paragraph there, so the line after it starts anew (a line that is one
- * HTML tag alone starts an HTML block, DD-107). A block that only one of
- * the two readings has is told, not drawn.
+ * Reads a Markdown document as {@link readLines} does, and a second time as
+ * markdown-it does where that may differ (DD-107): a link reference
+ * definition is no paragraph there, so the line after it starts anew (a line
+ * that is one HTML tag alone starts an HTML block), and a ">" goes on with a
+ * quote behind any indentation. A block that only one of the two readings
+ * has is told, not drawn.
  */
 function scanMarkdown(lines: readonly string[], w: MarkdownWording, within: readonly Container[] = []): MarkdownScan {
   const scan = readLines(lines, w, within, false);
-  if (!scan.defines) return scan;
+  if (!scan.defines && !scan.loose) return scan;
   const other = readLines(lines, w, within, true);
   const theirs = new Map(other.blocks.map((b) => [b.startLine, b]));
   const ours = new Set(scan.blocks.map((b) => b.startLine));
   const plain = (b: FoundBlock): string => b.source.replace(/^[ \t]+/gm, "").trimEnd();
-  const told = (b: FoundBlock): FoundBlock => textBlock(w, b.startLine - 1, lines[b.startLine - 1].search(/(?:`{3,}|~{3,})[ \t]*swimlane/) + 1, "definition");
+  const told = (b: FoundBlock): FoundBlock => {
+    const column = lines[b.startLine - 1].search(/(?:`{3,}|~{3,})[ \t]*swimlane/) + 1;
+    if (scan.defines) return textBlock(w, b.startLine - 1, column, "definition");
+    return { ...b, source: "", offsets: [0], problem: { message: w.tab, line: b.startLine, column } };
+  };
   const blocks = scan.blocks.map((b) => {
     const their = theirs.get(b.startLine);
     if (b.problem || (their && !their.problem && plain(their) === plain(b))) return b;
-    return their?.problem ? their : told(b);
+    return their?.problem && scan.defines ? their : told(b);
   });
   blocks.push(...other.blocks.filter((b) => !ours.has(b.startLine)).map((b) => (b.problem ? b : told(b))));
   blocks.sort((a, b) => a.startLine - b.startLine);
   const either = (a: readonly boolean[], b: readonly boolean[]): boolean[] => a.map((x, k) => x || b[k]);
   // A marker that one of them has in code or HTML is none; a definition itself shows nothing, wherever it stands, so what is held is the text after it
-  return { ...scan, blocks, code: either(scan.code, other.code), hidden: either(scan.hidden, other.hidden), held: other.held, state: scan.state + other.state };
+  return { ...scan, blocks, code: either(scan.code, other.code), hidden: either(scan.hidden, other.hidden), held: other.held, pieces: other.pieces, state: scan.state + other.state };
 }
 
 /** A line that looks like a swimlane block and that Markdown reads as text, or that readers take for different things */
@@ -629,8 +680,9 @@ function textBlock(w: MarkdownWording, i: number, column: number, why: TextReaso
  * line inside `<details>` is a block, as Markdown reads it.
  *
  * @param within - The containers open before the first line (none at a document's start)
- * @param apart - Whether a link reference definition is taken out of its paragraph as soon as it is read, as
- *   markdown-it does, so that the next line follows no paragraph; CommonMark takes it out when the paragraph ends
+ * @param apart - Whether to read as markdown-it does: a link reference definition is taken out of its paragraph as
+ *   soon as it is read, so that the next line follows no paragraph (CommonMark takes it out when the paragraph ends),
+ *   and a ">" goes on with a quote behind any indentation
  * @returns The swimlane blocks, which lines are code, which lines an HTML block holds after its first, each line's content inside its containers, the containers open at the sync's markers, and how the lines after the last are read
  */
 function readLines(lines: readonly string[], w: MarkdownWording, within: readonly Container[], apart: boolean): MarkdownScan {
@@ -642,7 +694,8 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
   const stack: Container[] = within.map((c) => ({ ...c, bare: undefined }));
   const open = new Map<number, readonly Container[]>();
   const held = lines.map(() => "");
-  /** The last lazy line of a paragraph, which is no line of a table, and whether a table is open: a lazy line ends it */
+  const pieces = lines.map(() => "");
+  /** The last lazy line of a paragraph, which is no line of a table, and whether the open paragraph is a table's rows (while `leaf` is "paragraph") */
   let lazy = -1;
   let table = false;
   const standing = (containers: readonly Container[]): string => {
@@ -659,22 +712,15 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
   /** The line after the last definition read apart, and whether there is any definition in the document */
   let past = 0;
   let defines = false;
+  let loose = false;
   /** The paragraph's line `j` if it goes on there (perhaps as a lazy line), without its marks and indentation, else null */
   const paragraphLine = (j: number): string | null => {
     if (j >= lines.length) return null;
     const at: Cursor = { pos: 0, col: 0 };
-    stack.every((container) => goesOn(lines[j], at, container, j));
+    stack.every((container) => goesOn(lines[j], at, container, j, apart));
     const rest = unindented(lines[j].slice(at.pos));
     return rest === "" || startsBlock(lines[j], at) ? null : rest;
   };
-  /**
-   * After a mark with a tab before it among a quote's lazy lines: what other
-   * readers have open there, which take the mark for one and so end the
-   * paragraph (DD-107), and the containers of that line; null where all read alike
-   */
-  let beside: { readonly leaf: "none" | "paragraph" | "html"; readonly depth: number } | null = null;
-  /** The line after the last definition that they read */
-  let besidePast = 0;
   /** The open HTML block, while `leaf` is "html" */
   let html: (typeof HTML_BLOCKS)[number] = HTML_BLOCKS[0];
   let fence: OpenFence | null = null;
@@ -695,22 +741,18 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     const at: Cursor = { pos: i === 0 && text.startsWith(BOM) ? 1 : 0, col: 0 };
     // The containers that the line goes on with
     let matched = 0;
-    /** What the line has for the readers of `beside`, in the containers of their line before */
-    const besideDepth = (beside as { readonly depth: number } | null)?.depth;
-    let besideRest = text;
     for (const container of stack) {
-      if (matched === besideDepth) besideRest = text.slice(at.pos);
-      if (!goesOn(text, at, container, i)) break;
+      if (!goesOn(text, at, container, i, apart)) {
+        loose ||= !apart && goesOn(text, { ...at }, container, i, true);
+        break;
+      }
       matched++;
     }
-    if (matched === besideDepth) besideRest = text.slice(at.pos);
     if (apart && i < past) {
       // A line of a definition, after its first
       inner[i] = text.slice(at.pos);
       continue;
     }
-    // A blank line or the end of its container ends their HTML; not while a fence is open here, whose end is a start for them
-    if (beside !== null && fence === null && (isBlank(besideRest) || matched < beside.depth)) beside = null;
     if (fence !== null) {
       const f: OpenFence = fence;
       // A tab in the whitespace before a ">": CommonMark counts it to a stop of 4 (no quote mark then), markdown-it
@@ -730,7 +772,6 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
           close(i + 1, closer.pos);
           continue;
         }
-        if (beside?.leaf === "html" && SWIMLANE_FENCE.test(rest)) blocks.push(textBlock(w, i, columnOf(i, at.pos), "html"));
         if (f.block) {
           skip(text, at, f.indent);
           f.block.content.push(text.slice(at.pos));
@@ -762,15 +803,12 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
       leaf = "none";
     }
     if (matched < stack.length) {
-      if (leaf === "paragraph" && !isBlank(text.slice(at.pos)) && !startsBlock(text, at)) {
+      // (a table has no lazy lines: one ends it, and its list item or quote with it)
+      if (leaf === "paragraph" && !table && !isBlank(text.slice(at.pos)) && !startsBlock(text, at) && !(apart && endsNested(text, at, stack.slice(matched)))) {
         // A lazy line of the paragraph: the containers stay open
+        loose ||= !apart && endsNested(text, at, stack.slice(matched));
         inner[i] = text.slice(at.pos);
         lazy = i;
-        if (table) held[i] = standing(stack.slice(0, matched));
-        table = false;
-        titled = titled && !tableRule(inner[i]);
-        if (beside === null && endsBeside(unindented(text.slice(at.pos)), stack.slice(matched).filter((c) => c.kind === "quote").length)) beside = { leaf: "none", depth: 0 };
-        else besideNext(i, matched, inner[i], indentAt(text, at));
         if (isMarker(inner[i])) open.set(i, [...stack]);
         if (SWIMLANE_FENCE.test(inner[i])) blocks.push(textBlock(w, i, columnOf(i, at.pos), "lazy"));
         continue;
@@ -778,6 +816,8 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
       stack.length = matched;
       leaf = "none";
     }
+    // A line of spaces that are no blanks ends a table, and is text after it
+    if (table && leaf === "paragraph" && text.slice(at.pos).trim() === "") leaf = "none";
     // New containers
     for (;;) {
       const quote = quoteMarker(text, at);
@@ -787,13 +827,13 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
         leaf = "none";
         continue;
       }
-      const item = listMarker(text, at, leaf === "paragraph");
+      // (any item ends a table, also one that may not interrupt a paragraph)
+      const item = listMarker(text, at, leaf === "paragraph" && !table);
       if (!item) break;
       Object.assign(at, item.at);
       stack.push({ kind: "item", width: item.width, ...(item.at.pos >= text.length ? { bare: i } : {}) });
       leaf = "none";
     }
-    if (leaf !== "paragraph" && beside?.leaf !== "html") beside = null;
     const rest = text.slice(at.pos);
     inner[i] = rest;
     if (isMarker(rest)) open.set(i, [...stack]);
@@ -803,15 +843,16 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     }
     if (leaf !== "paragraph") held[i] = standing(stack);
     const indent = indentAt(text, at);
-    if (indent >= 4 && leaf !== "paragraph") {
-      if (beside?.leaf === "html" && SWIMLANE_FENCE.test(rest)) blocks.push(textBlock(w, i, columnOf(i, at.pos), "html"));
+    if (indent >= 4 && (leaf !== "paragraph" || table)) {
       leaf = "code";
       code[i] = true;
+      pieces[i] = `code ${standing(stack)}`;
       continue;
     }
     const opening = indent <= 3 ? /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(rest) : null;
     if (opening && !(opening[1][0] === "`" && opening[2].includes("`"))) {
       code[i] = true;
+      pieces[i] = `fence ${standing(stack)}`;
       leaf = "none";
       const words = opening[2].trim().split(/\s+/);
       fence = {
@@ -819,7 +860,7 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
         length: opening[1].length,
         indent,
         depth: stack.length,
-        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(stack), lead: leadOf(text, at), containers: [...stack], column: text.indexOf(opening[1], at.pos) + 1, unsure: unsureTab(text, at) || (beside as { leaf: string } | null)?.leaf === "html" } : null,
+        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(stack), lead: leadOf(text, at), containers: [...stack], column: text.indexOf(opening[1], at.pos) + 1, unsure: unsureTab(text, at) } : null,
       };
       continue;
     }
@@ -827,6 +868,7 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     if (started) {
       // An HTML block (DD-107): what follows on its lines is the browser's, up to its end
       html = started;
+      pieces[i] = `html ${standing(stack)}`;
       leaf = started.end?.test(rest) ? "none" : "html";
       continue;
     }
@@ -838,18 +880,23 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     // An underline of "=" or "-" makes the paragraph a heading, which ends it (DD-107); as a lazy line it is text (above)
     const below: boolean = (leaf as string) === "paragraph";
     const underline: boolean = below && titled && indent <= 3 && SETEXT_UNDERLINE.test(unindented(rest));
-    if (below) besideNext(i, matched, rest, indent);
     if (!below) table = false;
     else if (isTable(i)) {
       table = true;
-      held[i] = "table";
+      pieces[i] = held[i] = "table";
+      // Its head starts it, also right after a line of text
+      pieces[i - 1] ||= `text ${standing(stack)}`;
     }
     leaf = underline || headingOrBreak(text, at) ? "none" : "paragraph";
-    if (leaf === "none") continue;
-    if (below) {
-      titled = titled && !tableRule(rest);
+    if (leaf === "none") {
+      pieces[i] = `${underline ? "underline" : "heading"} ${standing(stack)}`;
       continue;
     }
+    if (below) {
+      titled = titled && !table;
+      continue;
+    }
+    pieces[i] = `text ${standing(stack)}`;
     const read = readDefinition(unindented(rest), (k) => paragraphLine(i + k));
     if (read) defines = true;
     titled = !read || apart;
@@ -857,38 +904,14 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
       // Its lines are gone, and the next starts anew
       past = i + read.count;
       leaf = "none";
-      held[i] = "";
+      pieces[i] = held[i] = "";
     }
   }
-  const state = JSON.stringify([stack.map((c) => [c.kind, c.width, c.bare === lines.length - 1]), leaf, titled, table, lazy === lines.length - 1, beside, leaf === "html" && HTML_BLOCKS.indexOf(html), fence && { ...(fence as OpenFence), block: null }]);
+  const state = JSON.stringify([stack.map((c) => [c.kind, c.width, c.bare === lines.length - 1]), leaf, titled, table, lazy === lines.length - 1, leaf === "html" && HTML_BLOCKS.indexOf(html), fence && { ...(fence as OpenFence), block: null }]);
   // A fence open at the end runs to the last line
   if (fence !== null) close(lines.length, null);
   blocks.sort((a, b) => a.startLine - b.startLine);
-  return { blocks, code, hidden, inner, open, held, state, defines };
-
-  /**
-   * Whether a lazy line ends the paragraph for a reader that takes a mark
-   * for one behind any indentation, as markdown-it does: a ">" after a
-   * quote's paragraph, with nothing after it that goes on with the text, and
-   * any block's start after the paragraph of a quote in a quote
-   */
-  function endsBeside(content: string, quotes: number): boolean {
-    if (quotes === 0) return false;
-    const quoted = /^>[ \t]*(.*)$/.exec(content)?.[1];
-    if (quoted !== undefined) return quoted === "" || SETEXT_UNDERLINE.test(quoted) || headingOrBreak(quoted, { pos: 0, col: 0 });
-    return quotes > 1 && startsBlock(content, { pos: 0, col: 0 });
-  }
-
-  /** The next line of the paragraph (its content in the containers it goes on with), as the readers of `beside` take it */
-  function besideNext(i: number, depth: number, rest: string, indent: number): void {
-    if (beside === null || beside.leaf === "html") return;
-    const before = beside.leaf === "paragraph";
-    const read = before || indent > 3 || i < besidePast ? null : readDefinition(unindented(rest), (k) => paragraphLine(i + k));
-    if (read?.taken) besidePast = i + read.count;
-    if (indent > 3 || i < besidePast) beside = { leaf: beside.leaf, depth };
-    else if (htmlStart(rest, before)) beside = { leaf: "html", depth };
-    else beside = { leaf: before && SETEXT_UNDERLINE.test(unindented(rest)) ? "none" : "paragraph", depth };
-  }
+  return { blocks, code, hidden, inner, open, held, pieces, state, defines, loose };
 
   /** The column of the fence on a line that looks like a swimlane block, from the content of its line on */
   function columnOf(i: number, pos: number): number {
@@ -1132,48 +1155,146 @@ function errorHtml(error: MarkdownDiagramError, w: MarkdownWording): string {
   return `<p class="suiren-error"><strong>${w.heading}</strong>${w.where(error.line, error.column)}${escapeXml(error.message)}</p>`;
 }
 
-/**
- * Renders every swimlane code block to an SVG file and keeps an image link
- * for it, between `<!-- suiren:begin NAME -->` and `<!-- suiren:end -->`
- * markers. Where the link goes:
- *
- * 1. If the document already has a region for this name, it is updated
- *    where it is, so a region may be moved, for example above a block that
- *    is folded away in `<details>`.
- * 2. Otherwise a region directly after the block (blank lines allowed) is
- *    replaced, which follows a renamed block; one outside the quote or the
- *    list item of its block is written into it, or stays where it is if the
- *    lines after it would be read otherwise or stand deeper there.
- * 3. Otherwise a new region is added after the block.
- *
- * Running it again changes nothing unless a diagram changed, so it is safe
- * to run on every commit. The code block itself stays as the editable
- * source. Files are named after the block (`swimlane NAME`) or numbered
- * with the name prefix. The default theme here is "auto", so one file
- * follows the reader's light or dark preference.
- *
- * @param markdown - Markdown text
- * @param options - Image folder, name prefix, and layout and render options
- * @returns Updated Markdown, SVG files to write, and errors
- * @throws RangeError for invalid option values, also without a diagram
- */
-export function syncMarkdownImages(
-  markdown: string,
-  options: MarkdownImageOptions = {}
-): MarkdownSyncResult {
-  options = stated(options);
-  checkPageOptions(options);
-  const lines = sourceLines(markdown);
-  const w = markdownWording(options.locale);
-  const { blocks, code, hidden, inner, open } = scanMarkdown(lines, w);
-  const names = blockNames(blocks, options.namePrefix ?? "diagram");
-  const dir = (options.imageDir ?? "diagrams").replace(/\\/g, "/").replace(/\/+$/, "");
-  // The document's line end: what it has, with a line feed where it has several kinds
-  const eol = markdown.includes("\r\n") ? "\r\n" : markdown.includes("\n") || !markdown.includes("\r") ? "\n" : "\r";
-  const images: MarkdownImage[] = [];
-  const kept: MarkdownKeptImage[] = [];
-  const errors: MarkdownDiagramError[] = [];
+/** The image region that a block is to have: the name of its image, and its three lines without marks */
+interface WantedRegion {
+  readonly name: string;
+  readonly lines: readonly string[];
+}
 
+/** An image region of a document: the name in its begin marker, and its first and last line (0-indexed) */
+interface ImageRegion {
+  readonly name: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** A replacement of the lines [start, end) by new ones, for the image of one block; `region` is the region it replaces, if any */
+interface RegionEdit {
+  readonly block: number;
+  readonly start: number;
+  readonly end: number;
+  readonly lines: readonly string[];
+  readonly region?: ImageRegion;
+}
+
+/** Why the image of a block was left alone: its region and what is wrong with it, or null for a block without a region */
+type LeftRegion = (ImageRegion & { readonly why: RegionReason }) | null;
+
+/**
+ * Puts the image region of every block into a document so that nothing else
+ * of it changes (DD-107, item 23). The edits are planned, applied, and the
+ * result is read again: a line outside them that is something else then, or
+ * stands in other lists or quotes, or a second run that would write
+ * something else, takes the edit before it back, until all is in order. The
+ * blocks whose edit was taken back are in `left`: their lines stay as they are.
+ *
+ * @param wanted - For each block of the scan its region, or null for one that gets none
+ * @param names - The names of the blocks that are drawn, whose regions no other block takes
+ */
+function writeRegions(lines: readonly string[], scan: MarkdownScan, w: MarkdownWording, wanted: readonly (WantedRegion | null)[], names: ReadonlySet<string>): { readonly lines: readonly string[]; readonly left: ReadonlyMap<number, LeftRegion> } {
+  const settle = (from: readonly string[], read: MarkdownScan, without: ReadonlyMap<number, LeftRegion>) => {
+    const plan = planRegions(from, read, w, wanted, names);
+    const left = new Map([...plan.left, ...without]);
+    for (let tries = 0; ; tries++) {
+      const edits = plan.edits.filter((e) => !left.has(e.block));
+      const out = applied(from, edits);
+      if (sameLines(out, from)) return { lines: from, read, left, edits };
+      const then = scanMarkdown(out, w);
+      const changed = firstChange(read, then, edits, plan.regionLines);
+      if (changed === null) return { lines: out, read: then, left, edits };
+      // The edit before the line that changed; after many of them all, so that no document takes long
+      const cause = edits.filter((e) => e.start <= changed).at(-1) ?? edits[0];
+      for (const edit of tries < MOST_TRIES ? [cause] : edits) left.set(edit.block, leftBecause(edit, read));
+    }
+  };
+  let without: ReadonlyMap<number, LeftRegion> = new Map();
+  for (let tries = 0; ; tries++) {
+    const first = settle(lines, scan, without);
+    if (first.lines === lines) return first;
+    const second = settle(first.lines, first.read, new Map());
+    if (second.lines === first.lines) return first;
+    const again = second.edits.filter((e) => !sameLines(e.lines, first.lines.slice(e.start, e.end))).map((e) => e.block);
+    const causes = first.edits.filter((e) => tries >= MOST_TRIES || again.includes(e.block));
+    const left = new Map(first.left);
+    for (const edit of causes.length > 0 ? causes : first.edits) left.set(edit.block, leftBecause(edit, scan));
+    without = left;
+  }
+}
+
+/** After how many edits taken back one by one the others are taken back at once */
+const MOST_TRIES = 16;
+
+const sameLines = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((line, k) => line === b[k]);
+
+/** The region that an edit would have replaced, and why it is left alone; null for an edit that adds one */
+function leftBecause({ region }: RegionEdit, { open, inner }: MarkdownScan): LeftRegion {
+  if (!region) return null;
+  const at = (k: number): string => JSON.stringify((open.get(k) ?? []).map((c) => [c.kind, c.width]));
+  const link = inner.slice(region.start + 1, region.end).some((line) => IMAGE_LINK.test(line.trim()));
+  return { ...region, why: at(region.start) === at(region.end) && link ? "after" : "apart" };
+}
+
+/** The lines with the edits in them. From the end; of two edits at one line, the one that replaces a region first, so that a region written before it (a block's new one, right after the block) is not taken away with it (DD-107) */
+function applied(lines: readonly string[], edits: readonly RegionEdit[]): readonly string[] {
+  // Runs of lines joined at the end: a splice for each edit takes the square of a long document
+  const out: (readonly string[])[] = [];
+  let next = 0;
+  for (const edit of [...edits].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    out.push(lines.slice(next, edit.start), edit.lines);
+    next = edit.end;
+  }
+  out.push(lines.slice(next));
+  return out.flat();
+}
+
+/**
+ * The first line (0-indexed, of the document before) outside the edits that
+ * is something else after them, or stands in other lists or quotes: a block,
+ * code, a line inside HTML, a marker, or the start of a text, heading, code,
+ * HTML, table, or break; null if every line is what it was. How deep the
+ * lines of image regions stand does not count: they are the sync's.
+ */
+function firstChange(before: MarkdownScan, after: MarkdownScan, edits: readonly RegionEdit[], regionLines: readonly boolean[]): number | null {
+  const place: (number | undefined)[] = [];
+  let moved = 0;
+  let line = 0;
+  for (const edit of [...edits].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    for (; line < edit.start; line++) place[line] = line + moved;
+    line = Math.max(line, edit.end);
+    moved += edit.lines.length - (edit.end - edit.start);
+  }
+  for (; line < before.inner.length; line++) place[line] = line + moved;
+  const blocksOf = (scan: MarkdownScan, at: (k: number) => number | undefined): Map<number | undefined, string> => {
+    const found = new Map<number | undefined, string>();
+    for (const b of scan.blocks) found.set(at(b.startLine - 1), JSON.stringify([b.name, b.source, b.offsets, at(b.endLine - 1), b.problem?.message, b.problem?.column]));
+    return found;
+  };
+  const [was, is] = [blocksOf(before, (k) => place[k]), blocksOf(after, (k) => k)];
+  for (let k = 0; k < before.inner.length; k++) {
+    const at = place[k];
+    if (at === undefined) continue;
+    const same = before.code[k] === after.code[at] && before.hidden[k] === after.hidden[at] && before.open.has(k) === after.open.has(at) && (regionLines[k] || before.pieces[k] === after.pieces[at]);
+    // Indented code and HTML keep the spaces that their containers leave them
+    const spaced = before.hidden[k] || /^(?:code|html) /.test(before.pieces[k]);
+    if (!same || (spaced && !regionLines[k] && before.inner[k] !== after.inner[at]) || was.get(at) !== is.get(at)) return k;
+  }
+  return null;
+}
+
+/**
+ * Where the image region of each block goes: into the document's region of
+ * its name, or the one right after it, or a new one (see
+ * {@link syncMarkdownImages}); a region that holds more than one image link
+ * is left alone.
+ */
+function planRegions(
+  lines: readonly string[],
+  scan: MarkdownScan,
+  w: MarkdownWording,
+  wanted: readonly (WantedRegion | null)[],
+  names: ReadonlySet<string>
+): { readonly edits: readonly RegionEdit[]; readonly left: ReadonlyMap<number, LeftRegion>; readonly regionLines: readonly boolean[] } {
+  const { blocks, code, hidden, inner, open } = scan;
   // Existing regions (0-indexed, inclusive), outside code blocks; each line read once, however many
   // begin markers lack an end (reading on from each one took the square of their number)
   // Inside a quote or a list item, a marker is read without the marks before it (DD-107)
@@ -1193,7 +1314,7 @@ export function syncMarkdownImages(
     nextBegin[k] = begin;
     nextCode[k] = inCode;
   }
-  const regions: { name: string; start: number; end: number }[] = [];
+  const regions: ImageRegion[] = [];
   for (let k = 0; k < lines.length; k++) {
     const begin = MARKER_BEGIN.exec(trimmed[k]);
     if (!begin || !marker(k)) continue;
@@ -1229,80 +1350,138 @@ export function syncMarkdownImages(
     }
   };
 
-  // Replacements of line ranges [start, end) by new lines
-  const edits: { start: number; end: number; lines: string[] }[] = [];
-  // Two blocks of one name would write one image, the second silently over the first (DD-107): neither is written
-  const drawn = blocks.map((b, k) => ({ b, name: names[k] })).filter(({ b }) => !b.problem);
-  const twins = new Map<string, number[]>();
-  for (const { b, name } of drawn) twins.set(name, [...(twins.get(name) ?? []), b.startLine]);
-  const fenceColumn = (block: SwimlaneBlock): number => lines[block.startLine - 1].search(/[`~]/) + 1;
+  const edits: RegionEdit[] = [];
+  const left = new Map<number, LeftRegion>();
+  const prefixAt = (k: number): string => lines[k].slice(0, lines[k].length - inner[k].length);
+  /** Whether a region holds more than the image link that is written anew: a line of a person's, or a second link (DD-107) */
+  const holdsMore = ({ start, end }: ImageRegion): boolean => {
+    // (a line of spaces of any kind shows nothing, so nothing is lost with it)
+    const held = inner.slice(start + 1, end).filter((line) => line.trim() !== "");
+    return held.length > 1 || held.some((line) => !IMAGE_LINK.test(line.trim()));
+  };
   /** The regions taken so far, by their first line: one region is one block's */
   const taken = new Set<number>();
   blocks.forEach((block, k) => {
-    const name = names[k];
-    const lineOf = twins.get(name);
-    const path = `${dir === "" ? "" : `${dir}/`}${name}.svg`;
-    /** A block that is not drawn keeps its image's name, so that a run over several documents sees it (DD-107) */
-    const keep = (): void => {
-      kept.push({ path, block: publicBlock(block) });
-    };
-    if (!block.problem && lineOf && lineOf.length > 1) {
-      errors.push({ name, message: w.twice(name, lineOf.find((l) => l !== block.startLine)!), line: block.startLine, column: fenceColumn(block) });
-      keep();
-      return;
-    }
-    const result = renderBlock(block, name, { theme: "auto", ...options }, false, "", lines);
-    if (!("svg" in result)) {
-      errors.push(result);
-      if (!block.problem) keep();
-      return; // Leave any existing image as it is
-    }
-    if (!block.closed) {
-      // Every line after it, up to the end of its quote, list item, or document, is the block's: so would an image be
-      errors.push({ name, message: w.unclosed, line: block.startLine, column: fenceColumn(block) });
-      keep();
-      return;
-    }
-    images.push({ path, svg: result.svg, block: publicBlock(block) });
-    const alt = result.title.replace(/[[\]\\]/g, "\\$&");
-    // Parentheses would end a Markdown link's target early: encoded as well as spaces and angle brackets
-    const target = encodeURI(path).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-    const region = [`<!-- suiren:begin ${name} -->`, `![${alt}](${target})`, MARKER_END];
+    const want = wanted[k];
+    if (!want) return;
     /** The region's lines inside the containers of the line it replaces, or of the block: a list item's mark once, a quote's on each line (DD-107) */
     const within = (prefix: string): string[] => {
       const goOn = prefix.replace(/[-+*]|\d+[.)]/g, (mark) => " ".repeat(mark.length));
-      return region.map((line, k) => (k === 0 ? prefix : goOn) + line);
+      return want.lines.map((line, j) => (j === 0 ? prefix : goOn) + line);
     };
-    const prefixAt = (k: number): string => lines[k].slice(0, lines[k].length - inner[k].length);
-
     let probe = block.endLine;
     while (probe < lines.length && isBlank(inner[probe])) probe++;
     // Its own region right after it first (of two regions of its name, the one beside it), else one elsewhere
-    const named = regions.find((r) => r.start === probe && r.name === name && !taken.has(r.start)) ?? regions.find((r) => r.name === name && !taken.has(r.start));
+    const named = regions.find((r) => r.start === probe && r.name === want.name && !taken.has(r.start)) ?? regions.find((r) => r.name === want.name && !taken.has(r.start));
     // The region right after the block, unless it is another block's by its name, or taken (DD-107)
-    const following = named ? undefined : regions.find((r) => r.start === probe && !taken.has(r.start) && (r.name === name || !twins.has(r.name)));
+    const following = named ? undefined : regions.find((r) => r.start === probe && !taken.has(r.start) && (r.name === want.name || !names.has(r.name)));
+    const region = named ?? following;
+    if (region) taken.add(region.start);
+    if (region && holdsMore(region)) {
+      left.set(k, { ...region, why: "holds" });
+      return;
+    }
     // One in other containers is taken into the block's, unless what follows keeps more with it where it is
     const stays = following && keeps(following, block.containers) < keeps(following, open.get(following.start) ?? []);
     const own = named ?? (stays ? following : undefined);
     if (own) {
-      taken.add(own.start);
       // In the marks of its first line; a byte order mark before them stays at the document's start alone
       const anew = within(prefixAt(own.start).replace(/^\uFEFF/, ""));
       if (lines[own.start].startsWith(BOM)) anew[0] = BOM + anew[0];
-      edits.push({ start: own.start, end: own.end + 1, lines: anew });
+      edits.push({ block: k, start: own.start, end: own.end + 1, lines: anew, region: own });
       return;
     }
-    if (following) taken.add(following.start);
     const end = following ? following.end + 1 : block.endLine;
     // At the top a blank line stands between; in a quote it would end the quote, in a list item loosen the list
-    edits.push({ start: block.endLine, end, lines: block.prefix === "" ? ["", ...region] : within(block.prefix) });
+    edits.push({ block: k, start: block.endLine, end, lines: block.prefix === "" ? ["", ...want.lines] : within(block.prefix), ...(following ? { region: following } : {}) });
   });
+  return { edits: edits.sort((a, b) => a.start - b.start || a.end - b.end), left, regionLines: written };
+}
 
-  const out = [...lines];
-  // From the end; of two edits at one line, the one that replaces a region first, so that a region written before
-  // it (a block's new one, right after the block) is not taken away with it (DD-107)
-  for (const edit of edits.sort((a, b) => b.start - a.start || b.end - a.end)) {
-    out.splice(edit.start, edit.end - edit.start, ...edit.lines);
-  }
-  return { markdown: out.join(eol), images, kept, errors };
+/**
+ * Renders every swimlane code block to an SVG file and keeps an image link
+ * for it, between `<!-- suiren:begin NAME -->` and `<!-- suiren:end -->`
+ * markers. Where the link goes:
+ *
+ * 1. If the document already has a region for this name, it is updated
+ *    where it is, so a region may be moved, for example above a block that
+ *    is folded away in `<details>`.
+ * 2. Otherwise a region directly after the block (blank lines allowed) is
+ *    replaced, which follows a renamed block; one outside the quote or the
+ *    list item of its block is written into it, or stays where it is if the
+ *    lines after it would be read otherwise or stand deeper there.
+ * 3. Otherwise a new region is added after the block.
+ *
+ * Nothing outside the regions changes: where a region taken apart by hand
+ * (its lines in different lists or quotes, or something else than its link
+ * between its markers) could not be written without that, it stays as it is,
+ * its block's image goes to `kept`, and an error says what to do (DD-107).
+ *
+ * Running it again changes nothing unless a diagram changed, so it is safe
+ * to run on every commit. The code block itself stays as the editable
+ * source. Files are named after the block (`swimlane NAME`) or numbered
+ * with the name prefix. The default theme here is "auto", so one file
+ * follows the reader's light or dark preference.
+ *
+ * @param markdown - Markdown text
+ * @param options - Image folder, name prefix, and layout and render options
+ * @returns Updated Markdown, SVG files to write, and errors
+ * @throws RangeError for invalid option values, also without a diagram
+ */
+export function syncMarkdownImages(
+  markdown: string,
+  options: MarkdownImageOptions = {}
+): MarkdownSyncResult {
+  options = stated(options);
+  checkPageOptions(options);
+  const lines = sourceLines(markdown);
+  const w = markdownWording(options.locale);
+  const scan = scanMarkdown(lines, w);
+  const { blocks } = scan;
+  const names = blockNames(blocks, options.namePrefix ?? "diagram");
+  const dir = (options.imageDir ?? "diagrams").replace(/\\/g, "/").replace(/\/+$/, "");
+  // The document's line end: what it has, with a line feed where it has several kinds
+  const eol = markdown.includes("\r\n") ? "\r\n" : markdown.includes("\n") || !markdown.includes("\r") ? "\n" : "\r";
+  // Two blocks of one name would write one image, the second silently over the first (DD-107): neither is written
+  const twins = new Map<string, number[]>();
+  blocks.forEach((b, k) => {
+    if (!b.problem) twins.set(names[k], [...(twins.get(names[k]) ?? []), b.startLine]);
+  });
+  const fenceColumn = (block: SwimlaneBlock): number => lines[block.startLine - 1].search(/[`~]/) + 1;
+  /** Each block's image, or why it has none */
+  const drawings = blocks.map((block, k): { readonly path: string; readonly svg: string; readonly wanted: WantedRegion } | MarkdownDiagramError => {
+    const name = names[k];
+    const lineOf = twins.get(name);
+    if (!block.problem && lineOf && lineOf.length > 1) return { name, message: w.twice(name, lineOf.find((l) => l !== block.startLine)!), line: block.startLine, column: fenceColumn(block) };
+    const result = renderBlock(block, name, { theme: "auto", ...options }, false, "", lines);
+    if (!("svg" in result)) return result; // Any existing image stays as it is
+    // Every line after it, up to the end of its quote, list item, or document, is the block's: so would an image be
+    if (!block.closed) return { name, message: w.unclosed, line: block.startLine, column: fenceColumn(block) };
+    const path = `${dir === "" ? "" : `${dir}/`}${name}.svg`;
+    const alt = result.title.replace(/[[\]\\]/g, "\\$&");
+    // Parentheses would end a Markdown link's target early: encoded as well as spaces and angle brackets
+    const target = encodeURI(path).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    return { path, svg: result.svg, wanted: { name, lines: [`<!-- suiren:begin ${name} -->`, `![${alt}](${target})`, MARKER_END] } };
+  });
+  const written = writeRegions(lines, scan, w, drawings.map((d) => ("svg" in d ? d.wanted : null)), new Set(twins.keys()));
+
+  const images: MarkdownImage[] = [];
+  const kept: MarkdownKeptImage[] = [];
+  const errors: MarkdownDiagramError[] = [];
+  blocks.forEach((block, k) => {
+    const drawing = drawings[k];
+    const left = written.left.get(k);
+    if ("svg" in drawing && left === undefined) {
+      images.push({ path: drawing.path, svg: drawing.svg, block: publicBlock(block) });
+      return;
+    }
+    if (!("svg" in drawing)) errors.push(drawing);
+    else if (left) {
+      const { start, end, why } = left;
+      errors.push({ name: names[k], message: w.region(why, start + 1, end + 1), line: start + 1, column: lines[start].indexOf("<!--") + 1 });
+    } else errors.push({ name: names[k], message: w.beside, line: block.startLine, column: fenceColumn(block) });
+    // A block that is not drawn keeps its image's name, so that a run over several documents sees it (DD-107)
+    if (!block.problem) kept.push({ path: `${dir === "" ? "" : `${dir}/`}${names[k]}.svg`, block: publicBlock(block) });
+  });
+  return { markdown: written.lines.join(eol), images, kept, errors };
 }
