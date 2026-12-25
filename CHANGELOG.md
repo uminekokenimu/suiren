@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-26
+
 ### Fixed
 - The sample workflow (`examples/markdown/update-diagrams.yml`) runs a released version. It ran whatever was on suiren's `main`, with the right to write to your repository: if you copied it, take over its new `run:` line. The documents now tell first how to run a release by the address of its file, which needs no build on your machine and is a smaller download (DD-077).
 - The error of a diagram that takes more routing work than `limits.work` allows names the limit you gave, in its message and in `details.max`. It could name a smaller number, down to 0: what was left of the limit when the arrows were routed a second time (DD-073).
@@ -77,7 +79,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.2
 [0.2.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.1
 [0.2.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.0
 [0.1.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.1.1

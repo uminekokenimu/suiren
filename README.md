@@ -44,18 +44,18 @@ S: <In stock?> --no--> C: Backorder notice --> C: ((Received))
 
 ```sh
 # writes flow.svg next to it
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.1/suiren-0.2.1.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz flow.swim
 ```
 
 This runs a [release](https://github.com/uminekokenimu/suiren/releases), already built.
-`npx github:uminekokenimu/suiren#v0.2.1 flow.swim` runs the same version from its source,
-a larger download that is built on your machine first; without `#v0.2.1` it is the latest
+`npx github:uminekokenimu/suiren#v0.2.2 flow.swim` runs the same version from its source,
+a larger download that is built on your machine first; without `#v0.2.2` it is the latest
 `main`.
 
 **The command `suiren`**, installed once from the same file:
 
 ```sh
-npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.2.1/suiren-0.2.1.tgz
+npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz
 suiren flow.swim --watch    # again whenever the file changes
 suiren check flow.swim      # likely mistakes that still draw
 suiren scenarios flow.swim  # the courses of events, and a test plan
