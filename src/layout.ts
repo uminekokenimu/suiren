@@ -14,6 +14,7 @@
 import type { ParseResult, LayoutResult, PositionedEdge, Point, Mode, Rect } from "./types.js";
 import { SwimlaneProcessingError } from "./types.js";
 import { isWorkLimitError, routeEdges } from "./router.js";
+import { workLimitError } from "./routesearch.js";
 import { placeLabels } from "./labels.js";
 import { suggestLaneOrder, withLaneOrder } from "./laneorder.js";
 import { DEFAULT_FONT_SIZE, WRAP_EM, TRACK_MARGIN, resolveMetrics, uniformSizes, nodeLines, noteLines, stepNumbers, titleLines, titleBand, phaseLines, phaseHeaderSize, headerHeightFor, withLaneGroups, nodeSize, spanWrapWidth } from "./metrics.js";
@@ -273,7 +274,14 @@ function layoutCounted(input: ParseResult, given: LayoutOptions, effort: Effort)
     ...modeDefaults(mode, horizontal),
     ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)),
   };
-  const fitted = layoutFitted(input, options, effort);
+  let fitted: LayoutResult;
+  try {
+    fitted = layoutFitted(input, options, effort);
+  } catch (e) {
+    // A search knows only what the ones before it left of the work; the error names the limit as given (DD-073)
+    if (isWorkLimitError(e)) throw workLimitError(effort.maxWork);
+    throw e;
+  }
   const result = input.title === undefined ? fitted : withTitle(fitted, input.title, resolveMetrics(options));
   const marked = mode === "screen" ? withConnectors(result) : result;
   return mode === "document" ? marked : { ...marked, mode };

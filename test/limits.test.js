@@ -271,6 +271,34 @@ describe("limits for a layout (DD-073)", () => {
     );
   });
 
+  describe("names the limit as given, whichever search runs over it", () => {
+    // The first routing ends with conflicts after 4323 steps, so it is done again with what is left (DD-095)
+    const redone = "A = Lane A\nA: s1 --> A: s2\nA: s3 --> A: s4\nA: s5 --> A: s6\nA: s7 --> A: s8\nA: s9 --> A: s10\nA: s11 --> A: s12\nA: s9 --> A: s13";
+    const cases = [
+      ["in the first routing", 4322, {}],
+      ["with nothing left for the second", 4323, {}],
+      ["in the second", 5000, {}],
+      ["in the second, in overview mode", 5000, { mode: "overview" }],
+    ];
+    for (const [name, work, options] of cases) {
+      it(name, () => {
+        assert.throws(
+          () => render(redone, { ...options, limits: { work } }),
+          (e) => {
+            assert.ok(e instanceof SwimlaneProcessingError);
+            assert.deepStrictEqual(e.details, { limit: "work", max: work });
+            assert.strictEqual(e.message, `The diagram takes more routing work than the limit allows (${work} steps of the search)`);
+            return true;
+          }
+        );
+      });
+    }
+
+    it("and draws the diagram with enough", () => {
+      assert.strictEqual(render(redone, { limits: { work: 100_000 } }), render(redone));
+    });
+  });
+
   it("returns the best drawing so far when the work is used up later, and the same drawing with enough", () => {
     const input = parse(richDiagram(45).source);
     const full = layoutWithEffort(input);
