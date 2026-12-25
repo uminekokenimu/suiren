@@ -16,7 +16,7 @@
  *                                            diagrams (docs/llms.txt)
  */
 
-import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -633,7 +633,8 @@ function outputProblem(output: Output, inputs: ReadonlyMap<string, string>, chec
  * they renamed into place, in the order given (images before the documents
  * that link to them). A rename replaces a file whole, so no file is ever left
  * half written; a failure before the renames leaves every file as it was and
- * removes the temporary files and the folders made for them. A failure
+ * removes the temporary files and the folders made for them, and nothing
+ * that was there before the run. A failure
  * between two renames, which only the system can cause, leaves the files
  * renamed so far, each told by its "wrote" line, and the others as they
  * were. A file that already has the content is not touched; under --check
@@ -666,6 +667,8 @@ function writeOutputs(outputs: readonly Output[], inputs: readonly string[], che
   /** Folders made for the files: the deepest, and the first one made above it */
   const made: { deepest: string; first: string }[] = [];
   const places = new Set<string>();
+  /** The number in the next temporary name: one whose name is taken is passed over for the whole run */
+  let next = 0;
   let current: { output: Output; temp?: string } | undefined;
   try {
     for (const output of changed) {
@@ -684,10 +687,16 @@ function writeOutputs(outputs: readonly Output[], inputs: readonly string[], che
       } catch (e) {
         if (codeOf(e) !== "ENOENT") throw e;
       }
-      const temp = join(folder, `.suiren-${process.pid}-${staged.length}.tmp`);
-      current.temp = temp;
       const mode = existsSync(real) ? statSync(real).mode & 0o7777 : undefined;
-      writeFileSync(temp, output.content, { flag: "wx" });
+      const { temp, file, number } = newTemporary(folder, next);
+      next = number + 1;
+      // From here on the file is this run's own, to be removed when the run fails
+      current.temp = temp;
+      try {
+        writeFileSync(file, output.content);
+      } finally {
+        closeSync(file);
+      }
       if (mode !== undefined) chmodSync(temp, mode);
       staged.push({ temp, real, path: output.path });
       current = undefined;
@@ -718,6 +727,29 @@ function writeOutputs(outputs: readonly Output[], inputs: readonly string[], che
     }
   }
   return { status: EXIT_OK, changed: new Set(changed.map((o) => o.path)) };
+}
+
+/** How many temporary names are tried for one file */
+const TEMPORARY_NAMES = 1000;
+
+/**
+ * Makes a new, empty temporary file in a folder. A name that is taken (by a
+ * file that a killed run left, when its process number comes again) is
+ * passed over and what has it is left alone (DD-123).
+ *
+ * @param from - The first number to try
+ * @returns The path, the open file, and the number in its name
+ * @throws The system's error when no file can be made, also when every name tried is taken
+ */
+function newTemporary(folder: string, from: number): { temp: string; file: number; number: number } {
+  for (let number = from; ; number++) {
+    const temp = join(folder, `.suiren-${process.pid}-${number}.tmp`);
+    try {
+      return { temp, file: openSync(temp, "wx"), number };
+    } catch (e) {
+      if (codeOf(e) !== "EEXIST" || number + 1 >= from + TEMPORARY_NAMES) throw e;
+    }
+  }
 }
 
 /** Removes a temporary file or an empty folder, if it can: what is left is told by the error before it */

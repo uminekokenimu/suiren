@@ -819,7 +819,8 @@ anything is written, and a run that fails writes nothing:
   `suiren markdown a.md b.md` with a broken block in `b.md` writes no image and no
   document. `--check` still compares every output and names those out of date.
 - What is written goes into place whole: each file is written beside its place under a
-  temporary name (`.suiren-<process>-<n>.tmp`), and only when all are written are they
+  temporary name (`.suiren-<process>-<n>.tmp`; a name that is taken is passed over, and
+  the file that has it is left alone), and only when all are written are they
   renamed into place, images before the documents that link to them. A failure while
   they are written (a full disk, a name too long) leaves every file as it was, and
   removes the temporary files and the folders made for them. A rename replaces a file

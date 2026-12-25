@@ -100,6 +100,15 @@ anything is written, and a run that fails writes nothing.**
   `v2-1.svg`; a name that would now meet another is refused by the clash check of
   DD-107.
 
+**Note, 2026-12-25 (a temporary name that is taken)**: a killed run leaves its temporary
+files, and in a container the process number comes again. The next run then met its own
+temporary name, failed with "cannot be written" for the output, and its clean-up removed
+the file, which it had not made. Now the number in the name goes up until a name is free,
+1000 names at most for one file, then the run fails as for any other error; what has a
+taken name is left alone, and the clean-up removes only the files that this run made. All
+commands that write (a render, `markdown`, `diff --out`) share this (`writeOutputs`). Files that a killed run left are not removed by later runs: nothing
+tells them from those of a run still going on.
+
 **Alternatives considered**:
 - Going on with the other inputs when one cannot be read, as `check` and `scenarios`
   did: their output then depends on which files happen to be there, and a status of 1
