@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
+### Fixed
+
+- Two arrows in a row before a list (`S: Order --> --> {`) are now an error of reading,
+  "Missing node before or after an arrow" at the second arrow, as they are without the list.
+  Before, the text was accepted with an arrow that had no target, and drawing it stopped
+  with an internal error.
+- A label on a straight arrow between two steps no longer covers nearly all of a short arrow:
+  there is a little more room, so that some of the line shows before and after the text.
+  Drawings with such a label can be a little wider, or longer where the lanes are horizontal
+  (DD-063).
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
@@ -247,7 +260,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.1
 [0.3.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.0
 [0.2.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.2
 [0.2.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.1

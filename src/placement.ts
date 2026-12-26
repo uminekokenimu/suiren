@@ -8,7 +8,7 @@
 
 import type { ParseResult, PositionedLane, PositionedLaneGroup, PositionedNode, PositionedPhase, Node, Rect, SpanPart } from "./types.js";
 import { evenCeil, getTextEm, laneRuns, spanStrip } from "./utils.js";
-import { labelRun, labelSize } from "./labels.js";
+import { labelRoom, labelSize } from "./labels.js";
 import type { Track } from "./router.js";
 import { TRACK_PITCH, TRACK_MARGIN, PHASE_GAP, nodeLines, noteLines, nodeTextWidth, titleLines, nodeSize, phaseTitleExtent, spanWrapWidth } from "./metrics.js";
 import type { Metrics } from "./metrics.js";
@@ -154,8 +154,8 @@ export function calculateLaneWidths(
  * A step below another in the same lane, or beside it on the same row, with
  * nothing between them, is joined to it by one straight line, and the label
  * has to sit on that line: between the two steps or over them. The gap is made
- * as long as the label needs, at once, instead of by retries that widen the
- * whole drawing step by step and give up after six.
+ * as long as the label needs with some of its line in sight, at once, instead
+ * of by retries that widen the whole drawing step by step and give up after six.
  *
  * @param m - Metrics with rowTallest set
  * @param even - Rows keep the same distance (even rows, uniform mode): the row height grows instead of one gap
@@ -195,7 +195,7 @@ export function withLabelRoom(
       for (let r = upper + 1; r < lower; r++) gap += rowSize(r, m);
       // The room between two phases is there already
       gap += PHASE_GAP * m.phaseRows.slice(0, -1).filter((rows) => rows.last >= upper && rows.last < lower).length;
-      const missing = labelRun(label.height) - gap;
+      const missing = labelRoom(label.height) - gap;
       if (missing > 0) rowGapAfter[upper] = Math.max(rowGapAfter[upper] ?? 0, Math.ceil(missing));
     } else if (ra === rb && la !== lb && !between((lane, rank) => rank === ra && lane > left && lane < right)) {
       // Straight across to another lane: both lanes widen, so that the
@@ -203,7 +203,7 @@ export function withLabelRoom(
       const room = (lane: string, width: number, side: 1 | -1): number => widths.get(lane)! / 2 - side * lineOffset(extents.get(lane)) - width / 2;
       let gap = la < lb ? room(a.lane, sa.width, 1) + room(b.lane, sb.width, -1) : room(b.lane, sb.width, 1) + room(a.lane, sa.width, -1);
       for (let k = left + 1; k < right; k++) gap += widths.get(lanes[k].alias)!;
-      const missing = Math.ceil(labelRun(label.width) - gap);
+      const missing = Math.ceil(labelRoom(label.width) - gap);
       if (missing > 0) for (const lane of [a.lane, b.lane]) laneExtra.set(lane, Math.max(laneExtra.get(lane) ?? 0, missing));
     }
   });

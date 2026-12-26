@@ -19,8 +19,8 @@ whole drawing larger for the sake of one gap.
    gap below the upper one grows by what is missing (`rowGapAfter`); for two steps on
    one row with no step between them, both their lanes widen by what is missing
    (`laneExtra`), so that the steps, which stay in the middle of their lanes, move
-   apart. What a label needs is `labelRun()` in `labels.ts`: its extent along the line
-   and the gaps to both ends.
+   apart. What a label needs is `labelRoom()` in `labels.ts`: its extent along the line,
+   10 px of bare line before it and 10 after it, and 10 px for the arrowhead (item 6).
 2. **Where rows must stay the same distance apart** (even rows, uniform mode), the row
    height grows by the largest missing amount instead.
 3. **Labels stay out of the band with the lane names**: a loop at the first row could
@@ -38,6 +38,12 @@ whole drawing larger for the sake of one gap.
    laid across another arrow's line (the last choice that keeps it on its own), a
    free spot within 40 px of its line is taken when no other line is as near to it:
    a label lying across an arrow reads as that arrow's.
+6. **Some of the line stays in sight beside the label** (since 0.3.1). The room was the
+   label and 16 px (`labelRun()`), and the head took 10 of them: on a short arrow a
+   reader saw two steps and a word between them, and no arrow. It is now the label and
+   30 px, so that 20 px of the line are bare. Labelling is as it was: it still puts a
+   label on any stretch that is 16 px longer than the label, since a label on a tight
+   stretch is better than one beside it, where it can be read as another arrow's.
 
 Result on 5,000 fresh seeds (30,000 layouts, 2,000 of the seeds never seen while the
 rules were made): no layout with a label over a step, over another label, or outside
@@ -47,7 +53,24 @@ samples change and become smaller, because room is added where the label is and 
 everywhere (`stress/text-widths` 1360 × 1000 instead of 1440 × 1192,
 `stress/narrow-letters` 630 × 558 instead of 630 × 798).
 
-**What is left**: with horizontal lanes a label lies along the flow, and beside a loop
+Result of item 6 on the 43 samples: four labels left less than 20 px of their straight
+line bare (6 to 12 px), now one does. Three samples are larger, by 0.5, 2.0, and 4.4 %
+of their area. With the lanes of every sample horizontal, where a label lies along the
+flow, it is 2 labels instead of 22, and 20 drawings are up to 1.8 % larger. In a crowded
+diagram a longer gap can also change the rows and the routes: of ten seeded diagrams
+known for arrows that cross twice, one has three more such pairs (19 instead of 16 in
+all).
+
+**What is left of item 6**:
+- No room is made for an arrow from or to a step of a packed grid or one with a record
+  beside it. The label left in the samples is of that kind
+  (`stress/step-text-horizontal`: `Complete?` to `Register`).
+- An arrow with a head at both ends gets the same 30 px, so 10 px of its line are bare.
+- A long label between two lanes pushes them apart by all that it needs. Two lines would
+  mend that, but not for a single long word, and they would have to be decided before
+  the lanes get their widths.
+
+**What is left of the others**: with horizontal lanes a label lies along the flow, and beside a loop
 from a step to itself it lies across whatever leaves the step toward the next lane.
 Up to sixteen characters it fits; a longer one (`完了するまで繰り返す`) moves above the
 step when that spot is its own, and still lies across the other arrow in 11 of 360
@@ -63,6 +86,9 @@ labeled loop of this kind, so it waits for a real one.
   its line, and beside it is where a label reads as another arrow's (DD-048)
 - Breaking a long label into two lines → labels are single tags (DD-026); a second
   line would double the room they take across every line they sit on
+- For item 6, the label beside its line → costs no room, but reads less clearly as the
+  label of this line (DD-048); more room everywhere → the whole drawing grows for one
+  hidden line
 - The free spot before a spot that covers another line, always → in dense drawings
   the nearest free spot is often right beside a third arrow, where the label reads as
   that arrow's; of eleven such labels in 800 random layouts, seven moved and two made

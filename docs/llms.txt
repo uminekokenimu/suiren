@@ -222,7 +222,7 @@ legend --- = Record
 ## Check, fix, render
 
 ```sh
-# `suiren` is npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz
+# `suiren` is npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz
 suiren check --json flow.swim
 cat flow.swim | suiren check --json -
 suiren check --json README.md   # every swimlane block of a Markdown file

@@ -39,7 +39,7 @@ its commit at the bottom; it is `examples/browser-example.html`, which a local w
 server (`npx serve .`) also shows with the library built in the working tree (DD-122).
 
 ```sh
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz flow.swim
 ```
 
 This writes `flow.svg` next to the file. The address is the package file of a release: it
@@ -47,14 +47,14 @@ is already built, so nothing is built on your machine. The package is not on npm
 project, install the same file, and `npx suiren` runs it:
 
 ```sh
-npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz
+npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz
 ```
 
 `npm install --global` and the same address put the command `suiren` on your path.
 
 The second way takes the source from GitHub and builds it on your machine, a larger
-download: `npx github:uminekokenimu/suiren#v0.3.0 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.3.0`. Without the tag that is the
+download: `npx github:uminekokenimu/suiren#v0.3.1 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.3.1`. Without the tag that is the
 latest `main`, which may change any day.
 
 In this guide `suiren` stands for whichever you use:

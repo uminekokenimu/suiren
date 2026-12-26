@@ -150,5 +150,5 @@ A `no` or `none found` above comes from a text drawn with that file, or from its
 
 ## As of
 
-2026-12-26: Mermaid 13.0.0 (published 2026-12-16) and suiren 0.3.0. The facts are those of
+2026-12-26: Mermaid 13.0.0 (published 2026-12-16) and suiren 0.3.1. The facts are those of
 these versions; others may differ.
