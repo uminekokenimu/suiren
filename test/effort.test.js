@@ -46,10 +46,11 @@ describe("the effort of a layout (DD-066)", () => {
   });
 
   it("always tries more room while arrows share a stretch", () => {
-    // richDiagram(19): two passes with conflicts, the third clean
+    // richDiagram(19): two passes with conflicts, the third clean. Its first line names
+    // the overview mode, which routes document mode's layout too (DD-126): its own alone here
     const parsed = parse(richDiagram(19).source);
     for (const labelRetryWork of [undefined, 0]) {
-      const { result, effort } = layoutWithEffort(parsed, {}, labelRetryWork);
+      const { result, effort } = layoutWithEffort(parsed, { mode: "document", packedGroups: "side", wrapWidth: 120 }, labelRetryWork);
       assert.strictEqual(effort.passes, 3);
       assert.deepStrictEqual(checkLayout(result), []);
     }
@@ -73,7 +74,8 @@ describe("the effort of a layout (DD-066)", () => {
     // Passes beyond the first of each sample (width fits and retries), and steps in all
     // (four samples came with DD-074: 55,000 steps; with phases, DD-075, two of them take a
     // second pass for a label between two decisions: 60,000 steps, and 25,000 less for the third)
-    const BUDGET = { morePasses: 9, work: 570_000 };
+    // 513,991 steps: the slide of the finished lines (DD-136) searches nothing
+    const BUDGET = { morePasses: 9, work: 520_000 };
     const root = new URL("../examples/", import.meta.url);
     const total = { morePasses: 0, work: 0 };
     const heaviest = [];
@@ -92,8 +94,10 @@ describe("the effort of a layout (DD-066)", () => {
 
   it("keeps seeded random diagrams within their budget", () => {
     // 497,402 steps before DD-095; its second searches, and a routing done again
-    // without them where it ends with conflicts, 537,989
-    const BUDGET = { passes: 25, work: 545_000 };
+    // without them where it ends with conflicts, 537,989.
+    // Three passes and 52,000 steps more for seed 19, whose overview mode routes two layouts (DD-126).
+    // 590,363 steps (DD-136)
+    const BUDGET = { passes: 28, work: 600_000 };
     const total = { passes: 0, work: 0 };
     for (let seed = 1; seed <= 20; seed++) {
       const { effort } = layoutWithEffort(parse(richDiagram(seed).source));

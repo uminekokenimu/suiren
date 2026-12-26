@@ -27,8 +27,8 @@ changing a byte of English, which `docs/llms.txt` and the tests quote?
   (`ProblemWording` inside the existing `PolicyWording`), `markdown.ts`
   (`MarkdownWording`: the problems of a block, the heading and place of an error shown
   in a page or told by the remark plugin), and `cli.ts` (`CliWording`).
-  English and Japanese are typed by the same interface, so a word missing in one does
-  not compile. `test/locale.test.js` reads the English table of each module and fails
+  The type of the Japanese table is derived from the English one (`typeof EN`; an
+  interface of its own until 2026-12-26), so a word missing in one does not compile. `test/locale.test.js` reads the English table of each module and fails
   when one of its entries has no case there whose Japanese is checked (kana or kanji,
   none of the English words, the same kind, place, steps, and edits); and it fails when
   a module writes a sentence outside its tables, which would be in one language only.

@@ -12,8 +12,6 @@ import {
   DEFAULT_COLORS,
   DARK_COLORS,
   MONOCHROME_COLORS,
-  CLASSIC_COLORS,
-  CLASSIC_DARK_COLORS,
 } from "../dist/index.js";
 import { readFileSync } from "node:fs";
 import { xmlProblems } from "./invariants.js";
@@ -291,7 +289,7 @@ describe("renderer", () => {
       return (hi + 0.05) / (lo + 0.05);
     }
 
-    const presets = { DEFAULT_COLORS, DARK_COLORS, MONOCHROME_COLORS, CLASSIC_COLORS, CLASSIC_DARK_COLORS };
+    const presets = { DEFAULT_COLORS, DARK_COLORS, MONOCHROME_COLORS };
     for (const [name, theme] of Object.entries(presets)) {
       it(`${name}: text contrast is at least 4.5:1`, () => {
         for (const bg of ["nodeFill", "decisionFill", "labelFill"]) {
@@ -503,7 +501,6 @@ A: [= Join =] --> A: ((Done))`;
     });
 
     it("draws no shadows when the shadow color is none", () => {
-      assert.doesNotMatch(render(source, { colors: CLASSIC_COLORS }), /suiren-node-shadow/);
       assert.doesNotMatch(render(source, { colors: { shadow: "none" } }), /suiren-node-shadow/);
     });
 
@@ -1340,8 +1337,8 @@ describe("notes, numbers, and emphasis on steps (DD-078 to DD-080)", () => {
   });
 
   it("names a numbered step with its number in the tags of connectors (DD-049)", () => {
-    const steps = Array.from({ length: 14 }, (_, k) => `S: Step ${k}`).join("\n");
-    const svg = render(`swimlane screen numbered\n${LANES}S: Start here --> W: Far away\n${steps}\nS: Step 13 --> W: Far away`);
+    const steps = Array.from({ length: 14 }, (_, k) => `S: Step ${k}`).join(" --> ");
+    const svg = render(`swimlane screen numbered\n${LANES}S: Start here --> W: Far away\nS: Start here --> ${steps} --> W: Far away`);
     assert.match(svg, /<text class="suiren-connector-text"[^>]*>→ 2\. Far away<\/text>/);
     assert.match(svg, /<text class="suiren-connector-text"[^>]*>1\. Start here →<\/text>/);
   });

@@ -1,6 +1,7 @@
 # DD-092: A Decision Whose Only Lines Out Have No Head
 
-**Status**: Current. Closes a gap of DD-085 that was found with it. No new kind of finding is
+**Status**: Current; the scenarios it names left with DD-135, and their reading of such a line
+stays that of the check. Closes a gap of DD-085 that was found with it. No new kind of finding is
 made, the scenarios' reading of a line without a head is followed, and other steps
 joined to a record by a line stay silent.
 

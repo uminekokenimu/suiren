@@ -226,6 +226,11 @@ describe("a decision's arrow without a label (DD-083)", () => {
     assert.deepStrictEqual(list.map((f) => `${f.line}:${f.column}`), ["5:10"]);
   });
 
+  it("has only the fields that a finding declares, also where the arrow is found on its line", () => {
+    const [f] = notes("A: (開始) --> A: <在庫?> --> B: ((出荷))\nA: <在庫?> --no--> A: ((待つ))");
+    assert.deepStrictEqual(Object.keys(f), ["severity", "kind", "message", "line", "column", "nodes"]);
+  });
+
   it("leaves alone labeled arrows, a line without a head, and arrows of other steps", () => {
     assert.deepStrictEqual(notes("A: (開始) --> A: <在庫?> --yes--> B: ((出荷))\nA: <在庫?> --no--> A: ((待つ))\nA: <在庫?> --- B: [(台帳)]\nA: (開始) --> A: 確認 --> B: ((出荷))"), []);
   });
@@ -340,7 +345,7 @@ describe("one answer on two arrows of a decision (DD-109)", () => {
     assert.deepStrictEqual([f.severity, f.line, f.column, f.nodes], ["note", 6, 10, ["A:Ok?", "A:Do it", "H:Notify"]]);
     assert.strictEqual(
       f.message,
-      "Decision 'Ok?' in lane A has 2 arrows with the answer 'yes', to 'Do it' in lane A and 'Notify' in lane H: an answer leads one way, so scenarios and rules cannot tell these apart; give each arrow its own answer"
+      "Decision 'Ok?' in lane A has 2 arrows with the answer 'yes', to 'Do it' in lane A and 'Notify' in lane H: an answer leads one way, so a reader cannot tell these apart; give each arrow its own answer"
     );
     // Which arrow means what is the writer's to say: no fix
     assert.deepStrictEqual(checkFixes(head + "A: <Ok?> --yes--> A: Do it --> A: ((End))\nA: <Ok?> --yes--> H: Notify --> A: ((End))", f), []);
@@ -359,6 +364,21 @@ describe("one answer on two arrows of a decision (DD-109)", () => {
     // Written two ways to different steps: one way of writing would leave them one answer to two steps, so no fix
     const apart = head + "A: <Ok?> --yes--> A: ((End))\nA: <Ok?> --YES--> H: ((Other))";
     assert.deepStrictEqual(checkFixes(apart, checkDiagram(apart).find((x) => x.kind === "repeated-answer")), []);
+  });
+
+  it("gives each of two repeated answers its own fixes, also where their second arrows stand on one line", () => {
+    const source = "A = L\nA: <Q?> --yes--> A: X\nA: <Q?> --no--> A: X\nA: <Q?> --Yes--> A: X --> A: <Q?> --No--> A: X";
+    const repeated = checkDiagram(source).filter((f) => f.kind === "repeated-answer");
+    assert.deepStrictEqual(repeated.map((f) => `${f.line}:${f.column}`), ["4:9", "4:35"]);
+    const titles = repeated.map((f) => checkFixes(source, f).map((x) => x.title));
+    assert.deepStrictEqual(titles, [["yes", "Yes"], ["no", "No"]].map((ways) => ways.map((way) => `Write the answer '${way}' on every arrow`)));
+    // Each fix resolves its own finding and leaves the other
+    repeated.forEach((f, i) => {
+      for (const { edits } of checkFixes(source, f)) {
+        const left = checkDiagram(applyEdits(source, edits)).filter((x) => x.kind === "repeated-answer");
+        assert.deepStrictEqual(left.map((x) => x.message), [repeated[1 - i].message]);
+      }
+    });
   });
 
   it("says nothing of arrows that are one way, lines without a head, or different answers", () => {
@@ -382,7 +402,7 @@ describe("a decision whose only lines out have no head (DD-092)", () => {
       list[0].message,
       "Decision '在庫?' in lane A has no arrow out: a line without a head (---) is no answer; a decision has an arrow for each answer (--yes--> and --no-->)"
     );
-    // Two lines without a head are no answer either, nor is a two-way arrow written from the other step (as the scenarios read it)
+    // Two lines without a head are no answer either, nor is a two-way arrow written from the other step
     assert.deepStrictEqual(notes("A: (開始) --> A: <在庫?> --- B: [(台帳)]\nA: <在庫?> --- B: [/伝票/]"), ["note no-way-out 3:13"]);
     assert.deepStrictEqual(notes("A: (開始) --> A: <在庫?> --- B: [(台帳)]\nA: (開始) --> B: 確認 <--> A: <在庫?>"), ["note no-way-out 3:13"]);
     // No fix: the answers are the author's
@@ -953,5 +973,140 @@ describe("checkDiagram: a step across lanes is a step of each lane it covers (DD
   it("reports two steps across the same lanes once, not once per lane", () => {
     const findings = checkDiagram(HEAD + "S: (Go) --> S+L: Review --> C: ((End))\nS: (Go) --> S+L: review --> C: ((End))\n");
     assert.strictEqual(findings.filter((f) => f.kind === "similar-names").length, 1);
+  });
+});
+
+describe("an arrow behind a '#' (DD-084)", () => {
+  const HEAD = "A = Team A\nB = Team B\n";
+  const found = (source, options) => checkDiagram(source, options).filter((f) => f.kind === "arrow-in-comment");
+  /** The lines and columns of the notes on a text below the two lanes, the first of its lines being line 1 */
+  const places = (text) => found(HEAD + text).map((f) => `${f.line - 2}:${f.column}`);
+  /** The text below the two lanes as the one fix of its one note leaves it, or null without a fix */
+  const fixed = (text) => {
+    const [finding, ...more] = found(HEAD + text);
+    assert.ok(finding && more.length === 0, text);
+    const [fix, ...others] = checkFixes(HEAD + text, finding);
+    assert.strictEqual(others.length, 0);
+    return fix ? applyEdits(HEAD + text, fix.edits).slice(HEAD.length) : null;
+  };
+
+  it("is noted with what is not read, and the fix gives the statement back", () => {
+    const source = `${HEAD}A: Ticket # 42 --> B: Fix`;
+    assert.deepStrictEqual(found(source), [
+      {
+        severity: "note",
+        kind: "arrow-in-comment",
+        message:
+          "'# 42 --> B: Fix' is not read: '#' between spaces begins a comment, and this one holds an arrow. To keep '#' in the text, write it against the next word: '#42'; if a comment is meant, put it on a line of its own",
+        line: 3,
+        column: 11,
+        nodes: ["A:Ticket"],
+      },
+    ]);
+    const [ja] = found(source, { locale: "ja" });
+    assert.match(ja.message, /「# 42 --> B: Fix」は読まれません.*「#42」/);
+    const [fix, ...more] = checkFixes(source, found(source)[0]);
+    assert.deepStrictEqual([fix, more], [{ title: "Write '#42' as a part of the text", edits: [{ line: 3, column: 12, endLine: 3, endColumn: 13, text: "" }] }, []]);
+    const after = applyEdits(source, fix.edits);
+    assert.strictEqual(after, `${HEAD}A: Ticket #42 --> B: Fix`);
+    assert.deepStrictEqual(parse(after).edges.map((e) => [e.from, e.to]), [["A:Ticket #42", "B:Fix"]]);
+    assert.deepStrictEqual(found(after), []);
+  });
+
+  it("is noted for every form of an arrow, half and full width", () => {
+    for (const arrow of ["-->", "---", "<-->", "..>", "<..>", "==>", "<==>", "--yes-->", "--yes---", "..yes..>", "==yes==>", "ーー＞", "＝＝＞", "。。＞", "ーーはいーー＞"]) {
+      assert.deepStrictEqual(places(`A: Ticket # 42 ${arrow} B: Fix`), ["1:11"], arrow);
+      assert.strictEqual(fixed(`A: Ticket # 42 ${arrow} B: Fix`), `A: Ticket #42 ${arrow} B: Fix`);
+    }
+    assert.strictEqual(fixed("A: 受付　＃　42 --> B: 対応"), "A: 受付　＃42 --> B: 対応");
+    assert.strictEqual(fixed("A: Ticket #   --> B: Fix"), "A: Ticket #--> B: Fix");
+    // The '#' may stand inside the label of the arrow that it hides
+    assert.strictEqual(fixed("A: Ticket --no # 4--> B: Fix"), "A: Ticket --no #4--> B: Fix");
+  });
+
+  it("is not noted on a line that is a comment from its start, or for a comment without an arrow", () => {
+    for (const text of [
+      "# A: Ticket --> B: Fix\nA: Go",
+      "  # A: Ticket --> B: Fix\nA: Go",
+      "＃ A: Ticket --> B: Fix\nA: Go",
+      "A: Go -->\n  # A: Ticket --> B: Fix\n  B: Fix",
+      "A: Go --> B: Fix  # first step",
+      "A: Go #42 --> B: Fix",
+      "A: C# --> B: Fix",
+      "A: Go --> B: Fix #",
+      "A: Go --> B: Fix # a -> b, a → b, pre--check",
+      // Rules drawn with dashes: a line without a head stands between two texts
+      "A: Go --> B: Fix # ------",
+      "A: Go --> B: Fix # --- the end ---",
+      "A: Go --> B: Fix # === the end ===",
+    ])
+      assert.deepStrictEqual(places(text), [], text);
+  });
+
+  it("is noted on each line of a statement and of a list, with a fix where the statement comes back", () => {
+    assert.strictEqual(fixed("A: Go --> B: Fix # 4 -->\n  A: Done"), "A: Go --> B: Fix #4 -->\n  A: Done");
+    assert.strictEqual(fixed("A: Go -->\n  B: Fix # 4 --> A: Done"), "A: Go -->\n  B: Fix #4 --> A: Done");
+    // Below an arrow the statement goes on with the next line, whose arrow would be lost
+    assert.strictEqual(fixed("A: Go --> # 4 --> A: Done\n  B: Fix"), null);
+    assert.strictEqual(fixed("A: Go --> {\n  B: Ticket # 4 --> Fix\n  B: Pack\n} --> A: Done"), "A: Go --> {\n  B: Ticket #4 --> Fix\n  B: Pack\n} --> A: Done");
+    assert.strictEqual(fixed("A: Go --> {\n  B: Pack\n} --> A: Ticket # 4 --> B: Fix"), "A: Go --> {\n  B: Pack\n} --> A: Ticket #4 --> B: Fix");
+    assert.strictEqual(fixed("A: Go --> { # 4 --> 5\n  B: Pack\n}"), null);
+    assert.strictEqual(fixed("A: Go --> {\n  B: Pack\n} # --> A: Done"), null);
+    assert.deepStrictEqual(places("A: Go # 1 --> B: Fix\nA: Stop # 2 --> B: End"), ["1:7", "2:9"]);
+  });
+
+  it("has no fix where the step is written at another place too: its name would change here alone", () => {
+    assert.strictEqual(fixed("A: Go --> B: Ship # was --> A: Bill\nB: Ship --> A: Done"), null);
+    assert.strictEqual(fixed("ids\nA@1: Go --> B@2: Ship\n@2 # 4 --> A@3: Done"), null);
+    assert.strictEqual(fixed("ids\nA@1: Ticket # 42 --> B@2: Fix"), "ids\nA@1: Ticket #42 --> B@2: Fix");
+  });
+
+  it("has no fix that brings a new warning, or that leaves the arrow in a comment", () => {
+    assert.strictEqual(fixed("A: Go # 4 -> B: Fix --> A: Done"), null);
+    assert.strictEqual(fixed("A: Go # 4 # 5 --> B: Fix"), null);
+  });
+
+  it("is noted on lines of text and definitions as well, without a fix: they hold no statement", () => {
+    for (const text of [
+      "title Ticket # 42 --> Fix\nA: Go",
+      "phase Ticket # 42 --> Fix\nA: Go",
+      "A: Go\nnote A: Go = Ticket # 42 --> Fix",
+      "A: Go\nmark A: Go # 42 --> Fix",
+      "C = Team C # C --> A",
+      "group A, B = Us # A --> B",
+      "legend --> = Order # A --> B",
+    ]) {
+      assert.strictEqual(places(text).length, 1, text);
+      assert.strictEqual(fixed(text), null, text);
+    }
+    assert.strictEqual(found("swimlane # A --> B\nA = L\nA: Go").length, 1);
+  });
+
+  it("names a long comment and a long word shortened", () => {
+    const [{ message }] = found(`${HEAD}A: Go # ${"受付".repeat(40)}-->B: Fix`);
+    assert.ok(message.includes(`'# ${"受付".repeat(18)}受…'`), message);
+    assert.ok(message.includes(`'#${"受付".repeat(19)}…'`), message);
+    assert.match(found(`${HEAD}A: Go # 42-->B:Fix`)[0].message, /'#42';/);
+  });
+
+  it("is given to no sample and to no diagram in the documents", () => {
+    const root = new URL("..", import.meta.url);
+    const files = ["README.md", "README.ja.md", ...["docs", "examples"].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true }).map((f) => `${dir}/${f}`))].filter((f) => /\.(swim|md|txt)$/.test(f));
+    let read = 0;
+    for (const file of files) {
+      const text = readFileSync(new URL(file, root), "utf8");
+      const sources = file.endsWith(".swim") ? [text] : [...text.matchAll(/^```\w*\n([^]*?)^```/gm)].map((m) => m[1]);
+      for (const source of sources) {
+        let findings;
+        try {
+          findings = found(source);
+        } catch {
+          continue; // Not a diagram, or a part of one
+        }
+        read++;
+        assert.deepStrictEqual(findings, [], file);
+      }
+    }
+    assert.ok(read > 50, `${read} diagrams`);
   });
 });

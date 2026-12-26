@@ -13,6 +13,8 @@ import { join } from "node:path";
 import { findSwimlaneBlocks, renderMarkdown, syncMarkdownImages } from "../dist/index.js";
 import { run, watchFiles } from "../dist/cli.js";
 import MarkdownIt from "markdown-it";
+import { markdownItSuiren } from "../dist/markdown-it.js";
+import { remarkSuiren } from "../dist/remark.js";
 import { rng } from "./generators.js";
 import { japaneseProblems } from "./japanese.js";
 
@@ -439,6 +441,32 @@ describe("the image sync: a reason that is true, one region per block, one image
     assert.deepStrictEqual(errors.map((e) => [e.line, e.column, /line (\d+)/.exec(e.message)[1]]), [[1, 1, "6"], [6, 1, "1"]]);
     assert.match(syncMarkdownImages(text, { locale: "ja" }).errors[0].message, /6 行目のスイムレーンのブロックにも名前「a」があり/);
   });
+
+  it("refuses two names that differ only in the case of their letters, and says so", () => {
+    const block = (words) => `\`\`\`${words}\nA = A\nA: one\n\`\`\`\n`;
+    const told = (errors) => errors.map((e) => [e.name, e.line, e.column, /line (\d+)/.exec(e.message)[1], /'([^']+)'/.exec(e.message)[1], /only in the case/.test(e.message)]);
+    const text = `${block("swimlane A")}\n${block("swimlane a")}`;
+    const { markdown, images, kept, errors } = syncMarkdownImages(text);
+    assert.strictEqual(markdown, text);
+    assert.deepStrictEqual(images, []);
+    assert.deepStrictEqual(kept.map((k) => k.path), ["diagrams/A.svg", "diagrams/a.svg"]);
+    assert.deepStrictEqual(told(errors), [["A", 1, 1, "6", "a", true], ["a", 6, 1, "1", "A", true]]);
+    assert.match(syncMarkdownImages(text, { locale: "ja" }).errors[0].message, /6 行目のスイムレーンのブロックの名前「a」は、このブロックの名前と大文字・小文字が違うだけ/);
+    // A name beside a number's name
+    const numbered = syncMarkdownImages(`${block("swimlane Doc-1")}\n${block("swimlane")}`, { namePrefix: "doc" });
+    assert.deepStrictEqual(numbered.images, []);
+    assert.deepStrictEqual(told(numbered.errors), [["Doc-1", 1, 1, "6", "doc-1", true], ["doc-1", 6, 1, "1", "Doc-1", true]]);
+    // A block of the exact name is named first
+    const three = syncMarkdownImages(`${block("swimlane A")}\n${block("swimlane a")}\n${block("swimlane A")}`);
+    assert.deepStrictEqual(three.images, []);
+    assert.deepStrictEqual(told(three.errors), [["A", 1, 1, "11", "A", false], ["a", 6, 1, "1", "A", true], ["A", 11, 1, "1", "A", false]]);
+    // One block of a capital name keeps its region
+    const synced = syncMarkdownImages(block("swimlane A"));
+    assert.deepStrictEqual(synced.errors, []);
+    assert.ok(synced.markdown.includes("<!-- suiren:begin A -->"));
+    const again = syncMarkdownImages(synced.markdown);
+    assert.deepStrictEqual([again.markdown, again.errors, again.images.map((i) => i.path)], [synced.markdown, [], ["diagrams/A.svg"]]);
+  });
 });
 
 describe("the command: an image region taken apart by hand (DD-107)", () => {
@@ -494,6 +522,30 @@ describe("the command: blocks of two documents that would write one image (DD-10
     assert.deepStrictEqual([...ja.map((line) => japaneseProblems(line.replace(/\S*\.(?:md|svg)(?::\d+)?/g, "x")))].flat(), []);
     // The same document given twice is no clash
     assert.strictEqual(markdown(x, x).code, 0);
+  });
+
+  it("refuses names of two documents that differ only in the case of their letters, naming both, in both languages", () => {
+    const folder = mkdtempSync(join(dir, "case-"));
+    const [x, y] = [join(folder, "x.md"), join(folder, "y.md")];
+    const textX = "```swimlane A\nA = A\nA: one\n```\n";
+    const textY = "Text\n\n```swimlane a\nC = C\nC: three\n```\n";
+    writeFileSync(x, textX);
+    writeFileSync(y, textY);
+    const markdown = (...args) => {
+      const err = [];
+      const code = run(["markdown", ...args], { out: () => {}, err: (l) => err.push(l), write: () => {} }, "0.0.0");
+      return { code, err };
+    };
+    const { code, err } = markdown(x, y);
+    assert.strictEqual(code, 1);
+    assert.strictEqual(err.length, 2, err.join("\n"));
+    assert.match(err[0], /x\.md:1 and .*y\.md:3 would be written to .*A\.svg and .*a\.svg, which are one file where a file system ignores case; give one of the blocks another name, or render the documents into different folders$/);
+    assert.strictEqual(err[1], "Nothing was written.");
+    assert.deepStrictEqual([readFileSync(x, "utf8"), readFileSync(y, "utf8"), readdirSync(folder).sort()], [textX, textY, ["x.md", "y.md"]]);
+    assert.strictEqual(markdown("--check", x, y).code, 1);
+    const ja = markdown("--locale", "ja", x, y).err;
+    assert.match(ja[0], /x\.md:1 と .*y\.md:3 の画像 .*A\.svg と .*a\.svg は、大文字と小文字を区別しないファイルシステムでは同じファイルになります。/);
+    assert.deepStrictEqual(ja.map((line) => japaneseProblems(line.replace(/\S*\.(?:md|svg)(?::\d+)?/g, "x"))).flat(), []);
   });
 
 });
@@ -621,5 +673,84 @@ describe("blocks that cannot be drawn keep their image's name (DD-107)", () => {
     assert.strictEqual(err.at(-1), "Nothing was written.");
     assert.ok(!existsSync(join(dir, "diagrams", "good.svg")));
     assert.strictEqual(readFileSync(c, "utf8"), text);
+  });
+});
+
+describe("YAML front matter at the top of a document (DD-107)", () => {
+  const BLOCK = ["```swimlane", "A = One", "A: x", "```"];
+  const FRONT = ["---", "title: x", "diagram: |", ...BLOCK.map((line) => `  ${line}`), "---"];
+  const doc = (lines, eol = "\n") => lines.join(eol) + eol;
+  const page = (text) => new MarkdownIt({ html: true }).use(markdownItSuiren).render(text);
+  /** The types of the nodes after the remark plugin, for code nodes at these lines of a file's text */
+  const remark = (value, ...starts) => {
+    const children = starts.map((line) => ({ type: "code", lang: "swimlane", value: "A = One\nA: x", position: { start: { line, column: 1 } } }));
+    remarkSuiren()({ type: "root", children }, { value });
+    return children;
+  };
+
+  it("leaves a block inside it alone, through all entrances", () => {
+    const texts = [
+      doc([...FRONT, "", "Text"]),
+      doc([...FRONT, "", "Text"], "\r\n"),
+      doc([...FRONT.slice(0, -1), "...", "", "Text"]),
+      doc(["--- \t", ...FRONT.slice(1, -1), "---  ", "", "Text"]),
+      `\uFEFF${doc([...FRONT, "", "Text"])}`,
+      doc(["---", "題: 注文", "図: |", "  ```swimlane", "  客 = お客様", "  客: 注文する", "  ```", "---", "", "本文"]),
+    ];
+    for (const text of texts) {
+      assert.deepStrictEqual(findSwimlaneBlocks(text), [], text);
+      assert.strictEqual(renderMarkdown(text), text);
+      const { markdown, images, kept, errors } = syncMarkdownImages(text);
+      assert.strictEqual(markdown, text);
+      assert.deepStrictEqual([images, kept, errors], [[], [], []], text);
+      assert.ok(!page(text).includes("suiren-"), text);
+      assert.strictEqual(remark(text, 4)[0].type, "code", text);
+    }
+    const dir = mkdtempSync(join(tmpdir(), "suiren-front-"));
+    try {
+      const file = join(dir, "doc.md");
+      writeFileSync(file, texts[0]);
+      const err = [];
+      assert.strictEqual(run(["markdown", file], { out: () => {}, err: (line) => err.push(line), write: () => {} }, "0.0.0"), 0);
+      assert.deepStrictEqual([err, readFileSync(file, "utf8"), readdirSync(dir)], [[], texts[0], ["doc.md"]]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("numbers the blocks after it from 1, with the lines of the document", () => {
+    const text = doc([...FRONT, "", "```swimlane", "A = One", "A: x --> Q: y", "```"]);
+    assert.deepStrictEqual(findSwimlaneBlocks(text).map((b) => b.startLine), [10]);
+    const { errors } = syncMarkdownImages(text);
+    assert.deepStrictEqual(errors.map((e) => [e.name, e.line]), [["diagram-1", 12]]);
+    assert.ok(renderMarkdown(text).includes("(line 12, column "));
+    assert.match(page(text), /\(line 12, column \d+\)/);
+    const good = text.replace("Q: y", "A: y");
+    assert.deepStrictEqual(syncMarkdownImages(good).images.map((i) => i.path), ["diagrams/diagram-1.svg"]);
+    assert.ok(renderMarkdown(good).includes('id="suiren-diagram-1"'));
+    assert.ok(page(good).includes('id="suiren-diagram-1"'));
+    const [inside, after] = remark(good, 4, 10);
+    assert.strictEqual(inside.type, "code");
+    assert.ok(after.value.includes('id="suiren-diagram-1"'));
+  });
+
+  it("is none without a closing line, or where the document does not begin with it", () => {
+    const texts = [
+      doc(["---", "", ...BLOCK]),
+      doc(["***", "", ...BLOCK, "", "---"]),
+      doc(["", "---", ...BLOCK, "---"]),
+      doc([" ---", ...BLOCK, "---"]),
+      doc([...BLOCK, "", "<!-- suiren:begin diagram-1 -->", "<!-- suiren:end -->", "---", ...BLOCK]),
+    ];
+    for (const text of texts) {
+      const blocks = findSwimlaneBlocks(text);
+      assert.ok(blocks.length > 0, text);
+      assert.strictEqual(syncMarkdownImages(text).images.length, blocks.length, text);
+      assert.ok(renderMarkdown(text).includes('id="suiren-diagram-1"'), text);
+      assert.ok(page(text).includes('id="suiren-diagram-1"'), text);
+      assert.strictEqual(remark(text, blocks[0].startLine)[0].type, "html", text);
+    }
+    const synced = syncMarkdownImages(texts[4]).markdown;
+    assert.strictEqual(syncMarkdownImages(synced).markdown, synced);
   });
 });

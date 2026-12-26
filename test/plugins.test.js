@@ -9,7 +9,7 @@ import assert from "node:assert";
 import MarkdownIt from "markdown-it";
 import { markdownItSuiren } from "../dist/markdown-it.js";
 import { remarkSuiren } from "../dist/remark.js";
-import { renderSwimlaneHtml } from "../dist/markdown.js";
+import { renderMarkdown, renderSwimlaneHtml } from "../dist/markdown.js";
 
 const DOC = [
   "# Title",
@@ -179,5 +179,53 @@ describe("remark plugin (DD-050)", () => {
       transform(root);
       assert.match(root.children[0].value, /id="suiren-fig-1-title"/);
     }
+  });
+});
+
+describe("ids of blocks of one name in a page", () => {
+  const block = (name, body = "A = One\nA: x --> A: y") => `\`\`\`swimlane${name ? ` ${name}` : ""}\n${body}\n\`\`\`\n`;
+  const page = (names) => names.map((n) => block(n)).join("\n");
+  /** The same document as remark-parse reads it, as far as the plugin looks */
+  const tree = (names) => ({ type: "root", children: names.map((meta) => ({ type: "code", lang: "swimlane", meta, value: "A = One\nA: x --> A: y" })) });
+  const renderers = {
+    renderMarkdown: (names) => renderMarkdown(page(names)),
+    "markdown-it": (names) => new MarkdownIt().use(markdownItSuiren).render(page(names)),
+    remark: (names) => {
+      const root = tree(names);
+      remarkSuiren()(root);
+      return root.children.map((c) => c.value).join("");
+    },
+  };
+
+  for (const [by, render] of Object.entries(renderers)) {
+    it(`gives each block its own ids from ${by}`, () => {
+      const cases = [
+        [["a", "a", "a-2"], ["a", "a-2", "a-2-2"]],
+        [["a-2", "a", "a"], ["a-2", "a", "a-3"]],
+        [["", "diagram-1"], ["diagram-1", "diagram-1-2"]],
+        [["A", "a"], ["A", "a"]],
+        [["受注", "", ""], ["diagram-1", "diagram-2", "diagram-3"]],
+      ];
+      for (const [names, expected] of cases) {
+        const html = render(names);
+        const ids = [...html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]);
+        assert.strictEqual(new Set(ids).size, ids.length, `${names}: ${ids}`);
+        assert.deepStrictEqual([...html.matchAll(/<svg [^>]*?id="suiren-([^"]*)"/g)].map((m) => m[1]).filter((id) => !id.endsWith("-header")), expected, `${names}`);
+      }
+    });
+  }
+
+  it("counts a block with an error, and names it by its own name", () => {
+    const bad = "A = One\nA: x --> Q: y";
+    const text = [block("a"), block("a", bad), block("a")].join("\n");
+    const errors = [];
+    const md = new MarkdownIt().use(markdownItSuiren, { onError: (e) => errors.push(e) });
+    const root = { type: "root", children: ["A = One\nA: x", bad, "A = One\nA: x"].map((value) => ({ type: "code", lang: "swimlane", meta: "a", value })) };
+    remarkSuiren({ onError: (e) => errors.push(e) })(root);
+    for (const html of [renderMarkdown(text), md.render(text), root.children.map((c) => c.value).join("")]) {
+      assert.match(html, /id="suiren-a-3"/);
+      assert.doesNotMatch(html, /id="suiren-a-2"/);
+    }
+    assert.deepStrictEqual(errors.map((e) => e.name), ["a", "a"]);
   });
 });

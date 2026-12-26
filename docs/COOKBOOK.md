@@ -367,6 +367,38 @@ W: (Pick list) --> {
 - A member without a lane is in the lane of the one above it; the first one, in the lane
   of the step before the list.
 
+## Lanes that hand work to each other
+
+Arrows cross mostly because lanes that hand work to each other stand apart, with another
+lane between them. Here the customer and sales talk to each other, and the warehouse works
+on its own: sales stands beside the customer.
+
+```swimlane cookbook-lanes
+# An order: sales beside the customer it talks to
+C = Customer
+S = Sales
+W = Warehouse
+
+C: (Order) --> S: Confirm the order --> W: Pick --> W: Pack --> W: Ship --> C: ((Receive))
+S: Confirm the order --> C: Pay --> S: Book the payment --> S: ((Close))
+```
+
+<!-- suiren:begin cookbook-lanes -->
+![An order: sales beside the customer it talks to](diagrams/cookbook-lanes.svg)
+<!-- suiren:end -->
+
+- You need not try the orders by hand. With the warehouse written before sales,
+  `suiren check --lane-swap` says
+
+  ```
+  Swapping the lanes 'Warehouse' and 'Sales' leaves 0 crossings of arrows instead of 2 (lanes passed by arrows: 8 before, 6 after)
+  ```
+
+  and its fix (`--json`) exchanges the two lines. Check again after it: another swap may
+  help, until none is left.
+- It is a suggestion. An order that means something (the customer first, the way of the
+  goods) may be worth a crossing or two; the first lane is never moved.
+
 ## Work done together
 
 A meeting of several departments, a review that sales, legal, and finance hold at one
@@ -436,8 +468,7 @@ legend ..> = Message
 ## A plan that an agent draws for a person to approve
 
 An AI agent about to change a system can write its plan as a swimlane before it starts
-work: a person sees at a glance who does what and where the approvals are, and the rules
-of the team are checked on the plan instead of being taken on trust. The agent learns the
+work: a person sees at a glance who does what and where the approvals are. The agent learns the
 language from `suiren guide` (the text of [llms.txt](llms.txt)). The way of working is
 itself such a plan, the sample
 [ai-assisted-development.swim](../examples/ai/ai-assisted-development.swim):
@@ -474,37 +505,6 @@ each finding would come with its fixes, which the agent applies before it checks
 ```console
 $ suiren check --json examples/ai/ai-assisted-development.swim
 []
-```
-
-The rules stand beside the diagram in a JSON file
-([ai-assisted-development.policy.json](../examples/ai/ai-assisted-development.policy.json))
-and are checked on every version of the plan:
-
-```console
-$ suiren policy examples/ai/ai-assisted-development.policy.json examples/ai/ai-assisted-development.swim
-examples/ai/ai-assisted-development.swim: all 2 rules hold
-  holds: Every way to the deployment passes the release approval's yes
-  holds: Nothing is implemented before the plan is approved
-```
-
-A plan that takes a shortcut to the deployment fails (exit 1) and shows the way that
-skips the approval:
-
-```console
-$ (cat examples/ai/ai-assisted-development.swim; echo 'CI: <Green?> --hotfix--> CI: Deploy') | suiren policy examples/ai/ai-assisted-development.policy.json -
-<stdin>: 1 violated of 2 rules
-  violated: Every way to the deployment passes the release approval's yes
-    a way that does not pass:
-      Product owner: Issue written
-      AI coding agent: Draft the plan as a swimlane
-      AI coding agent: Check the diagram
-      Product owner: Plan approved? → yes
-      AI coding agent: Implement with tests
-      AI coding agent: Run checks locally
-      CI: Build and test
-      CI: Green? → hotfix
-      CI: Deploy
-  holds: Nothing is implemented before the plan is approved
 ```
 
 - A person approves the picture, not a page of prose; `suiren diff approved.swim

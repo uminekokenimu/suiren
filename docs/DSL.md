@@ -53,6 +53,7 @@ AC: Create Invoice --> A: Receive Invoice
 | Labeled connection | `--Label-->` | `--Yes-->` | Arrow with label |
 | Kinds of lines | `..>` `==>` `---` `<-->` | `A: Data ..> B: Store` | Dotted, thick, without a head, heads at both ends; see [Kinds of Lines](#kinds-of-lines) |
 | Chained connections | `NODE --> NODE --> NODE` | `A: Order --> S: Receive --> W: Ship` | One arrow per `-->` |
+| A statement over several lines | An arrow at the end of a line | see [Long Statements](#long-statements) | As if the next line stood behind the arrow |
 | Same lane | A node without `ALIAS:` | `S: Receive --> <Check> --> W: Ship` | `<Check>` is in lane S, like the node before it |
 | List | `NODE --> {` … `} --> NODE`, one member per line | see [Lists](#lists) | An arrow from and to every member |
 | Standalone node | `LANE: Node Name` on its own line | `S: Archive` | Node without arrows |
@@ -62,13 +63,14 @@ AC: Create Invoice --> A: Receive Invoice
 | Emphasis | `mark LANE: Node Name` on its own line | `mark W: Pick` | A thick outline and a bold name; see [Emphasis](#emphasis) |
 | Title | `title Text` on its own line | `title Order processing` | The title in bold at the top left, above the lane names, and the diagram's accessible name; see [A Visible Title](#a-visible-title) |
 | Step numbers | `swimlane numbered` on the first line | `swimlane numbered` | `1.`, `2.`, … in bold before the names of the steps; see [Step Numbers](#step-numbers) |
+| Id of a step | `ids` on its own line before the first step, then `LANE@5: Node Name` and `@5` | `S@5: Receive --> W: Ship` | Nothing: an id is never drawn; see [Ids of Steps](#ids-of-steps) |
 | Comment | `#` at line start, or ` # ` after content | `A: Order --> S: Receive  # first step` | Ignored |
 
 ### Rules and Limits
 
 - **Lane aliases** are ASCII identifiers: a letter or `_`, then letters, digits, or `_` (`A`, `Sales`, `my_lane`). Display names and node names may use any characters, including Japanese.
 - **Define lanes before use.** A line that references a lane alias must come after the lane definition.
-- **Inline comments** start at `#` preceded by whitespace and followed by whitespace or the line end. `Item #1` and `C#` stay part of the name.
+- **Inline comments** start at `#` preceded by whitespace and followed by whitespace or the line end. `Item #1` and `C#` stay part of the name. In `A: Ticket # 42 --> B: Fix` the arrow is in the comment, and the check notes it (`arrow-in-comment`): write `#42`.
 - **Avoid `--` in node names**: `--` starts an arrow as soon as an arrow end (`-->` or
   `---`) follows on the line, so `A: Pre--check --> B: Go` is read as the step `Pre`,
   the label `check`, and the step `Go`. A name with `--` stays whole only where no
@@ -86,8 +88,9 @@ AC: Create Invoice --> A: Receive Invoice
 - **Mode**: the first line may also name where the diagram is read (DD-049):
   `swimlane document` (the default), `swimlane screen` (one step per row, rows the same
   distance apart, the width fitted to a screen, connectors for arrows longer than a
-  screen), or `swimlane overview` (packed groups side by side, narrower text). The words
-  come in any order and case (`swimlane horizontal screen`, `swimlane Screen vertical`);
+  screen), or `swimlane overview` (packed groups side by side, narrower text; never
+  larger than `document`, DD-126). The words come in any order and case
+  (`swimlane horizontal screen`, `swimlane Screen vertical`);
   naming the mode or the orientation twice is an error. The `mode` option and the CLI
   flag `--mode` override it, and every other layout option overrides the mode's defaults.
   The `defaultMode` option (used by the VS Code extension's setting) applies only where
@@ -311,14 +314,40 @@ MC: Shop order --> MC: DR1-002 Bearing housing ×1 --> C1: [= DR1 kit complete =
   the last node the arrow out.
 - A member without `ALIAS:` is in the lane of the member above it; the first member, in
   the lane of the node before the list. After `}` the next node names its lane.
+- Every line between the braces is a member, so a member does not go on with the next
+  line after an arrow at its end (DD-128): that is an error.
 - Lists do not nest, and only steps go between the braces (no lane definitions or links;
   a line that begins with `phase` is a step there, as it was before phases existed).
+
+## Long Statements
+
+A line that ends with an arrow goes on with the next line (DD-128), exactly as if both
+were written on one:
+
+```
+S: Receive order -->
+  W: Check stock --yes-->
+  W: Ship
+```
+
+- Any arrow does, with or without a label, also before spaces or a comment. The
+  indentation is free, but indent the line: the check warns about one that begins in the
+  first column (`unindented-line`), since it reads like a statement of its own below one
+  that was cut after its arrow. (In full width, `ーーー` at the very end of a line stays part of
+  the name; write `---`.)
+- The next line begins with the step the arrow leads to, or with the `{` of a
+  [list](#lists); `} -->` goes on as well. A step without `ALIAS:` is in the lane of the
+  step before the arrow.
+- Only lines that are a comment may stand between. A blank line, the end of the text, or
+  a line of another kind (a lane, `phase`, `note`, …) is an error at the arrow. A step
+  whose name reads like such a line is written with its lane: `S: phase out`.
+- A line that begins with an arrow is an error: put the arrow at the end of the line above.
 
 ## Same Lane
 
 A node written without `ALIAS:` is in the lane of the node written just before it, in the
-same line or list (DD-047): `S: Receive --> <Check> --> W: Ship` puts `<Check>` in lane S.
-The first node of a line always names its lane. A name that starts like `Word:` is still
+same statement or list (DD-047): `S: Receive --> <Check> --> W: Ship` puts `<Check>` in lane S.
+The first node of a statement always names its lane. A name that starts like `Word:` is still
 read as a lane reference, so `S: Receive --> Note: check` is an error unless `Note` is a
 lane; names such as `Step 1: check` or `手順: 確認` stay names.
 
@@ -428,7 +457,7 @@ C+S+L: Joint review --> L: Finish contract
   last (in the order of the lanes, whatever the order written). Its home is the lane
   written first; its id is `S:Name`.
 - It is written with all its lanes **every time** it is named: in an arrow, a list, a
-  `note`, a `mark`, a `link` and the rules of `suiren policy`. The order of the lanes
+  `note`, a `mark` and a `link`. The order of the lanes
   does not matter: `S+L+C: Name` and `L+S+C: Name` are the same step, before or after
   each other.
 - The same name with only some of its lanes (`C: Name`, or `S+L: Name`) is an error that
@@ -529,6 +558,63 @@ steps (DD-079):
 - The number is not part of the name: references, links, renaming, and `suiren check`
   are as before. The description for screen readers and the tags of connectors in the
   screen mode name a step with its number.
+
+## Ids of Steps
+
+A step is found by its lane and its name, so a new name makes it a new step. A line `ids`
+gives the steps of a text numbers that stay (DD-130). It is an offer, not the usual way to
+write: names stay that, and a text without the line means what it always meant.
+
+```
+swimlane
+S = Sales
+W = Warehouse
+ids 3
+
+S@1: Receive --> S@2: <In stock?>
+@2 --Yes--> W@3: Ship
+@2 --No--> S: Decline
+note @3 = Before noon
+```
+
+- **`ids`**, alone on a line after the first line and before the first step, once. The
+  number behind it (`ids 3`) is the highest id ever given, so that the id of a step that
+  was deleted is not given again; it may be left out. The check notes a number that is lower
+  than an id in the text (`low-ids-line`).
+- **`LANE@5: Name`** is the id and the name; `S+W@5: Name` for a step across lanes, shapes as
+  always (`S@2: <In stock?>`). **`@5: Name`** takes the lane over from the step before it, as
+  a bare name does. **`@5`** alone is the step, wherever a step may stand: in statements and
+  lists, and after `note`, `mark`, and `link`. A name without a lane after `@5` is in the lane
+  of `@5`.
+- `@5` stands for the lane, the shape, and the name of the first place in the file that
+  writes the id with a name. That place may come later in the file.
+- **An id is a number** of 1 to 6 digits without a leading zero, with no space around the
+  `@` (`＠` is read as `@`). A word is an error: it would go stale with the name.
+- An id is never drawn: the drawing is the same, byte for byte, as without ids. It is not
+  the number that [`swimlane numbered`](#step-numbers) draws.
+- A step may do without an id (`Decline` above; the check notes it, `missing-id`). `S: Receive`
+  is the same step as `S@1: Receive`.
+- The command `suiren ids` writes the numbers and takes them away again
+  ([GUIDE.md](GUIDE.md#ids-of-steps)). A person may write them too: the next number is one
+  more than the highest on the `ids` line and in the text.
+- An id belongs to one text. The same number in two files means nothing.
+
+What is refused:
+
+| Written | Why |
+|---|---|
+| `@99`, and no place gives it a name | The message says which ids there are |
+| `S@5: Receive` and `S@5: Take`, or `W@5: Receive` | One id, two steps: a rename not finished, or a number given twice. The message names both lines |
+| `S@5: Receive` and `S@9: Receive` | One step, two ids |
+| `S: @5` | It reads like the step with the id 5: write `@5` alone. A name that begins with `@` needs an id before the colon, `S@7: @5` |
+| `S@5` without a name | Write `@5`, or the name too |
+| `S@pay: Pay`, `@pay`, `@05`, `S @5: Pay` | Not an id |
+| `@5` or `S@5: Receive` at the start of a line, without an `ids` line above | The message names the missing line. In the middle of a line, or on the line that goes on after an arrow, it is a name, as it was before there were ids |
+| `ids` twice, or below a step | |
+
+**What is not caught**: a wrong number that another step has. `@12` for `@21` is a valid text
+with another arrow. Where that matters, write the name with the id (`S@21: Invoice`), which is
+checked.
 
 ## Emphasis
 

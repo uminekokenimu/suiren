@@ -2,7 +2,8 @@
 
 **Status**: Current. Decided 2026-11-26 on the three parts of
 [DD-054](DD-054-ai-collaboration-and-control.md) that were still open (A6, B4, B5):
-they are not features of suiren, along the line below.
+they are not features of suiren, along the line below. Counting the ways of a diagram
+and checking rules on it are no longer part of what suiren covers (DD-135).
 
 **Question**: DD-054 listed ways in which suiren could help develop systems with AI and
 control what AI agents do. A1, A2, A4, A5, B2, and the JSON of A3 are built (DD-065,

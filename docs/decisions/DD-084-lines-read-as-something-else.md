@@ -18,7 +18,7 @@ DD-083's warnings did not catch the second and third rows: the text is no name a
 all but the label of an arrow, or the definition of a lane.
 
 **Decision**: The parser reads every source as before (DD-065): a diagram that drew
-yesterday draws today. All three become warnings of the check (`check.ts`); the parser
+yesterday draws today. The first three become warnings of the check (`check.ts`); the parser
 changes only one message, on a path that already fails.
 
 1. **A lane named like the rest of an arrow: warning `looks-like-arrow`**: a lane whose
@@ -76,6 +76,22 @@ three rows join its table of mistakes: `C: (Order) -- S: Pick --> W: ((Ship))` (
 warning `looks-like-step`, `<--` too), `C: (Order) --> S` (`looks-like-lane`), and
 the line of a sequence diagram, `C -> S: Order` (an error since DD-083; `C => S:
 Order` too). It stays under its budget of 15,000 characters (14,919).
+
+4. **An arrow behind a `#`: note, new kind `arrow-in-comment`** (added 2026-12-25): of
+   `A: Ticket # 42 --> B: Fix` only `Ticket` is drawn, since a `#` between spaces begins a
+   comment. Noted is a comment that stands after content on its line and holds an arrow,
+   in any form the parser reads; a line without a head (`---`) counts only between two
+   texts, since `# --- the end ---` is a rule drawn with dashes. A line that is a comment from its
+   start is never noted: that is how a statement is switched off. Every kind of line
+   counts, titles, phases, and definitions too, whose text is cut in the same way. The note
+   is at the `#`, quotes what is not read, and says how `#` stays (`#42`) and where a comment
+   that is meant goes (a line of its own). The fix takes the blanks after the `#` out, and is
+   offered only where that gives an arrow back, the step before the `#` is written nowhere
+   else (its name changes with the fix), the line does not go on with the next one, and
+   no warning is new. It is never `preferred`, since the comment may be one. A note and no
+   warning, unlike the three above: the text is a valid comment, and one that mentions an
+   arrow (`# was --> C: Bill`) must not fail a build. None of the samples and of the diagrams in
+   the documents gets it (55 texts that parse, held by a test).
 
 **Measured** (before the rules were settled): on the 40 samples in
 `examples/**/*.swim` and the 24 `swimlane` blocks of `docs/COOKBOOK.md`, `README.md`,

@@ -1,7 +1,8 @@
 # DD-055: Keeping the Previews in Step with the Editor
 
 **Status**: Current. In the Markdown preview a zoomed diagram's anchors are placed again
-by the preview script (DD-094).
+by the preview script (DD-094). Of the functions of `anchors.ts` the package exports only
+`lineAnchors` since DD-134; the others stay in the module for the previews.
 
 **Question**: While writing a diagram in VS Code, does the preview show the part being
 written? The scroll sync of an earlier prototype syncs two panes

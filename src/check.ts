@@ -10,13 +10,18 @@
  * leaves (DD-085). Three lines of other notations are read as something else
  * entirely (DD-084): "C => S: Order" defines a lane, a step between two
  * arrows becomes the label of one, and a lane's alias after an arrow is the
- * name of a step.
+ * name of a step. An arrow in a comment after content is noted as well: the
+ * "#" of "Ticket # 42 --> B: Fix" hides the rest of the statement.
  */
 
-import type { Locale } from "./accessibility.js";
-import { arrowsIn, locate, parse } from "./parser.js";
-import type { NodeMention, NodeType, ParseResult, SourceEdit } from "./types.js";
-import { localeError, stated } from "./options.js";
+import type { Locale, NodeMention, NodeType, ParseResult, SourceEdit } from "./types.js";
+import { arrowInComment, arrowsIn, parse, readSource } from "./parser.js";
+import type { BrokenArrow, SourceReading, WrittenRef } from "./parser.js";
+import { idEdits } from "./ids.js";
+import { suggestLaneSwap, swappedLanes } from "./laneswap.js";
+import type { LaneSwap } from "./laneswap.js";
+import type { LayoutOptions } from "./metrics.js";
+import { inLanguage, laneSwapOptions, stated } from "./options.js";
 import { applyEdits, sourceLines } from "./utils.js";
 
 /** Kind of a finding. */
@@ -33,10 +38,15 @@ export type CheckKind =
   | "looks-like-shape"
   | "looks-like-lane"
   | "looks-like-step"
+  | "unindented-line"
+  | "arrow-in-comment"
   | "unlabeled-branch"
   | "single-branch"
   | "closed-loop"
-  | "repeated-answer";
+  | "repeated-answer"
+  | "missing-id"
+  | "low-ids-line"
+  | "lane-swap";
 
 /** One finding of {@link checkDiagram}. */
 export interface CheckFinding {
@@ -121,6 +131,13 @@ export interface CheckOptions {
    * written, and the kinds are the same in every language
    */
   readonly locale?: Locale;
+  /**
+   * Also look for the swap of two neighbouring lanes that leaves the fewest
+   * crossings of arrows (`lane-swap`, DD-132; default false): `true`, or the
+   * layout options that the diagram is drawn with. It takes trial drawings,
+   * at most one less than there are lanes; without it the check draws nothing
+   */
+  readonly laneSwap?: boolean | LayoutOptions;
 }
 
 /** A shape of another notation in a step's name, from {@link otherShape} */
@@ -143,74 +160,10 @@ type ArrowOr = "arrow" | "line" | null;
  * The words of the check in one language (DD-106): every finding and every
  * title of a fix has a text in each, so that no message is added in one alone
  */
-interface CheckWording {
-  /** A step named in a finding */
-  readonly step: (label: string, lane: string) => string;
-  /** Names of steps or phases, as one text */
-  readonly names: (names: readonly string[]) => string;
+const EN = {
+  step: (label: string, lane: string) => `'${label}' in lane ${lane}`,
+  names: (names: readonly string[]) => names.map((n) => `'${n}'`).join(" and "),
   /** Each shape, as a finding names it */
-  readonly shape: Readonly<Record<NodeType, string>>;
-  readonly similarNames: (names: string, lane: string, width: boolean, count: number) => string;
-  /** How names that look the same differ: in width, spaces, or case, or in characters that look the same */
-  readonly differ: (width: boolean) => string;
-  readonly variantNames: (names: string, lane: string, count: number) => string;
-  readonly arrowLane: (alias: string, name: string, written: string, to: string, rest: string) => string;
-  readonly emptyLane: (alias: string, name: string) => string;
-  readonly emptyPhase: (name: string, below: boolean) => string;
-  readonly similarPhases: (names: string, width: boolean, count: number) => string;
-  readonly arrowAfterKana: (step: string) => string;
-  readonly backArrow: (step: string, arrow: string, turned: string) => string;
-  readonly otherArrow: (step: string, arrow: string, nearest: string, or: ArrowOr) => string;
-  readonly pipeLabel: (step: string, label: string) => string;
-  readonly wideAlias: (step: string, alias: string) => string;
-  readonly laneNamed: (step: string, lane: string, name: string) => string;
-  readonly wideShape: (step: string, shape: string, written: string) => string;
-  readonly otherShape: (step: string, found: OtherShape) => string;
-  /** A name that ends in a comma or a semicolon (DD-116): `mark` as written, `name` without it */
-  readonly trailingMark: (step: string, mark: string, name: string) => string;
-  /** An arrow labeled like a step that has heads at both ends: `back` and `on` are the two arrows to write */
-  readonly stepLabelBoth: (from: string, to: string, label: string, back: string, on: string) => string;
-  /** An arrow labeled like a step with a head at one end: `dash` is no arrow, `written` the line to write */
-  readonly stepLabelOne: (from: string, to: string, label: string, dash: string, written: string) => string;
-  readonly singleBranch: (label: string, lane: string) => string;
-  /**
-   * Arrows of one decision whose answers are one (DD-109): its name and
-   * lane, the answers as written, how many arrows, and the steps they lead
-   * to, named; `one` when they all lead to one step
-   */
-  readonly repeatedAnswer: (label: string, lane: string, answers: readonly string[], count: number, to: readonly string[], one: boolean) => string;
-  readonly unlabeledBranch: (from: string, fromLane: string, to: string) => string;
-  /** The first steps of a loop, each named, and how many more it has */
-  readonly closedLoop: (steps: readonly string[], more: number) => string;
-  /** `where` from {@link CheckWording.where} */
-  readonly noWayIn: (where: string) => string;
-  readonly noWayOut: (where: string) => string;
-  /** A loose end with its lane's name */
-  readonly where: (label: string, lane: string, laneName: string) => string;
-  readonly decisionNoWayOut: (label: string, lane: string) => string;
-  /** The titles of the fixes */
-  readonly fix: {
-    readonly spelling: (name: string, line: number) => string;
-    readonly removeLane: (alias: string, name: string) => string;
-    readonly removePhase: (name: string) => string;
-    readonly turnArrow: (turned: string) => string;
-    readonly nearestArrow: (nearest: string, other: string) => string;
-    readonly spaceBeforeArrow: string;
-    readonly labelInArrow: (label: string) => string;
-    readonly halfWidthAlias: (alias: string) => string;
-    readonly halfWidthBrackets: (written: string) => string;
-    readonly writeShape: (written: string) => string;
-    readonly stepBetween: (head: string, name: string) => string;
-    readonly mark: (label: string, end: boolean, written: string) => string;
-    readonly oneAnswer: (answer: string) => string;
-    readonly removeMark: (mark: string) => string;
-    readonly writeList: (count: number) => string;
-  };
-}
-
-const EN: CheckWording = {
-  step: (label, lane) => `'${label}' in lane ${lane}`,
-  names: (names) => names.map((n) => `'${n}'`).join(" and "),
   shape: {
     normal: "a plain step",
     decision: "a decision",
@@ -223,27 +176,31 @@ const EN: CheckWording = {
     timer: "a timer",
     message: "a message",
   },
-  similarNames: (names, lane, width, count) => `${names} in lane ${lane} differ only in ${EN.differ(width)}, so they are ${count} separate steps`,
-  differ: (width) => (width ? "character width, spaces, or case" : "characters that look the same (an invisible character, another dash, or a letter of another script)"),
-  variantNames: (names, lane, count) => `${names} in lane ${lane} look like one name spelled ${count === 2 ? "two" : "several"} ways, and are ${count} separate steps`,
-  arrowLane: (alias, name, written, to, rest) =>
+  similarNames: (names: string, lane: string, width: boolean, count: number): string =>
+    `${names} in lane ${lane} differ only in ${EN.differ(width)}, so they are ${count} separate steps`,
+  /** How names that look the same differ: in width, spaces, or case, or in characters that look the same */
+  differ: (width: boolean): string =>
+    width ? "character width, spaces, or case" : "characters that look the same (an invisible character, another dash, or a letter of another script)",
+  variantNames: (names: string, lane: string, count: number) =>
+    `${names} in lane ${lane} look like one name spelled ${count === 2 ? "two" : "several"} ways, and are ${count} separate steps`,
+  arrowLane: (alias: string, name: string, written: string, to: string, rest: string) =>
     `Lane ${alias} ('${name}') is a line with '=${written}' read as the definition of a lane: '=${written}' is no arrow. A step is written ${alias}: Name, and an arrow is --> between two steps: ${alias}: Name --> ${to}: ${rest || "Name"}`,
-  emptyLane: (alias, name) => `Lane ${alias} (${name}) has no steps`,
-  emptyPhase: (name, below) =>
+  emptyLane: (alias: string, name: string) => `Lane ${alias} (${name}) has no steps`,
+  emptyPhase: (name: string, below: boolean) =>
     below
       ? `Phase '${name}' has no steps, and is not drawn: the steps below its line belong to the phases under which they are first written (a step written alone on a line belongs to the phase above that line)`
       : `Phase '${name}' has no steps, and is not drawn`,
-  similarPhases: (names, width, count) => `Phases ${names} differ only in ${EN.differ(width)}, so they are ${count} separate phases`,
-  arrowAfterKana: (step) => `${step} is one step: an arrow typed in full width right after kana is read as part of the name; put a space before it`,
-  backArrow: (step, arrow, turned) => `${step} is one step: an arrow is written from the step it leaves, so '${arrow}' is none; write ${turned}`,
-  otherArrow: (step, arrow, nearest, or) =>
+  similarPhases: (names: string, width: boolean, count: number): string => `Phases ${names} differ only in ${EN.differ(width)}, so they are ${count} separate phases`,
+  arrowAfterKana: (step: string) => `${step} is one step: an arrow typed in full width right after kana is read as part of the name; put a space before it`,
+  backArrow: (step: string, arrow: string, turned: string) => `${step} is one step: an arrow is written from the step it leaves, so '${arrow}' is none; write ${turned}`,
+  otherArrow: (step: string, arrow: string, nearest: string, or: ArrowOr) =>
     `${step} is one step: '${arrow}' is no arrow; write ${nearest}${or === "arrow" ? ", or --> for an arrow" : or === "line" ? ", or --- for a line without a head" : ""}`,
-  pipeLabel: (step, label) => `${step} is a step, not a label: write the label inside the arrow, --${label}-->`,
-  wideAlias: (step, alias) => `${step} names no lane: write the alias in half width, ${alias}:`,
-  laneNamed: (step, lane, name) =>
+  pipeLabel: (step: string, label: string) => `${step} is a step, not a label: write the label inside the arrow, --${label}-->`,
+  wideAlias: (step: string, alias: string) => `${step} names no lane: write the alias in half width, ${alias}:`,
+  laneNamed: (step: string, lane: string, name: string) =>
     `${step} is a step of lane ${lane} named like lane ${name}: written without a lane, a step takes the lane before it; a step of lane ${name} is written ${name}: Name`,
-  wideShape: (step, shape, written) => `${step} is a plain step: for ${shape} write ${written} with half-width brackets`,
-  otherShape: (step, found) => {
+  wideShape: (step: string, shape: string, written: string) => `${step} is a plain step: for ${shape} write ${written} with half-width brackets`,
+  otherShape: (step: string, found: OtherShape): string => {
     switch (found.form) {
       case "bracketed":
         return `${step} is ${EN.shape[found.shape]} named with its brackets: write ${found.written}`;
@@ -257,47 +214,87 @@ const EN: CheckWording = {
         return `${step} is one plain step named with Mermaid's id '${found.id}': a step is written without an id, as ${EN.shape[found.shape]}: ${found.written}`;
     }
   },
-  trailingMark: (step, mark, name) =>
+  /** A name that ends in a comma or a semicolon (DD-116): `mark` as written, `name` without it */
+  trailingMark: (step: string, mark: string, name: string) =>
     `${step} ends in '${mark}', which is part of its name: steps are not separated by commas (a list has one member per line); write ${name}`,
-  stepLabelBoth: (from, to, label, back, on) =>
+  /** An arrow labeled like a step that has heads at both ends: `back` and `on` are the two arrows to write */
+  stepLabelBoth: (from: string, to: string, label: string, back: string, on: string) =>
     `The arrow from ${from} to ${to} is labeled '${label}', which reads like a step: arrows are written from the step they leave, so write ${back} and ${on}`,
-  stepLabelOne: (from, to, label, dash, written) =>
+  /** An arrow labeled like a step with a head at one end: `dash` is no arrow, `written` the line to write */
+  stepLabelOne: (from: string, to: string, label: string, dash: string, written: string) =>
     `The arrow from ${from} to ${to} is labeled '${label}', which reads like a step: '${dash}' before it is no arrow of its own; write ${written}, or --- for a line without a head`,
-  singleBranch: (label, lane) =>
+  /**
+   * A line in the first column that goes on with a statement (DD-128): the end
+   * of the line above and the line itself, as written. By their text, since a
+   * block of a Markdown file has other line numbers than its file
+   */
+  unindented: (above: string, line: string) =>
+    `The line '${line}' is not indented and goes on with the line above, which ends with an arrow ('${above}'): indent this line if that is meant, or finish the line above (write the step its arrow leads to, or take the arrow off)`,
+  /** A comment after content that holds an arrow (DD-084): the comment, and its "#" written against the next word */
+  arrowInComment: (comment: string, joined: string) =>
+    `'${comment}' is not read: '#' between spaces begins a comment, and this one holds an arrow. To keep '#' in the text, write it against the next word: '${joined}'; if a comment is meant, put it on a line of its own`,
+  singleBranch: (label: string, lane: string) =>
     `Decision '${label}' in lane ${lane} has one arrow out: a decision has an arrow for each answer (--yes--> and --no-->); a step with one way on is written as a plain step, without < >`,
-  unlabeledBranch: (from, fromLane, to) => `The arrow from decision '${from}' in lane ${fromLane} to ${to} has no label; write the answer inside the arrow (--yes-->)`,
-  repeatedAnswer: (label, lane, answers, count, to, one) => {
+  unlabeledBranch: (from: string, fromLane: string, to: string) =>
+    `The arrow from decision '${from}' in lane ${fromLane} to ${to} has no label; write the answer inside the arrow (--yes-->)`,
+  /**
+   * Arrows of one decision whose answers are one (DD-109): its name and
+   * lane, the answers as written, how many arrows, and the steps they lead
+   * to, named; `one` when they all lead to one step
+   */
+  repeatedAnswer: (label: string, lane: string, answers: readonly string[], count: number, to: readonly string[], one: boolean) => {
     const list = (items: readonly string[]): string => (items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`);
     const said = answers.length === 1 ? `the answer '${answers[0]}'` : `the answers ${list(answers.map((a) => `'${a}'`))}, which differ only in case, width, or spaces`;
-    return `Decision '${label}' in lane ${lane} has ${count} arrows with ${said}, ${one ? `all to ${to[0]}: write the answer one way` : `to ${list(to)}: an answer leads one way, so scenarios and rules cannot tell these apart; give each arrow its own answer`}`;
+    return `Decision '${label}' in lane ${lane} has ${count} arrows with ${said}, ${one ? `all to ${to[0]}: write the answer one way` : `to ${list(to)}: an answer leads one way, so a reader cannot tell these apart; give each arrow its own answer`}`;
   },
-  closedLoop: (steps, more) =>
+  /** The first steps of a loop, each named, and how many more it has */
+  closedLoop: (steps: readonly string[], more: number) =>
     `The steps ${
       more > 0 ? `${steps.join(", ")}, and ${more} more` : steps.length === 3 ? `${steps[0]}, ${steps[1]}, and ${steps[2]}` : steps.join(" and ")
     } lead to each other in a loop that no arrow leaves; add a decision that leaves the loop, or an end`,
-  where: (label, lane, laneName) => `'${label}' in lane ${lane} (${laneName})`,
-  noWayIn: (where) => `Nothing leads to ${where}; mark a start as (Name)`,
-  noWayOut: (where) => `${where[0].toUpperCase()}${where.slice(1)} leads nowhere; mark an end as ((Name))`,
-  decisionNoWayOut: (label, lane) =>
+  /** A loose end with its lane's name */
+  where: (label: string, lane: string, laneName: string) => `'${label}' in lane ${lane} (${laneName})`,
+  /** `where` from {@link CheckWording.where} */
+  noWayIn: (where: string) => `Nothing leads to ${where}; mark a start as (Name)`,
+  noWayOut: (where: string) => `${where[0].toUpperCase()}${where.slice(1)} leads nowhere; mark an end as ((Name))`,
+  decisionNoWayOut: (label: string, lane: string) =>
     `Decision '${label}' in lane ${lane} has no arrow out: a line without a head (---) is no answer; a decision has an arrow for each answer (--yes--> and --no-->)`,
+  /** Steps without an id in a text with ids (DD-130): the first of them, each named, and how many more */
+  missingId: (steps: readonly string[], more: number) =>
+    steps.length + more === 1
+      ? `${steps[0]} has no id: once renamed, it is another step`
+      : `${more > 0 ? `${steps.join(", ")}, and ${more} more` : steps.length === 3 ? `${steps[0]}, ${steps[1]}, and ${steps[2]}` : steps.join(" and ")} have no id: once renamed, each is another step`,
+  /** The number on the `ids` line, and the highest id in the text, above it */
+  lowIdsLine: (line: number, highest: number) =>
+    `The highest id given so far is ${line} on the 'ids' line, and the text has @${highest}: once that step is deleted, its number would be given again; write ids ${highest}`,
+  /** Two neighbouring lanes, by name, whose swap leaves fewer crossings (DD-132) */
+  laneSwap: (first: string, second: string, { crossings, lanesPassed }: Pick<LaneSwap, "crossings" | "lanesPassed">) =>
+    `Swapping the lanes '${first}' and '${second}' leaves ${crossings.after} ${crossings.after === 1 ? "crossing" : "crossings"} of arrows instead of ${crossings.before} (lanes passed by arrows: ${lanesPassed.before} before, ${lanesPassed.after} after)`,
   fix: {
-    spelling: (name, line) => `Write '${name}' everywhere (as on line ${line})`,
-    removeLane: (alias, name) => `Remove lane ${alias} (${name})`,
-    removePhase: (name) => `Remove phase '${name}'`,
-    turnArrow: (turned) => `Write the arrow from the step it leaves: ${turned}`,
-    nearestArrow: (nearest, other) => `Write ${nearest} for '${other}'`,
+    spelling: (name: string, line: number) => `Write '${name}' everywhere (as on line ${line})`,
+    removeLane: (alias: string, name: string) => `Remove lane ${alias} (${name})`,
+    removePhase: (name: string) => `Remove phase '${name}'`,
+    turnArrow: (turned: string) => `Write the arrow from the step it leaves: ${turned}`,
+    nearestArrow: (nearest: string, other: string) => `Write ${nearest} for '${other}'`,
     spaceBeforeArrow: "Put a space before the arrow",
-    labelInArrow: (label) => `Write the label inside the arrow: --${label}-->`,
-    halfWidthAlias: (alias) => `Write the alias in half width: ${alias}:`,
-    halfWidthBrackets: (written) => `Write ${written} with half-width brackets`,
-    writeShape: (written) => `Write ${written}`,
-    stepBetween: (head, name) => `Write the label as a step between two arrows: ${head} ${name} ${head}`,
-    mark: (label, end, written) => `Mark '${label}' as ${end ? "an end" : "a start"}: ${written}`,
-    oneAnswer: (answer) => `Write the answer '${answer}' on every arrow`,
-    removeMark: (mark) => `Take the '${mark}' off the end of the name`,
-    writeList: (count) => `Write the ${count} members as a list, one per line`,
+    labelInArrow: (label: string) => `Write the label inside the arrow: --${label}-->`,
+    halfWidthAlias: (alias: string) => `Write the alias in half width: ${alias}:`,
+    halfWidthBrackets: (written: string) => `Write ${written} with half-width brackets`,
+    writeShape: (written: string) => `Write ${written}`,
+    stepBetween: (head: string, name: string) => `Write the label as a step between two arrows: ${head} ${name} ${head}`,
+    mark: (label: string, end: boolean, written: string) => `Mark '${label}' as ${end ? "an end" : "a start"}: ${written}`,
+    oneAnswer: (answer: string) => `Write the answer '${answer}' on every arrow`,
+    removeMark: (mark: string) => `Take the '${mark}' off the end of the name`,
+    writeList: (count: number) => `Write the ${count} members as a list, one per line`,
+    indent: "Indent the line, which goes on with the one above",
+    joinHash: (joined: string) => `Write '${joined}' as a part of the text`,
+    giveIds: (count: number) => (count === 1 ? "Give the step the next free id" : `Give the ${count} steps the next free ids`),
+    raiseIds: (highest: number) => `Write ids ${highest}`,
+    swapLanes: (first: string, second: string) => `Swap the lanes '${first}' and '${second}'`,
   },
 };
+
+type CheckWording = typeof EN;
 
 const JA: CheckWording = {
   step: (label, lane) => `レーン ${lane} の「${label}」`,
@@ -354,12 +351,16 @@ const JA: CheckWording = {
     `${from}から${to}への矢印のラベル「${label}」は、ステップのように読めます。矢印は出ていく側のステップから書くため、「${back}」と「${on}」を書いてください`,
   stepLabelOne: (from, to, label, dash, written) =>
     `${from}から${to}への矢印のラベル「${label}」は、ステップのように読めます。その前の「${dash}」だけでは矢印になりません。「${written}」と書くか、矢じりのない線なら「---」と書いてください`,
+  unindented: (above, line) =>
+    `行「${line}」は字下げがなく、矢印で終わる上の行「${above}」の続きになっています。続きなら、この行を字下げしてください。別の文なら、上の行を完成させてください（矢印の先のステップを書くか、矢印を削除します）`,
+  arrowInComment: (comment, joined) =>
+    `「${comment}」は読まれません。前後に空白のある「#」から行末まではコメントになり、このコメントには矢印が含まれています。「#」を文字として残すには、次の語との間を空けずに「${joined}」と書いてください。コメントのつもりなら、別の行に書いてください`,
   singleBranch: (label, lane) =>
     `レーン ${lane} の分岐「${label}」から出る矢印は 1 本だけです。分岐には答えごとに矢印を書きます（「--yes-->」と「--no-->」）。先が 1 つしかないステップは、「< >」を付けずに普通のステップとして書いてください`,
   unlabeledBranch: (from, fromLane, to) => `レーン ${fromLane} の分岐「${from}」から${to}への矢印にラベルがありません。答えを矢印の中に書いてください（「--yes-->」）`,
   repeatedAnswer: (label, lane, answers, count, to, one) =>
     `レーン ${lane} の分岐「${label}」から、${answers.length === 1 ? `答え「${answers[0]}」` : `大文字小文字・幅・空白だけが違う答え${answers.map((a) => `「${a}」`).join("、")}`}の矢印が ${count} 本出ています${
-      one ? `（行き先はどれも${to[0]}）。答えは 1 通りに書いてください` : `（行き先は${to.join("、")}）。1 つの答えが指す道は 1 本なので、シナリオやルールでは区別できません。矢印ごとに別の答えを書いてください`
+      one ? `（行き先はどれも${to[0]}）。答えは 1 通りに書いてください` : `（行き先は${to.join("、")}）。1 つの答えが指す道は 1 本なので、読む人には区別できません。矢印ごとに別の答えを書いてください`
     }`,
   closedLoop: (steps, more) =>
     `${steps.length === 2 && more === 0 ? steps.join("と") : steps.join("、")}${more > 0 ? `ほか ${more} 個のステップ` : ""}は、抜け出す矢印のないループで互いにつながっています。ループを抜ける分岐か、終了を加えてください`,
@@ -368,6 +369,11 @@ const JA: CheckWording = {
   noWayOut: (where) => `${where}から、どこへも矢印が出ていません。終了なら「((名前))」と書いてください`,
   decisionNoWayOut: (label, lane) =>
     `レーン ${lane} の分岐「${label}」から出る矢印がありません。矢じりのない線（「---」）は答えになりません。分岐には答えごとに矢印を書きます（「--yes-->」と「--no-->」）`,
+  missingId: (steps, more) =>
+    `${steps.length === 2 && more === 0 ? steps.join("と") : steps.join("、")}${more > 0 ? `ほか ${more} 個のステップ` : ""}に id がありません。名前を変えると、別のステップになります`,
+  lowIdsLine: (line, highest) => `「ids」の行にある最大の id は ${line} ですが、本文に「@${highest}」があります。そのステップを削除すると、同じ番号がもう一度使われてしまいます。「ids ${highest}」と書いてください`,
+  laneSwap: (first, second, { crossings, lanesPassed }) =>
+    `レーン「${first}」と「${second}」を入れ替えると、矢印の交差が ${crossings.before} か所から ${crossings.after} か所に減ります（矢印がまたぐレーンの境目の合計：${lanesPassed.before} → ${lanesPassed.after}）`,
   fix: {
     spelling: (name, line) => `すべて「${name}」と書く（${line} 行目のとおり）`,
     removeLane: (alias, name) => `レーン ${alias}（「${name}」）を削除する`,
@@ -384,18 +390,17 @@ const JA: CheckWording = {
     oneAnswer: (answer) => `どの矢印にも答え「${answer}」と書く`,
     removeMark: (mark) => `名前の末尾の「${mark}」を削除する`,
     writeList: (count) => `${count} 個のメンバーを 1 行に 1 つずつのリストにする`,
+    indent: "上の行の続きとして字下げする",
+    joinHash: (joined) => `「${joined}」と続けて書き、文字として残す`,
+    giveIds: (count) => (count === 1 ? "次の空いている id を付ける" : `${count} 個のステップに、次の空いている id を付ける`),
+    raiseIds: (highest) => `「ids ${highest}」と書く`,
+    swapLanes: (first, second) => `レーン「${first}」と「${second}」を入れ替える`,
   },
 };
 
-/**
- * The words for a language.
- *
- * @throws RangeError for a language other than "en" and "ja"
- */
+/** The words for a language ({@link inLanguage}) */
 function checkWording(locale: Locale = "en"): CheckWording {
-  if (locale === "en") return EN;
-  if (locale === "ja") return JA;
-  throw localeError(locale);
+  return inLanguage(EN, JA, locale);
 }
 
 /**
@@ -494,19 +499,6 @@ function otherShape(label: string, type: string, aliases: ReadonlySet<string> = 
     return { found: { form: "mermaid", id, shape, written }, text: written };
   }
   return null;
-}
-
-/**
- * Whether a list written in place of a step in braces (DD-116) parses and
- * leaves no step in braces between commas: where the same step is written
- * twice, the other place would stay one.
- */
-function listResolves(source: string, edit: SourceEdit, aliases: ReadonlySet<string>): boolean {
-  try {
-    return parse(applyEdits(source, [edit])).nodes.every((n) => otherShape(n.label, n.type, aliases)?.found.form !== "list");
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -642,16 +634,43 @@ function similarPhases(phases: readonly { readonly name: string }[]): string[][]
   return [...groups.values()].filter((names) => names.length > 1);
 }
 
+/** A line of the source for a message, at most 40 characters of it: its end or its beginning */
+function shortened(line: string, end: boolean): string {
+  const chars = Array.from(line.trim());
+  if (chars.length <= 40) return chars.join("");
+  return end ? `…${chars.slice(-39).join("")}` : `${chars.slice(0, 39).join("")}…`;
+}
+
+/**
+ * The "#" of a comment that holds an arrow, written against the word after
+ * it (DD-084), or against the arrow where no word stands before that.
+ */
+function joinedHash(line: string, { hash, arrow }: NonNullable<ReturnType<typeof arrowInComment>>): string {
+  const rest = line.slice(hash + 1, arrow).trim() || line.slice(arrow);
+  return shortened(line[hash] + rest.split(/\s/)[0], false);
+}
+
 /** One arrow of a line, as `arrowsIn` gives it */
 type LineArrow = ReturnType<typeof arrowsIn>[number];
 
 /**
+ * Whether an arrow of a line stands between a step on it and the step
+ * written next: before it on the same line, or at the end of a line that
+ * goes on with it (DD-128).
+ */
+function standsBetween(arrow: LineArrow, m: WrittenRef, next: WrittenRef, broken: readonly BrokenArrow[]): boolean {
+  if (arrow.start < m.endColumn - 1) return false;
+  return arrow.end <= next.column - 1 || broken.some((b) => b.line === m.line && b.start === arrow.start && b.next === next.line);
+}
+
+/**
  * Where an arrow between two steps is written (DD-083): on a line where the
- * two steps stand next to each other, the first arrow between them that
- * `wanted` takes.
+ * two steps stand next to each other, or at the end of a line that goes on
+ * with the second (DD-128), the first arrow between them that `wanted` takes.
  *
  * @param lines - The lines of the source
- * @param mentions - Every place a step is written, from `locate`
+ * @param refs - Every place a step is written, by its name or by its id alone (DD-130)
+ * @param broken - The arrows at the ends of lines that go on
  * @param from - ID of the step the arrow leaves
  * @param to - ID of the step it leads to
  * @param wanted - Whether an arrow of the line is the one looked for
@@ -659,24 +678,20 @@ type LineArrow = ReturnType<typeof arrowsIn>[number];
  */
 function arrowBetween(
   lines: readonly string[],
-  mentions: readonly NodeMention[],
+  refs: readonly WrittenRef[],
+  broken: readonly BrokenArrow[],
   from: string,
   to: string,
   wanted: (arrow: LineArrow, text: string) => boolean
 ): { line: number; column: number; arrow: LineArrow } | undefined {
-  for (const [k, m] of mentions.entries()) {
-    const next = mentions[k + 1];
+  for (const [k, m] of refs.entries()) {
+    const next = refs[k + 1];
     if (m.id !== from || next?.id !== to) continue;
     const text = lines[m.line - 1];
-    const arrow = arrowsIn(text).find((a) => a.start >= m.nameEndColumn - 1 && a.end <= next.column - 1 && wanted(a, text));
+    const arrow = arrowsIn(text).find((a) => standsBetween(a, m, next, broken) && wanted(a, text));
     if (arrow) return { line: m.line, column: arrow.start + 1, arrow };
   }
   return undefined;
-}
-
-/** Where an arrow with a label is written, from {@link arrowBetween} */
-function labeledArrowAt(lines: readonly string[], mentions: readonly NodeMention[], from: string, to: string, label: string): { line: number; column: number; arrow: LineArrow } | undefined {
-  return arrowBetween(lines, mentions, from, to, (a) => a.label === label);
 }
 
 /** One answer on several arrows of a decision, from {@link repeatedAnswers} */
@@ -691,7 +706,7 @@ interface RepeatedAnswer {
  * with a head and a label whose labels are the same name (see
  * {@link sameNameKey}: also in another case, width, or spacing), when they
  * are two ways or more. Arrows with the same label to the same step are one
- * way, as for the scenarios (`waysOut`).
+ * way.
  *
  * @returns The groups, by decision in source order, then by answer
  */
@@ -709,12 +724,6 @@ function repeatedAnswers(result: ParseResult): RepeatedAnswer[] {
     for (const ways of byKey.values()) if (ways.length > 1) groups.push({ decision: node.id, ways });
   }
   return groups;
-}
-
-/** Where the second way of a repeated answer is written, from {@link arrowBetween} */
-function answerAt(lines: readonly string[], mentions: readonly NodeMention[], group: RepeatedAnswer): { line: number; column: number } | undefined {
-  const place = labeledArrowAt(lines, mentions, group.decision, group.ways[1].to, group.ways[1].label);
-  return place ? { line: place.line, column: place.column } : undefined;
 }
 
 /**
@@ -815,6 +824,12 @@ function closedLoops(ids: readonly string[], arrows: readonly { readonly from: s
  * - warning `looks-like-step`: an arrow labeled like a step of a defined lane,
  *   "S: Ship <-- W: Pick --> C: Done" or "S: Receive -- W: Pick --> C: Done"
  *   (DD-084)
+ * - warning `unindented-line`: a line that begins in the first column and goes
+ *   on with a statement whose line ends with an arrow (DD-128): it reads like a
+ *   statement of its own, below one that was cut after its arrow
+ * - note `arrow-in-comment`: a comment after content on its line that holds an
+ *   arrow, "A: Ticket # 42 --> B: Fix" (DD-084); never a line that is a comment
+ *   from its start
  * - note `no-way-in` / `no-way-out`: a step that nothing leads to (not a
  *   start, data store, or document) or that leads nowhere (not an end,
  *   data store, document, or subprocess); a decision whose only lines out
@@ -828,23 +843,63 @@ function closedLoops(ids: readonly string[], arrows: readonly { readonly from: s
  * - note `repeated-answer`: arrows out of a decision with one answer, or
  *   answers that differ only in case, width, or spaces, to different steps
  *   or written two ways (DD-109); arrows that differ only in their line are one
+ * - note `missing-id`: steps without an id in a text with an `ids` line, all in
+ *   one finding, and note `low-ids-line`: a number on that line below the
+ *   highest id of the text (DD-130). Two steps whose names look the same and
+ *   that have two ids are `similar-names`, as they are without ids
+ * - note `lane-swap`, only with the option `laneSwap` (DD-132): two
+ *   neighbouring lanes whose swap leaves fewer crossings of arrows
  *
  * @param source - DSL source text
- * @param options - Language of the findings and the parse errors (DD-106)
+ * @param options - Language of the findings and the parse errors (DD-106), and whether to look for a swap of lanes
  * @returns Findings, warnings first, then in source order
- * @throws SwimlaneProcessingError for parse errors
- * @throws RangeError for a locale other than "en" and "ja"
+ * @throws SwimlaneProcessingError for parse errors, and for a diagram over the `limits` in `laneSwap`
+ * @throws RangeError for a locale other than "en" and "ja", or a wrong `laneSwap`
  */
 export function checkDiagram(source: string, options: CheckOptions = {}): CheckFinding[] {
+  return findingsWithFixes(source, options).map(({ finding }) => finding);
+}
+
+/** A finding with the ways to resolve it, made and tried when they are asked for */
+interface FoundWithFixes {
+  readonly finding: CheckFinding;
+  readonly fixes: () => CheckFix[];
+}
+
+/**
+ * {@link checkDiagram}, each finding with its fixes (DD-070, DD-086): the rule
+ * that finds a mistake hands what it found to the maker of the fix
+ * ({@link fixMakers}), so that nothing is looked for twice, and a finding
+ * whose fixes nobody asks for costs nothing more. Internal: the command
+ * line's `check --json` uses it; the public API is `checkFixes`.
+ *
+ * @internal
+ * @param source - DSL source text
+ * @param options - As for `checkDiagram`
+ * @param asked - The one finding whose fixes are wanted ({@link checkFixes}): then nothing is drawn, and a
+ *   swap of lanes is the one of that finding, by its place
+ * @returns The findings of `checkDiagram(source, options)`, in the same order
+ * @throws SwimlaneProcessingError for parse errors, and for a diagram over the `limits` in `laneSwap`
+ * @throws RangeError for a locale other than "en" and "ja", or a wrong `laneSwap`
+ */
+export function findingsWithFixes(source: string, options: CheckOptions = {}, asked?: CheckFinding): FoundWithFixes[] {
   options = stated(options);
   const w = checkWording(options.locale);
-  const result = parse(source, options);
-  const locations = locate(source);
+  const swapOptions = laneSwapOptions(options.laneSwap);
+  const reading = readSource(source, options);
+  const { result, locations, broken, refs } = reading;
   /** Where a node is first mentioned, for the position of a finding */
   const nodeAt = new Map(locations.nodes.map((n) => [n.id, { line: n.line, column: n.column }]));
   const laneAt = new Map(locations.lanes.map((l) => [l.alias, { line: l.line, column: l.column }]));
   const laneName = new Map(result.lanes.map((l) => [l.alias, l.displayName]));
-  const findings: CheckFinding[] = [];
+  const found: FoundWithFixes[] = [];
+  const fix = fixMakers(source, reading, options.locale);
+  /** Adds a finding; of the fixes proposed for it, those whose source still parses are given */
+  const add = (severity: CheckFinding["severity"]) => (kind: CheckKind, message: string, at: Place | undefined, nodes: readonly string[], fixes: () => CheckFix[] = () => []): void => {
+    // Of the place only what a finding declares: a rule may pass one that holds more
+    found.push({ finding: { severity, kind, message, ...(at && { line: at.line, column: at.column }), nodes }, fixes: () => fixes().filter(({ edits }) => fix.tried(edits) !== null) });
+  };
+  const [warn, note] = [add("warning"), add("note")];
 
   /**
    * Steps of one lane under one key, in source order; a step across lanes
@@ -870,13 +925,7 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
   const quoted = (nodes: typeof result.nodes): string => w.names(nodes.map((n) => n.label));
   for (const { lane, nodes } of grouped(lookAlikeKey)) {
     const width = new Set(nodes.map((n) => sameNameKey(n.label))).size === 1;
-    findings.push({
-      severity: "warning",
-      kind: "similar-names",
-      message: w.similarNames(quoted(nodes), lane, width, nodes.length),
-      ...nodeAt.get(nodes[1].id),
-      nodes: nodes.map((n) => n.id),
-    });
+    warn("similar-names", w.similarNames(quoted(nodes), lane, width, nodes.length), nodeAt.get(nodes[1].id), nodes.map((n) => n.id), () => fix.oneName(nodes, true));
   }
   // One name spelled two ways (DD-068): steps that are not already the same to the eye
   const variants = grouped(variantKey).map(({ lane, nodes }) => ({ lane, nodes: nodes.filter((n, i) => nodes.findIndex((o) => lookAlikeKey(o.label) === lookAlikeKey(n.label)) === i) }));
@@ -888,13 +937,7 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
   }
   for (const { lane, nodes } of variants) {
     if (nodes.length < 2) continue;
-    findings.push({
-      severity: "note",
-      kind: "variant-names",
-      message: w.variantNames(quoted(nodes), lane, nodes.length),
-      ...nodeAt.get(nodes[1].id),
-      nodes: nodes.map((n) => n.id),
-    });
+    note("variant-names", w.variantNames(quoted(nodes), lane, nodes.length), nodeAt.get(nodes[1].id), nodes.map((n) => n.id), () => fix.oneName(nodes, false));
   }
 
   const aliases = new Set(result.lanes.map((l) => l.alias));
@@ -903,104 +946,72 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
     const arrow = ARROW_LANE.exec(lane.displayName);
     if (!arrow || !aliases.has(arrow[2])) continue;
     const [, written, to, rest] = arrow;
-    findings.push({
-      severity: "warning",
-      kind: "looks-like-arrow",
-      message: w.arrowLane(lane.alias, lane.displayName, written, to, rest),
-      ...laneAt.get(lane.alias),
-      nodes: [],
-    });
+    warn("looks-like-arrow", w.arrowLane(lane.alias, lane.displayName, written, to, rest), laneAt.get(lane.alias), []);
   }
 
-  for (const lane of result.lanes) {
+  result.lanes.forEach((lane, index) => {
     // A step across lanes is in every lane it covers
-    if (result.nodes.some((n) => n.lane === lane.alias || n.lanes?.includes(lane.alias))) continue;
-    findings.push({
-      severity: "warning",
-      kind: "empty-lane",
-      message: w.emptyLane(lane.alias, lane.displayName),
-      ...laneAt.get(lane.alias),
-      nodes: [],
-    });
-  }
+    if (result.nodes.some((n) => n.lane === lane.alias || n.lanes?.includes(lane.alias))) return;
+    warn("empty-lane", w.emptyLane(lane.alias, lane.displayName), laneAt.get(lane.alias), [], () => fix.withoutLane(index));
+  });
 
   // Phases (DD-075): one that holds no step, and names that look the same
-  const phaseAt = (name: string): { line?: number; column?: number } => {
+  const phaseAt = (name: string): Place | undefined => {
     const first = locations.phases.find((p) => p.name === name);
-    return first ? { line: first.line, column: first.column } : {};
+    return first && { line: first.line, column: first.column };
   };
   for (const phase of result.phases ?? []) {
     if (result.nodes.some((n) => n.phase === phase.name)) continue;
     // The steps written under its lines, which belong to where they are written first
     const lines = locations.phases.map((p, i) => ({ ...p, end: locations.phases[i + 1]?.line ?? Infinity })).filter((p) => p.name === phase.name);
-    const below = new Set(locations.mentions.filter((m) => lines.some((p) => m.line > p.line && m.line < p.end)).map((m) => m.id));
-    findings.push({
-      severity: "warning",
-      kind: "empty-phase",
-      message: w.emptyPhase(phase.name, below.size > 0),
-      ...phaseAt(phase.name),
-      nodes: [...below],
-    });
+    const below = new Set(refs.filter((m) => lines.some((p) => m.line > p.line && m.line < p.end)).map((m) => m.id));
+    warn("empty-phase", w.emptyPhase(phase.name, below.size > 0), phaseAt(phase.name), [...below], () => fix.withoutPhase(phase.name));
   }
   for (const names of similarPhases(result.phases ?? [])) {
     const width = new Set(names.map(sameNameKey)).size === 1;
-    findings.push({
-      severity: "warning",
-      kind: "similar-phases",
-      message: w.similarPhases(w.names(names), width, names.length),
-      ...phaseAt(names[1]),
-      nodes: [],
-    });
+    warn("similar-phases", w.similarPhases(w.names(names), width, names.length), phaseAt(names[1]), [], () => fix.onePhaseName(names));
   }
 
   /** Steps written with their lane somewhere: a name like an alias is then meant (DD-084) */
   const laneWritten = new Set(locations.mentions.filter((m) => m.laneWritten).map((m) => m.id));
+  /** A step named like a lane and written without one (DD-084): its loose end gets no fix of its own */
+  const namedLikeLane = (node: Step): boolean => aliases.has(node.label) && !laneWritten.has(node.id);
   for (const node of result.nodes) {
-    const at = { ...nodeAt.get(node.id), nodes: [node.id] };
+    const looksLike = (what: "arrow" | "label" | "lane" | "shape", message: string, fixes?: () => CheckFix[]): void => warn(`looks-like-${what}`, message, nodeAt.get(node.id), [node.id], fixes);
     const step = w.step(node.label, lanesOf(node));
-    const arrow = [...node.label.matchAll(new RegExp(ARROW_IN_NAME.source, "g"))].find((m) => aliases.has(m[2]));
-    if (arrow) {
+    const arrowsInName = [...node.label.matchAll(new RegExp(ARROW_IN_NAME.source, "g"))].filter((m) => aliases.has(m[2]));
+    if (arrowsInName.length > 0) {
+      const [arrow] = arrowsInName;
       // "ーー＞" is read as an arrow (the parser, DD-065), but not right after kana
       const kana = WIDE_ARROW_AFTER_KANA.test(arrow[1]);
       const nearest = nearestArrow(arrow[1]);
-      // An arrow that points back: the line turned round (DD-083)
-      const turned = `${node.label.slice(arrow.index + arrow[1].length).trim()} ${nearest} ${lanesOf(node)}: ${node.label.slice(0, arrow.index).trim()}`;
       const or: ArrowOr = nearest === "---" ? "arrow" : /^(?:={2,}|\.{2,})$/.test(arrow[1]) ? "line" : null;
-      findings.push({
-        severity: "warning",
-        kind: "looks-like-arrow",
-        message: kana ? w.arrowAfterKana(step) : BACK_ARROW.test(arrow[1]) ? w.backArrow(step, arrow[1], turned) : w.otherArrow(step, arrow[1], nearest, or),
-        ...at,
-      });
+      looksLike(
+        "arrow",
+        kana ? w.arrowAfterKana(step) : BACK_ARROW.test(arrow[1]) ? w.backArrow(step, arrow[1], turnedRound(node, arrow).turned) : w.otherArrow(step, arrow[1], nearest, or),
+        () => fix.arrowsInName(node, arrowsInName)
+      );
     }
     const label = LABEL_IN_PIPES.exec(node.label);
-    if (label) {
-      findings.push({ severity: "warning", kind: "looks-like-label", message: w.pipeLabel(step, label[1].trim()), ...at });
-    }
+    if (label) looksLike("label", w.pipeLabel(step, label[1].trim()), () => fix.labelInArrow(node, label));
     const wide = WIDE_ALIAS.exec(node.label);
-    if (wide && aliases.has(wide[1].normalize("NFKC"))) {
-      findings.push({ severity: "warning", kind: "looks-like-lane", message: w.wideAlias(step, wide[1].normalize("NFKC")), ...at });
-    }
-    if (aliases.has(node.label) && !laneWritten.has(node.id)) {
-      findings.push({
-        severity: "warning",
-        kind: "looks-like-lane",
-        message: w.laneNamed(step, node.lane, node.label),
-        ...at,
-      });
-    }
+    if (wide && aliases.has(wide[1].normalize("NFKC"))) looksLike("lane", w.wideAlias(step, wide[1].normalize("NFKC")), () => fix.halfWidthAlias(node, wide));
+    if (namedLikeLane(node)) looksLike("lane", w.laneNamed(step, node.lane, node.label));
     const meant = node.type === "normal" ? shapeMeant(node.label) : null;
-    if (meant) {
-      findings.push({ severity: "warning", kind: "looks-like-shape", message: w.wideShape(step, w.shape[meant.shape], meant.written), ...at });
-    }
+    if (meant) looksLike("shape", w.wideShape(step, w.shape[meant.shape], meant.written), () => fix.halfWidthBrackets(node, meant.written));
     const other = meant ? null : otherShape(node.label, node.type, aliases);
-    if (other) findings.push({ severity: "warning", kind: "looks-like-shape", message: w.otherShape(step, other.found), ...at });
+    if (other) looksLike("shape", w.otherShape(step, other.found), () => fix.otherShape(node, other, aliases));
     const mark = trailingMark(node.label);
-    if (mark) findings.push({ severity: "warning", kind: "looks-like-shape", message: w.trailingMark(step, mark.mark, mark.name), ...at });
+    if (mark) looksLike("shape", w.trailingMark(step, mark.mark, mark.name), () => fix.withoutMark(node, mark.mark));
   }
 
   const lines = sourceLines(source);
   const nodeById = new Map(result.nodes.map((n) => [n.id, n]));
+  /** How many findings of a source are warnings: an edit that is offered only where it leaves no new one */
+  const warnings = (list: readonly CheckFinding[]): number => list.filter((f) => f.severity === "warning").length;
+  /** Whether the check of the source after an edit passes `wanted`, which gets its findings and the warnings of the source as it is */
+  const checkedAfter = (edit: SourceEdit, wanted: (after: readonly CheckFinding[], before: number) => boolean): boolean =>
+    fix.tried([edit]) !== null && wanted(checkDiagram(applyEdits(source, [edit]), { locale: options.locale }), warnings(found.map((f) => f.finding)));
   // A label that reads like a step (DD-084): "S: Ship <-- W: Pick --> C: Done", "S: Receive -- W: Pick --> C: Done"
   for (const edge of result.edges) {
     const step = edge.label === null ? null : STEP_LABEL.exec(edge.label);
@@ -1008,17 +1019,16 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
     const [from, to] = [nodeById.get(edge.from)!, nodeById.get(edge.to)!];
     const arrow = ARROW_OF[edge.line ?? "solid"];
     const [fromStep, toStep] = [w.step(from.label, lanesOf(from)), w.step(to.label, lanesOf(to))];
-    const place = labeledArrowAt(lines, locations.mentions, edge.from, edge.to, edge.label!);
-    findings.push({
-      severity: "warning",
-      kind: "looks-like-step",
-      message:
-        edge.heads === "both"
-          ? w.stepLabelBoth(fromStep, toStep, edge.label!, `${edge.label} ${arrow} ${lanesOf(from)}: ${from.label}`, `${edge.label} ${arrow} ${lanesOf(to)}: ${to.label}`)
-          : w.stepLabelOne(fromStep, toStep, edge.label!, arrow.slice(0, 2), `${lanesOf(from)}: ${from.label} ${arrow} ${edge.label} ${edge.heads === "none" ? "---" : arrow} ${lanesOf(to)}: ${to.label}`),
-      ...(place ? { line: place.line, column: place.column } : nodeAt.get(edge.from)),
-      nodes: [edge.from, edge.to],
-    });
+    const message =
+      edge.heads === "both"
+        ? w.stepLabelBoth(fromStep, toStep, edge.label!, `${edge.label} ${arrow} ${lanesOf(from)}: ${from.label}`, `${edge.label} ${arrow} ${lanesOf(to)}: ${to.label}`)
+        : w.stepLabelOne(fromStep, toStep, edge.label!, arrow.slice(0, 2), `${lanesOf(from)}: ${from.label} ${arrow} ${edge.label} ${edge.heads === "none" ? "---" : arrow} ${lanesOf(to)}: ${to.label}`);
+    const place = arrowBetween(lines, refs, broken, edge.from, edge.to, (a) => a.label === edge.label);
+    const at = place ? { line: place.line, column: place.column } : nodeAt.get(edge.from)!;
+    // Certainly right only where the finding goes and nothing new is warned about (a step written twice, a name like another)
+    const certain = (edit: SourceEdit): boolean =>
+      checkedAfter(edit, (after, before) => warnings(after) < before && !after.some((f) => f.kind === "looks-like-step" && f.message === message));
+    warn("looks-like-step", message, at, [edge.from, edge.to], () => fix.stepBetween(at, place ? lines[place.line - 1].slice(place.arrow.start, place.arrow.end) : "", certain));
   }
 
   /** The arrows of the flow, one way each whatever their heads: lines without a head are none (DD-085) */
@@ -1034,13 +1044,7 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
   const single = new Set(result.nodes.filter((n) => n.type === "decision" && hasOut.has(n.id) && arrows.filter((e) => e.from === n.id).length === 1).map((n) => n.id));
   for (const id of single) {
     const node = nodeById.get(id)!;
-    findings.push({
-      severity: "note",
-      kind: "single-branch",
-      message: w.singleBranch(node.label, node.lane),
-      ...nodeAt.get(id),
-      nodes: [id],
-    });
+    note("single-branch", w.singleBranch(node.label, node.lane), nodeAt.get(id), [id]);
   }
 
   // A decision's arrow without a label (DD-083): at the line where it is written, when one line holds both steps
@@ -1048,70 +1052,90 @@ export function checkDiagram(source: string, options: CheckOptions = {}): CheckF
     const from = nodeById.get(edge.from)!;
     if (from.type !== "decision" || edge.label !== null || edge.heads === "none" || single.has(from.id)) continue;
     const to = nodeById.get(edge.to)!;
-    findings.push({
-      severity: "note",
-      kind: "unlabeled-branch",
-      message: w.unlabeledBranch(from.label, from.lane, w.step(to.label, lanesOf(to))),
-      ...(arrowBetween(lines, locations.mentions, edge.from, edge.to, (a, text) => a.label === null && !text.slice(a.start, a.end).endsWith("---")) ?? nodeAt.get(edge.from)),
-      nodes: [edge.from, edge.to],
-    });
+    const place = arrowBetween(lines, refs, broken, edge.from, edge.to, (a, text) => a.label === null && !text.slice(a.start, a.end).endsWith("---"));
+    note("unlabeled-branch", w.unlabeledBranch(from.label, from.lane, w.step(to.label, lanesOf(to))), place ?? nodeAt.get(edge.from), [edge.from, edge.to]);
   }
 
   // One answer on several arrows of a decision (DD-109): at the second arrow
-  for (const group of repeatedAnswers(result)) {
-    const decision = nodeById.get(group.decision)!;
-    const to = [...new Set(group.ways.map((way) => way.to))];
-    findings.push({
-      severity: "note",
-      kind: "repeated-answer",
-      message: w.repeatedAnswer(
-        decision.label,
-        decision.lane,
-        [...new Set(group.ways.map((way) => way.label))],
-        group.ways.length,
-        to.map((id) => w.step(nodeById.get(id)!.label, lanesOf(nodeById.get(id)!))),
-        to.length === 1
-      ),
-      ...(answerAt(lines, locations.mentions, group) ?? nodeAt.get(group.decision)),
-      nodes: [group.decision, ...to],
-    });
+  for (const { decision: id, ways } of repeatedAnswers(result)) {
+    const to = [...new Set(ways.map((way) => way.to))];
+    const place = arrowBetween(lines, refs, broken, id, ways[1].to, (a) => a.label === ways[1].label);
+    const decision = nodeById.get(id)!;
+    const at = place ? { line: place.line, column: place.column } : nodeAt.get(id)!;
+    const message = w.repeatedAnswer(
+      decision.label,
+      decision.lane,
+      [...new Set(ways.map((way) => way.label))],
+      ways.length,
+      to.map((step) => w.step(nodeById.get(step)!.label, lanesOf(nodeById.get(step)!))),
+      to.length === 1
+    );
+    // Only answers written two ways to one step
+    note("repeated-answer", message, at, [id, ...to], () => (to.length === 1 ? fix.oneAnswer(id, to[0], ways.map((way) => way.label)) : []));
   }
+
+  // A line in the first column that goes on with the statement above (DD-128)
+  for (const b of broken) {
+    const line = lines[b.next - 1];
+    if (/^\s/.test(line)) continue;
+    const after = refs.findIndex((m) => m.line >= b.next);
+    const message = w.unindented(shortened(lines[b.line - 1].slice(0, b.end), true), shortened(line, false));
+    warn("unindented-line", message, { line: b.next, column: 1 }, [...new Set([refs[after - 1].id, refs[after].id])], () => fix.indented(b.next));
+  }
+
+  // An arrow behind a "#" (DD-084): at the "#", with the step before it
+  const lastOnLine = new Map(refs.map((m) => [m.line, m.id]));
+  lines.forEach((line, i) => {
+    const comment = arrowInComment(line);
+    if (!comment) return;
+    const step = lastOnLine.get(i + 1);
+    const at = { line: i + 1, column: comment.hash + 1 };
+    const joined = joinedHash(line, comment);
+    // Only where it gives an arrow back and nothing new is warned about
+    const givesBack = (edit: SourceEdit): boolean => (fix.tried([edit])?.edges.length ?? 0) > result.edges.length && checkedAfter(edit, (after, before) => warnings(after) <= before);
+    note("arrow-in-comment", w.arrowInComment(shortened(line.slice(comment.hash), false), joined), at, step === undefined ? [] : [step], () => (step === undefined ? [] : fix.joinedHash(step, at, joined, givesBack)));
+  });
 
   // A loop that nothing leaves (DD-085): at the step of the loop written first
   for (const loop of closedLoops(result.nodes.map((n) => n.id), arrows)) {
     const named = loop.slice(0, 3).map((id) => w.step(nodeById.get(id)!.label, lanesOf(nodeById.get(id)!)));
-    findings.push({
-      severity: "note",
-      kind: "closed-loop",
-      message: w.closedLoop(named, loop.length - named.length),
-      ...nodeAt.get(loop[0]),
-      nodes: loop,
-    });
+    note("closed-loop", w.closedLoop(named, loop.length - named.length), nodeAt.get(loop[0]), loop);
   }
 
   for (const node of result.nodes) {
     const where = w.where(node.label, lanesOf(node), (node.lanes ?? [node.lane]).map((l) => laneName.get(l)!).join("+"));
-    if (!hasIn.has(node.id) && !MAY_START.has(node.type)) {
-      findings.push({ severity: "note", kind: "no-way-in", message: w.noWayIn(where), ...nodeAt.get(node.id), nodes: [node.id] });
+    const mark = (end: boolean) => (): CheckFix[] => (node.type === "normal" && !meantAsSyntax(node.label, node.type) && !namedLikeLane(node) ? fix.marked(node, end) : []);
+    if (!hasIn.has(node.id) && !MAY_START.has(node.type)) note("no-way-in", w.noWayIn(where), nodeAt.get(node.id), [node.id], mark(false));
+    if (!hasOut.has(node.id) && !MAY_END.has(node.type)) note("no-way-out", w.noWayOut(where), nodeAt.get(node.id), [node.id], mark(true));
+    // A decision whose lines out all lack a head (DD-092): no answer
+    else if (node.type === "decision" && !arrows.some((e) => e.from === node.id)) note("no-way-out", w.decisionNoWayOut(node.label, node.lane), nodeAt.get(node.id), [node.id]);
+  }
+
+  // A text with ids (DD-130): the steps without one, together at the first of them, and a number on the line that is behind
+  if (locations.ids) {
+    const without = result.nodes.filter((n) => n.idNumber === undefined);
+    if (without.length > 0) {
+      const named = without.slice(0, 3).map((n) => w.step(n.label, lanesOf(n)));
+      note("missing-id", w.missingId(named, without.length - named.length), nodeAt.get(without[0].id), without.map((n) => n.id), () => fix.nextIds(without));
     }
-    if (!hasOut.has(node.id) && !MAY_END.has(node.type)) {
-      findings.push({ severity: "note", kind: "no-way-out", message: w.noWayOut(where), ...nodeAt.get(node.id), nodes: [node.id] });
-    } else if (node.type === "decision" && !arrows.some((e) => e.from === node.id)) {
-      // A decision whose lines out all lack a head (DD-092): no answer, as the scenarios read it (waysOut)
-      findings.push({
-        severity: "note",
-        kind: "no-way-out",
-        message: w.decisionNoWayOut(node.label, node.lane),
-        ...nodeAt.get(node.id),
-        nodes: [node.id],
-      });
-    }
+    const { line, column, endColumn, highest = Infinity } = locations.ids;
+    const last = result.nodes.reduce((max, n) => Math.max(max, n.idNumber ?? 0), 0);
+    if (last > highest) note("low-ids-line", w.lowIdsLine(highest, last), { line, column }, [], () => fix.raisedIds({ line, column, endLine: line, endColumn, text: `ids ${last}` }, last));
+  }
+
+  // The one swap of neighbouring lanes with the fewest crossings (DD-132): it draws, so only when asked for
+  const swap = !asked && swapOptions && suggestLaneSwap(result, swapOptions);
+  if (swap) {
+    const [first, second] = swap.lanes;
+    note("lane-swap", w.laneSwap(laneName.get(first)!, laneName.get(second)!, swap), laneAt.get(first), [], () => fix.swappedLanes(result.lanes.findIndex((l) => l.alias === first)));
+  } else if (asked?.kind === "lane-swap") {
+    note("lane-swap", asked.message, { line: asked.line, column: asked.column }, [], () => fix.swappedLanes(locations.lanes.findIndex((l) => l.line === asked.line && l.column === asked.column)));
   }
 
   const rank = (f: CheckFinding): number => (f.severity === "warning" ? 0 : 1);
-  return findings
+  return found
     .map((f, i) => ({ f, i }))
-    .sort((a, b) => rank(a.f) - rank(b.f) || (a.f.line ?? 0) - (b.f.line ?? 0) || a.i - b.i)
+    .sort((a, b) => rank(a.f.finding) - rank(b.f.finding) || (a.f.finding.line ?? 0) - (b.f.finding.line ?? 0) || a.i - b.i)
     .map(({ f }) => f);
 }
 
@@ -1131,9 +1155,11 @@ function writtenPhase(rest: string): string {
  * round, DD-083), the label inside the arrow, half-width brackets and
  * aliases, the shape of this DSL for one of another notation, the head of an
  * arrow whose label reads like a step (DD-084), a start or
- * end shape for a loose end, the removal
- * of a lane or a phase without steps, and one spelling for phases whose
- * names look the same. A fix is offered only when the edited
+ * end shape for a loose end, two blanks before a line that goes on with the
+ * one above (DD-128), a "#" written against the next word where that gives an
+ * arrow back (DD-084), the removal
+ * of a lane or a phase without steps, one spelling for phases whose
+ * names look the same, and two lanes that change places (DD-132). A fix is offered only when the edited
  * source still parses; a finding may have several fixes (one per
  * spelling), or none. A spelling that makes steps of several phases one
  * is not offered where that leaves a phase without steps (DD-101).
@@ -1143,40 +1169,45 @@ function writtenPhase(rest: string): string {
  * @param options - Language of the titles of the fixes and the parse errors (DD-106)
  * @returns The fixes, the likeliest first
  * @throws SwimlaneProcessingError for parse errors
- * @throws RangeError for a locale other than "en" and "ja"
+ * @throws RangeError for a locale other than "en" and "ja", or a wrong `laneSwap`
  */
 export function checkFixes(source: string, finding: CheckFinding, options: CheckOptions = {}): CheckFix[] {
-  return fixesOf(source, options)(finding);
+  const { kind, line, column, message } = finding;
+  const nodes = JSON.stringify(finding.nodes);
+  // The finding may be a copy (from JSON): the rules run again, and the same one is found by its kind, place, and steps
+  const same = findingsWithFixes(source, options, finding).filter(({ finding: f }) => f.kind === kind && f.line === line && f.column === column && JSON.stringify(f.nodes) === nodes);
+  return (same.find(({ finding: f }) => f.message === message) ?? same[0])?.fixes() ?? [];
+}
+
+/** A place in the source, 1-indexed, as a finding gives it */
+type Place = Pick<CheckFinding, "line" | "column">;
+/** A step of the diagram */
+type Step = ParseResult["nodes"][number];
+
+/** A step's name turned round at an arrow that points back (DD-083): what stands before the arrow, and the statement that says the rest */
+function turnedRound(node: Step, arrow: RegExpExecArray): { before: string; turned: string } {
+  const before = node.label.slice(0, arrow.index).trim();
+  return { before, turned: `${node.label.slice(arrow.index + arrow[1].length).trim()} ${nearestArrow(arrow[1])} ${lanesOf(node)}: ${before}` };
 }
 
 /**
- * {@link checkFixes} for many findings of one source (DD-086): the source is
- * parsed and located once, not once per finding, and each finding then costs
- * only the parses that check its fixes. Internal: the command line's
- * `check --json` uses it; the public API is `checkFixes`.
+ * What makes the fixes of one source (DD-070): a function for each kind of
+ * mistake, which gets what its rule found and gives the edits. Nothing is
+ * prepared before a fix is asked for.
  *
- * @internal
- * @param source - The source the findings were found in
- * @param options - Language of the titles and the parse errors, and of the findings
- * @returns The fixes of one finding of `checkDiagram(source, options)`, exactly as `checkFixes` gives them
- * @throws SwimlaneProcessingError for parse errors
+ * @param source - The source the findings are found in
+ * @param reading - The same source as read
+ * @param locale - Language of the titles
  */
-export function fixesOf(source: string, options: CheckOptions = {}): (finding: CheckFinding) => CheckFix[] {
-  options = stated(options);
-  const w = checkWording(options.locale).fix;
-  const result = parse(source, options);
-  const places = locate(source);
+function fixMakers(source: string, { result, locations: places, broken, refs }: SourceReading, locale: Locale | undefined) {
+  const w = checkWording(locale).fix;
   const lines = sourceLines(source);
-  const nodeOf = new Map(result.nodes.map((n) => [n.id, n]));
-  const aliases = new Set(result.lanes.map((l) => l.alias));
-  const mentionsById = new Map<string, NodeMention[]>();
-  for (const m of places.mentions) {
-    const list = mentionsById.get(m.id);
-    if (list) list.push(m);
-    else mentionsById.set(m.id, [m]);
-  }
   /** Every step is written somewhere: its mentions in the order written */
-  const mentionsOf = (id: string): readonly NodeMention[] => mentionsById.get(id)!;
+  const mentionsOf = ({ id }: Step): NodeMention[] => places.mentions.filter((m) => m.id === id);
+  /** At how many places a step is written, by name or id */
+  const placesOf = (id: string): number => refs.filter((ref) => ref.id === id).length;
+  /** Whether some place writes a step by the id alone (DD-130): it goes with the name, and an edit that makes more of the name than a name would miss it */
+  const byId = ({ id }: Step): boolean => refs.some((ref) => ref.nameless && ref.id === id);
   /** The name as written at a mention, and an edit that replaces it or a part of it */
   const written = (m: NodeMention): string => (lines[m.line - 1] ?? "").slice(m.nameColumn - 1, m.nameEndColumn - 1);
   const inName = (m: NodeMention, from: number, to: number, text: string): SourceEdit => ({ line: m.line, column: m.nameColumn + from, endLine: m.line, endColumn: m.nameColumn + to, text });
@@ -1184,213 +1215,191 @@ export function fixesOf(source: string, options: CheckOptions = {}): (finding: C
   /** An edit that takes a whole line out, with its line end when one follows */
   const withoutLine = (line: number): SourceEdit =>
     line < lines.length ? { line, column: 1, endLine: line + 1, endColumn: 1, text: "" } : { line, column: 1, endLine: line, endColumn: lines[line - 1].length + 1, text: "" };
-  /** A step named like a lane and written without one (DD-084): its loose end is no finding of its own */
-  const namedLikeLane = (id: string, label: string): boolean => aliases.has(label) && mentionsOf(id).every((m) => !m.laneWritten);
+  /** What begins a new line after a mention: the source's line end, and the blanks its line begins with */
+  const newLine = (m: NodeMention): string => (source.includes("\r\n") ? "\r\n" : "\n") + /^\s*/.exec(lines[m.line - 1])![0];
 
+  /** The diagram after edits, or null where the source does not parse any more */
+  const tried = (edits: readonly SourceEdit[]): ParseResult | null => {
+    try {
+      return parse(applyEdits(source, edits));
+    } catch {
+      return null;
+    }
+  };
   /** Whether edits leave a phase without steps that had some (DD-101) */
   const emptiesPhase = (edits: readonly SourceEdit[]): boolean => {
-    let after: ReturnType<typeof parse>;
-    try {
-      after = parse(applyEdits(source, edits));
-    } catch {
-      return false;
-    }
-    const held = new Set(after.nodes.map((n) => n.phase));
-    return result.nodes.some((n) => n.phase !== undefined && !held.has(n.phase));
+    const after = tried(edits);
+    const held = new Set(after?.nodes.map((n) => n.phase));
+    return after !== null && result.nodes.some((n) => n.phase !== undefined && !held.has(n.phase));
   };
 
-  return (finding) => {
-    const nodes = finding.nodes.map((id) => nodeOf.get(id));
-    if (nodes.some((n) => n === undefined)) return [];
-    const [node] = nodes as NonNullable<(typeof nodes)[number]>[];
-    const fixes: CheckFix[] = [];
-    /** The phase whose line the finding points to */
-    const phaseHere = places.phases.find((p) => p.line === finding.line && p.column === finding.column)?.name;
+  /**
+   * The arrow of a name that points back turned round (DD-083), only where
+   * that is certainly right: the one arrow of a step written once, last on
+   * its line, whose rest is one step; the arrow goes on a line of its own below
+   */
+  const turnedArrow = (node: Step, arrows: readonly RegExpExecArray[]): CheckFix[] => {
+    const [m] = mentionsOf(node);
+    if (arrows.length !== 1 || placesOf(node.id) !== 1 || !/^\s*(?:[#＃](?:\s.*)?)?$/.test(lines[m.line - 1].slice(m.nameEndColumn - 1))) return [];
+    const { before, turned } = turnedRound(node, arrows[0]);
+    const edits = [wholeName(m, `${before}${newLine(m)}${turned}`)];
+    // At most the one turned round is new (it may be there already); inside a list, the members' arrows would be too.
+    // The arrows as they were have the step under its own name
+    const renamed = (id: string): string => (id === node.id ? `${node.lane}:${before}` : id);
+    const known = new Set(result.edges.map((e) => `${renamed(e.from)}>${renamed(e.to)}`));
+    const fixed = tried(edits);
+    return fixed && fixed.edges.filter((e) => !known.has(`${e.from}>${e.to}`)).length <= 1 ? [{ title: w.turnArrow(turned), edits, preferred: true }] : [];
+  };
 
-    if (finding.kind === "similar-names" || finding.kind === "variant-names") {
-      // One fix per spelling: every other spelling becomes this one
-      const counts = finding.nodes.map((id) => mentionsOf(id).length);
+  return {
+    tried,
+
+    /** One fix per spelling of steps whose names look the same: every other spelling becomes this one */
+    oneName(nodes: readonly Step[], sameToTheEye: boolean): CheckFix[] {
+      const counts = nodes.map((n) => placesOf(n.id));
       const most = Math.max(...counts);
-      finding.nodes.forEach((id, i) => {
-        const kept = nodeOf.get(id)!;
-        const edits = finding.nodes.filter((other) => other !== id).flatMap((other) => mentionsOf(other).map((m) => wholeName(m, kept.label)));
-        // The spelling written most often is very likely the one meant
-        const preferred = finding.kind === "similar-names" && counts[i] === most && counts.filter((c) => c === most).length === 1;
-        // Steps of several phases become one, of the phase where it is written first: not where that empties a phase
-        if (new Set(nodes.map((n) => n!.phase)).size > 1 && emptiesPhase(edits)) return;
-        fixes.push({ title: w.spelling(kept.label, mentionsOf(id)[0].line), edits, ...(preferred ? { preferred: true as const } : {}) });
-      });
-      fixes.sort((a, b) => Number(b.preferred ?? false) - Number(a.preferred ?? false));
-    } else if (finding.kind === "empty-lane") {
-      const index = places.lanes.findIndex((l) => l.line === finding.line && l.column === finding.column);
-      if (index >= 0) {
-        const { line } = places.lanes[index];
-        const lane = result.lanes[index];
-        // With its place in the line of its group (DD-076): the alias and a comma, or the line of a group of this lane alone
-        const edits = [withoutLine(line)];
-        for (const group of places.groups) {
-          const k = group.lanes.findIndex((l) => l.alias === lane.alias);
-          if (k < 0) continue;
-          if (group.lanes.length === 1) {
-            edits.push(withoutLine(group.line));
-            continue;
-          }
-          const end = (at: number): number => group.lanes[at].column + group.lanes[at].alias.length;
-          const [column, endColumn] = k + 1 < group.lanes.length ? [group.lanes[k].column, group.lanes[k + 1].column] : [end(k - 1), end(k)];
-          edits.push({ line: group.line, column, endLine: group.line, endColumn, text: "" });
+      const phases = new Set(nodes.map((n) => n.phase)).size;
+      return nodes
+        .flatMap((kept, i): CheckFix[] => {
+          const edits = nodes.filter((other) => other !== kept).flatMap((other) => mentionsOf(other).map((m) => wholeName(m, kept.label)));
+          // The spelling written most often is very likely the one meant
+          const preferred = sameToTheEye && counts[i] === most && counts.filter((c) => c === most).length === 1;
+          // Steps of several phases become one, of the phase where it is written first: not where that empties a phase
+          if (phases > 1 && emptiesPhase(edits)) return [];
+          return [{ title: w.spelling(kept.label, mentionsOf(kept)[0].line), edits, ...(preferred ? { preferred: true as const } : {}) }];
+        })
+        .sort((a, b) => Number(b.preferred ?? false) - Number(a.preferred ?? false));
+    },
+
+    /** The lane out, with its place in the line of its group (DD-076): the alias and a comma, or the line of a group of this lane alone */
+    withoutLane(index: number): CheckFix[] {
+      const { alias, displayName } = result.lanes[index];
+      const edits = [withoutLine(places.lanes[index].line)];
+      for (const group of places.groups) {
+        const k = group.lanes.findIndex((l) => l.alias === alias);
+        if (k < 0) continue;
+        if (group.lanes.length === 1) {
+          edits.push(withoutLine(group.line));
+          continue;
         }
-        fixes.push({ title: w.removeLane(lane.alias, lane.displayName), edits });
+        const end = (at: number): number => group.lanes[at].column + group.lanes[at].alias.length;
+        const [column, endColumn] = k + 1 < group.lanes.length ? [group.lanes[k].column, group.lanes[k + 1].column] : [end(k - 1), end(k)];
+        edits.push({ line: group.line, column, endLine: group.line, endColumn, text: "" });
       }
-    } else if (finding.kind === "empty-phase" && phaseHere !== undefined) {
-      // Every line of the phase: it may be written several times
-      fixes.push({ title: w.removePhase(phaseHere), edits: places.phases.filter((p) => p.name === phaseHere).map((p) => withoutLine(p.line)) });
-    } else if (finding.kind === "similar-phases" && phaseHere !== undefined) {
-      // One fix per spelling: the lines of the others take it
-      const names = similarPhases(result.phases ?? []).find((group) => group.includes(phaseHere)) ?? [];
-      for (const kept of names) {
-        const edits = places.phases
+      return [{ title: w.removeLane(alias, displayName), edits }];
+    },
+
+    /** Every line of a phase out: it may be written several times */
+    withoutPhase: (name: string): CheckFix[] => [{ title: w.removePhase(name), edits: places.phases.filter((p) => p.name === name).map((p) => withoutLine(p.line)) }],
+
+    /** One fix per spelling of phases whose names look the same: the lines of the others take it */
+    onePhaseName: (names: readonly string[]): CheckFix[] =>
+      names.map((kept) => ({
+        title: w.spelling(kept, places.phases.find((p) => p.name === kept)!.line),
+        edits: places.phases
           .filter((p) => p.name !== kept && names.includes(p.name))
           .map((p): SourceEdit => {
             // The name as written: from the first character after "phase" to the end of the line's content
             const text = lines[p.line - 1];
             const start = p.column - 1 + "phase".length + (/^\s*/.exec(text.slice(p.column - 1 + "phase".length))?.[0].length ?? 0);
             return { line: p.line, column: start + 1, endLine: p.line, endColumn: start + 1 + writtenPhase(text.slice(start)).length, text: kept };
-          });
-        fixes.push({ title: w.spelling(kept, places.phases.find((p) => p.name === kept)!.line), edits });
-      }
-    } else if (finding.kind === "looks-like-arrow" && finding.nodes.length > 0) {
-      const arrows = [...node.label.matchAll(new RegExp(ARROW_IN_NAME.source, "g"))].filter((a) => aliases.has(a[2]));
-      const mentions = mentionsOf(node.id);
-      const back = arrows.filter((a) => BACK_ARROW.test(a[1]));
-      if (back.length > 0) {
-        // An arrow that points back (DD-083) is turned round only where that is certainly right: the one arrow of
-        // a step written once, last on its line, whose rest is one step; the arrow goes on a line of its own below
-        const [m] = mentions;
-        const line = lines[m.line - 1];
-        const [arrow] = back;
-        const before = node.label.slice(0, arrow.index).trim();
-        const after = node.label.slice(arrow.index + arrow[1].length).trim();
-        const indent = /^\s*/.exec(line)![0];
-        const eol = source.includes("\r\n") ? "\r\n" : "\n";
-        const turned = `${after} ${nearestArrow(arrow[1])} ${lanesOf(node)}: ${before}`;
-        const edit = inName(m, 0, m.nameEndColumn - m.nameColumn, `${before}${eol}${indent}${turned}`);
-        // The arrows as they were, with the step under its own name
-        const expected = (graph: typeof result, id: string, name: string): string[] => graph.edges.map((e) => `${e.from === id ? name : e.from}>${e.to === id ? name : e.to}`);
-        const certain = (): boolean => {
-          if (arrows.length !== 1 || mentions.length !== 1 || !/^\s*(?:[#＃](?:\s.*)?)?$/.test(line.slice(m.nameEndColumn - 1))) return false;
-          try {
-            const fixed = parse(applyEdits(source, [edit]));
-            const target = `${node.lane}:${before}`;
-            // At most the one turned round is new (it may be there already); inside a list, the members' arrows would be too
-            const known = new Set(expected(result, node.id, target));
-            return fixed.edges.filter((e) => !known.has(`${e.from}>${e.to}`)).length <= 1;
-          } catch {
-            return false;
-          }
-        };
-        if (certain()) fixes.push({ title: w.turnArrow(turned), edits: [edit], preferred: true });
-      } else {
-        const edits: SourceEdit[] = [];
-        let other = "";
-        for (const m of mentions) {
-          for (const arrow of arrows) {
-            const end = arrow.index + arrow[1].length;
-            if (WIDE_ARROW_AFTER_KANA.test(arrow[1])) {
-              // The parser reads the arrow once a space stands before it
-              edits.push(inName(m, end - 3, end - 3, " "));
-            } else {
-              other ||= arrow[1];
-              const before = arrow.index > 0 && !/\s/.test(node.label[arrow.index - 1]) ? " " : "";
-              const after = /\s/.test(node.label[end]) ? "" : " ";
-              edits.push(inName(m, arrow.index, end, `${before}${nearestArrow(arrow[1])}${after}`));
-            }
-          }
-        }
-        if (edits.length > 0) fixes.push({ title: other ? w.nearestArrow(nearestArrow(other), other) : w.spaceBeforeArrow, edits, preferred: true });
-      }
-    } else if (finding.kind === "looks-like-label") {
-      const pipes = /^\|([^|]+)\|\s*/.exec(node.label);
+          }),
+      })),
+
+    /** The nearest arrows of this DSL for those in a name, or the one that points back turned round */
+    arrowsInName(node: Step, arrows: readonly RegExpExecArray[]): CheckFix[] {
+      if (arrows.some((a) => BACK_ARROW.test(a[1]))) return turnedArrow(node, arrows);
+      if (byId(node)) return [];
+      const other = arrows.find((a) => !WIDE_ARROW_AFTER_KANA.test(a[1]))?.[1];
+      const edits = mentionsOf(node).flatMap((m) =>
+        arrows.map((arrow) => {
+          const end = arrow.index + arrow[1].length;
+          // The parser reads the arrow after kana once a space stands before it
+          if (WIDE_ARROW_AFTER_KANA.test(arrow[1])) return inName(m, end - 3, end - 3, " ");
+          const before = arrow.index > 0 && !/\s/.test(node.label[arrow.index - 1]) ? " " : "";
+          const after = /\s/.test(node.label[end]) ? "" : " ";
+          return inName(m, arrow.index, end, `${before}${nearestArrow(arrow[1])}${after}`);
+        })
+      );
+      return [{ title: other ? w.nearestArrow(nearestArrow(other), other) : w.spaceBeforeArrow, edits, preferred: true }];
+    },
+
+    /** The label between pipes at the start of a name inside the arrow before it, at every place the step is written, or not at all */
+    labelInArrow(node: Step, pipes: RegExpExecArray): CheckFix[] {
+      if (byId(node)) return [];
+      const label = pipes[1].trim();
+      const length = pipes[0].length + /^\s*/.exec(node.label.slice(pipes[0].length))![0].length;
       const edits: SourceEdit[] = [];
-      let complete = pipes !== null;
-      for (const m of pipes ? mentionsOf(node.id) : []) {
-        const line = lines[m.line - 1] ?? "";
-        // The arrow that ends right before the reference, when it has no label yet
-        const arrow = arrowsIn(line).find((a) => a.end <= m.column - 1 && line.slice(a.end, m.column - 1).trim() === "");
-        if (!arrow || arrow.label !== null) {
-          complete = false;
-          break;
-        }
+      for (const m of mentionsOf(node)) {
+        const own = lines[m.line - 1] ?? "";
+        // The arrow that ends right before the reference, when it has no label yet: at the end of the
+        // line that goes on with it, when the reference begins its own (DD-128)
+        const above = own.slice(0, m.column - 1).trim() === "" ? broken.find((b) => b.next === m.line) : undefined;
+        const at = above?.line ?? m.line;
+        const line = lines[at - 1] ?? "";
+        const arrow = above ?? arrowsIn(line).find((a) => a.end <= m.column - 1 && line.slice(a.end, m.column - 1).trim() === "");
+        if (!arrow || arrow.label !== null) return [];
         // "--" and ">" take the label and one more "--" between them: -->, ..>, ==>, and --- alike
         const dashes = line.slice(arrow.end - 3, arrow.end - 1);
         // The pipes go; a space stays between the arrow and the step
-        const gap = arrow.end === m.column - 1 ? " " : "";
-        edits.push({ line: m.line, column: arrow.end, endLine: m.line, endColumn: arrow.end, text: `${pipes![1].trim()}${dashes}` }, inName(m, 0, pipes![0].length, gap));
+        const gap = !above && arrow.end === m.column - 1 ? " " : "";
+        edits.push({ line: at, column: arrow.end, endLine: at, endColumn: arrow.end, text: `${label}${dashes}` }, inName(m, 0, length, gap));
       }
-      if (complete && edits.length > 0) fixes.push({ title: w.labelInArrow(pipes![1].trim()), edits, preferred: true });
-    } else if (finding.kind === "looks-like-lane") {
-      const wide = WIDE_ALIAS.exec(node.label);
-      const mentions = mentionsOf(node.id);
-      // Only where the name is all there is: after a lane or inside a shape it would stay a name
-      if (wide && mentions.every((m) => m.nameColumn === m.column)) {
-        const alias = wide[1].normalize("NFKC");
-        fixes.push({ title: w.halfWidthAlias(alias), edits: mentions.map((m) => inName(m, 0, wide[0].length, `${alias}:`)), preferred: true });
+      return [{ title: w.labelInArrow(label), edits, preferred: true }];
+    },
+
+    /** A lane's alias in half width, only where the name is all there is: after a lane or inside a shape it would stay a name */
+    halfWidthAlias(node: Step, wide: RegExpExecArray): CheckFix[] {
+      const alias = wide[1].normalize("NFKC");
+      const mentions = mentionsOf(node);
+      if (mentions.some((m) => m.nameColumn !== m.column)) return [];
+      return [{ title: w.halfWidthAlias(alias), edits: mentions.map((m) => inName(m, 0, wide[0].length, `${alias}:`)), preferred: true }];
+    },
+
+    halfWidthBrackets: (node: Step, text: string): CheckFix[] => [{ title: w.halfWidthBrackets(text), edits: mentionsOf(node).map((m) => wholeName(m, text)), preferred: true }],
+
+    /** The shape or the list of this DSL for one of another notation */
+    otherShape(node: Step, { found, text }: NonNullable<ReturnType<typeof otherShape>>, aliases: ReadonlySet<string>): CheckFix[] {
+      if (found.form !== "list") {
+        if (!resolves(text, node.type)) return [];
+        return [{ title: w.writeShape(node.type === "normal" ? text : SHAPE_FORMS[node.type](text)), edits: mentionsOf(node).map((m) => wholeName(m, text)), preferred: true }];
       }
-    } else if (finding.kind === "looks-like-shape" && trailingMark(node.label) !== null) {
-      // The mark goes wherever the step is written (DD-116): the name without it is the one meant.
-      // A name that ends in one holds no other shape: those end in a bracket
-      const mark = trailingMark(node.label)!;
-      const edits = mentionsOf(node.id).flatMap((m) => {
+      // A list where it is written (DD-116): { ends its line, a member on each line, } begins the next.
+      // Written twice, the other place stays a step in braces between commas, and the list is not offered
+      const [m] = mentionsOf(node);
+      const edits = [wholeName(m, `{${found.members.map((member) => `${newLine(m)}  ${member}`).join("")}${newLine(m)}}`)];
+      const resolved = tried(edits)?.nodes.every((n) => otherShape(n.label, n.type, aliases)?.found.form !== "list");
+      return resolved ? [{ title: w.writeList(found.members.length), edits, preferred: true }] : [];
+    },
+
+    /** The mark goes wherever the step is written (DD-116): the name without it is the one meant */
+    withoutMark(node: Step, mark: string): CheckFix[] {
+      const edits = mentionsOf(node).flatMap((m) => {
         const name = written(m);
         const at = TRAILING_MARK.exec(name);
         return at ? [inName(m, at.index, name.length, "")] : [];
       });
-      if (edits.length > 0) fixes.push({ title: w.removeMark(mark.mark), edits, preferred: true });
-    } else if (finding.kind === "looks-like-shape") {
-      const meant = node.type === "normal" ? shapeMeant(node.label) : null;
-      const other = meant ? null : otherShape(node.label, node.type, aliases);
-      if (other?.found.form === "list") {
-        // A list where it is written (DD-116): { ends its line, a member on each line, } begins the next.
-        // Written twice, the other place stays a step in braces, and the list does not resolve
-        const [m] = mentionsOf(node.id);
-        const indent = /^\s*/.exec(lines[m.line - 1])![0];
-        const eol = source.includes("\r\n") ? "\r\n" : "\n";
-        const members = other.found.members;
-        const edit = wholeName(m, ["{", ...members.map((member) => `${indent}  ${member}`), `${indent}}`].join(eol));
-        if (listResolves(source, edit, aliases)) fixes.push({ title: w.writeList(members.length), edits: [edit], preferred: true });
-      } else if (meant) fixes.push({ title: w.halfWidthBrackets(meant.written), edits: mentionsOf(node.id).map((m) => wholeName(m, meant.written)), preferred: true });
-      else if (other && resolves(other.text, node.type)) fixes.push({ title: w.writeShape(node.type === "normal" ? other.text : SHAPE_FORMS[node.type](other.text)), edits: mentionsOf(node.id).map((m) => wholeName(m, other.text)), preferred: true });
-    } else if (finding.kind === "looks-like-step") {
-      // The arrow the finding points to, one way and with a head (where it points to a step, the check below fails)
-      const text = lines[(finding.line ?? 0) - 1] ?? "";
-      const arrow = arrowsIn(text).find((a) => a.start + 1 === finding.column);
-      const drawn = arrow ? text.slice(arrow.start, arrow.end) : "";
-      if (!drawn.startsWith("<") && !drawn.endsWith("---")) {
-        // Its beginning takes the head of its kind: "-- W: Pick -->" becomes "--> W: Pick -->"
-        const head = `${drawn.slice(0, 2)}>`;
-        const edit: SourceEdit = { line: finding.line!, column: finding.column! + 2, endLine: finding.line!, endColumn: finding.column! + 2, text: ">" };
-        // Certainly right only where the finding goes and nothing new is warned about (a step written twice, a name like another)
-        const certain = (): boolean => {
-          const before = checkDiagram(source, options).filter((f) => f.severity === "warning").length;
-          try {
-            const after = checkDiagram(applyEdits(source, [edit]), options);
-            return after.filter((f) => f.severity === "warning").length < before && !after.some((f) => f.kind === finding.kind && f.message === finding.message);
-          } catch {
-            return false;
-          }
-        };
-        if (certain()) fixes.push({ title: w.stepBetween(head, drawn.slice(2, -3).trim()), edits: [edit], preferred: true });
-      }
-    } else if (finding.kind === "repeated-answer" && finding.nodes.length === 2) {
-      // Answers written two ways to one step: one fix per spelling, that every arrow takes (DD-109)
-      const group = repeatedAnswers(result).find((g) => g.decision === node.id && g.ways.every((way) => way.to === finding.nodes[1]) && answerAt(lines, places.mentions, g)?.line === finding.line);
-      for (const kept of [...new Set(group?.ways.map((way) => way.label) ?? [])]) {
+      return edits.length > 0 ? [{ title: w.removeMark(mark), edits, preferred: true }] : [];
+    },
+
+    /** A step between two arrows for one read as a label: the beginning of the arrow takes the head of its kind, "-- W: Pick -->" becomes "--> W: Pick -->" */
+    stepBetween({ line, column }: Required<Place>, drawn: string, certain: (edit: SourceEdit) => boolean): CheckFix[] {
+      // One way and with a head
+      if (drawn.startsWith("<") || drawn.endsWith("---")) return [];
+      const edit: SourceEdit = { line, column: column + 2, endLine: line, endColumn: column + 2, text: ">" };
+      return certain(edit) ? [{ title: w.stepBetween(`${drawn.slice(0, 2)}>`, drawn.slice(2, -3).trim()), edits: [edit], preferred: true }] : [];
+    },
+
+    /** One fix per spelling of an answer, that every arrow from the decision to the step takes (DD-109) */
+    oneAnswer: (decision: string, to: string, answers: readonly string[]): CheckFix[] =>
+      [...new Set(answers)].flatMap((kept): CheckFix[] => {
         const edits: SourceEdit[] = [];
-        places.mentions.forEach((m, k) => {
-          const next = places.mentions[k + 1];
-          if (m.id !== node.id || next?.id !== finding.nodes[1]) return;
+        refs.forEach((m, k) => {
+          const next = refs[k + 1];
+          if (m.id !== decision || next?.id !== to) return;
           const text = lines[m.line - 1];
           for (const a of arrowsIn(text)) {
-            if (a.start < m.nameEndColumn - 1 || a.end > next.column - 1 || a.label === null || a.label === kept || !group!.ways.some((way) => way.label === a.label)) continue;
+            if (!standsBetween(a, m, next, broken) || a.label === null || a.label === kept || !answers.includes(a.label)) continue;
             const written = text.slice(a.start, a.end);
             const open = (written.startsWith("<") ? 1 : 0) + 2;
             const inner = written.slice(open, written.length - 3);
@@ -1399,28 +1408,58 @@ export function fixesOf(source: string, options: CheckOptions = {}): (finding: C
           }
         });
         // Only where the edits leave every arrow of the group with that answer
-        let resolved = false;
-        try {
-          resolved = edits.length > 0 && !repeatedAnswers(parse(applyEdits(source, edits))).some((g) => g.decision === node.id && g.ways.some((way) => way.label === kept));
-        } catch {
-          resolved = false;
-        }
-        if (resolved) fixes.push({ title: w.oneAnswer(kept), edits });
-      }
-    } else if ((finding.kind === "no-way-in" || finding.kind === "no-way-out") && node.type === "normal" && !meantAsSyntax(node.label, node.type) && !namedLikeLane(node.id, node.label)) {
-      // A shape written once applies everywhere: the first mention takes it
-      const [first] = mentionsOf(node.id);
-      const [open, close] = finding.kind === "no-way-in" ? ["(", ")"] : ["((", "))"];
-      fixes.push({ title: w.mark(node.label, finding.kind === "no-way-out", `${open}${node.label}${close}`), edits: [wholeName(first, `${open}${written(first)}${close}`)] });
-    }
+        const after = edits.length > 0 ? tried(edits) : null;
+        return after && !repeatedAnswers(after).some((g) => g.decision === decision && g.ways.some((way) => way.label === kept)) ? [{ title: w.oneAnswer(kept), edits }] : [];
+      }),
 
-    return fixes.filter((fix) => {
+    /** Not a preferred fix: the line may as well be a statement of its own, below one that was cut */
+    indented: (line: number): CheckFix[] => [{ title: w.indent, edits: [{ line, column: 1, endLine: line, endColumn: 1, text: "  " }] }],
+
+    /**
+     * The step before the "#" takes the text into its name: only where it is written nowhere else, and its line does not
+     * go on with the next one. Not a preferred fix: the comment may be one
+     */
+    joinedHash(step: string, { line, column }: Required<Place>, joined: string, givesBack: (edit: SourceEdit) => boolean): CheckFix[] {
+      if (placesOf(step) !== 1 || broken.some((b) => b.line === line)) return [];
+      const blanks = /^\s*/.exec(lines[line - 1].slice(column))![0].length;
+      const edit: SourceEdit = { line, column: column + 1, endLine: line, endColumn: column + blanks + 1, text: "" };
+      return givesBack(edit) ? [{ title: w.joinHash(joined), edits: [edit] }] : [];
+    },
+
+    /** Ids as `suiren ids --add` writes them, but for the steps with an id, whose places stay as they are */
+    nextIds(without: readonly Step[]): CheckFix[] {
+      const ids = new Set(without.map((n) => n.id));
+      const kept = new Set(refs.flatMap((ref) => (ids.has(ref.id) ? [] : [`${ref.line}:${ref.column}`])));
       try {
-        parse(applyEdits(source, fix.edits));
-        return true;
+        return [{ title: w.giveIds(without.length), edits: idEdits(source, "add", { locale }).edits.filter((e) => !kept.has(`${e.line}:${e.column}`)) }];
       } catch {
-        return false;
+        // No number is left
+        return [];
       }
-    });
+    },
+
+    raisedIds: (edit: SourceEdit, highest: number): CheckFix[] => [{ title: w.raiseIds(highest), edits: [edit] }],
+
+    /** Two neighbouring definitions change places from the alias to the end of the line, comments on it included (DD-132) */
+    swappedLanes(at: number): CheckFix[] {
+      const [first, second] = [places.lanes[at], places.lanes[at + 1]];
+      if (at <= 0 || !second) return [];
+      const rest = (place: typeof first): string => lines[place.line - 1].slice(place.column - 1);
+      const inPlaceOf = (place: typeof first, text: string): SourceEdit => ({ line: place.line, column: place.column, endLine: place.line, endColumn: lines[place.line - 1].length + 1, text });
+      const edits = [inPlaceOf(first, rest(second)), inPlaceOf(second, rest(first))];
+      // A comment on a line above either, below the lane before, may tell of one lane and would then stand at the other
+      if (lines.slice(places.lanes[at - 1].line, second.line - 1).some((line) => /^\s*[#＃]/.test(line))) return [];
+      // Only where the diagram is as it is but for the two lanes: a step or a group written between the two
+      // definitions may be an error then, or read as something else
+      if (JSON.stringify(tried(edits)) !== JSON.stringify(swappedLanes(result, at))) return [];
+      return [{ title: w.swapLanes(result.lanes[at].displayName, result.lanes[at + 1].displayName), edits }];
+    },
+
+    /** A step with a loose end as a start or an end. A shape written once applies everywhere: the first mention takes it */
+    marked(node: Step, end: boolean): CheckFix[] {
+      const [first] = mentionsOf(node);
+      const [open, close] = end ? ["((", "))"] : ["(", ")"];
+      return [{ title: w.mark(node.label, end, `${open}${node.label}${close}`), edits: [wholeName(first, `${open}${written(first)}${close}`)] }];
+    },
   };
 }

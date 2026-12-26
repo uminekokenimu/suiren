@@ -106,7 +106,8 @@ temporary name, failed with "cannot be written" for the output, and its clean-up
 the file, which it had not made. Now the number in the name goes up until a name is free,
 1000 names at most for one file, then the run fails as for any other error; what has a
 taken name is left alone, and the clean-up removes only the files that this run made. All
-commands that write (a render, `markdown`, `diff --out`) share this (`writeOutputs`). Files that a killed run left are not removed by later runs: nothing
+commands that write (a render, `markdown`, `ids --write`, `diff --out`) share this
+(`writeOutputs`). Files that a killed run left are not removed by later runs: nothing
 tells them from those of a run still going on.
 
 **Alternatives considered**:

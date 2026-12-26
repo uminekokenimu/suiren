@@ -12,11 +12,11 @@
 //   .swim files and in the blocks of Markdown files), and saving a diagram
 //   as SVG or PNG. Previews and saved files are drawn on a worker thread
 //   (render-worker.cjs), so a large diagram does not hold up the editor.
-// - The scenarios and the difference from the last commit (DD-100): the
-//   text of `suiren scenarios` in a read-only document beside the editor
-//   (it follows the edits), and the drawing of `suiren diff` against the
-//   version in git HEAD, read through VS Code's own Git extension, in a
-//   webview panel without scripts.
+// - Ids of steps (DD-130): a hover on "@5" names its step, Go to Definition
+//   and Find All References go between an id and the name, and "@" completes.
+// - The difference from the last commit (DD-100): the drawing of `suiren
+//   diff` against the version in git HEAD, read through VS Code's own Git
+//   extension, in a webview panel without scripts.
 "use strict";
 
 const vscode = require("vscode");
@@ -31,8 +31,6 @@ const UPDATE_DELAY_MS = 250;
 const ECHO_MS = 200;
 /** How long a preview may take to load its page, and to draw a PNG, before saving gives up */
 const PREVIEW_ANSWER_MS = 30000;
-/** Scheme of the read-only documents that list the scenarios of a .swim file (DD-100) */
-const SCENARIOS_SCHEME = "suiren-scenarios";
 /** View type of the panel that shows the difference from the last commit (DD-100) */
 const CHANGES_TYPE = "suiren.changes";
 /** How long a comparison waits for VS Code's Git to find the open repositories */
@@ -360,44 +358,7 @@ async function activate(context) {
     vscode.window.setStatusBarMessage(words().saved(uri.path.split("/").pop()), 5000);
   };
 
-  // --- The scenarios and the difference from the last commit (DD-100) ---
-
-  /** Tells VS Code that an open list of scenarios is out of date */
-  const scenariosChanged = new vscode.EventEmitter();
-  /** The read-only document of a .swim file's scenarios: named after the file, which its query names */
-  const scenariosUri = (document) => vscode.Uri.from({ scheme: SCENARIOS_SCHEME, path: `${document.uri.path} (scenarios)`, query: document.uri.toString() });
-  /** The text of `suiren scenarios` for the document its URI names, made on the render worker */
-  const scenariosProvider = {
-    onDidChange: scenariosChanged.event,
-    async provideTextDocumentContent(uri) {
-      let source;
-      try {
-        source = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri.query));
-      } catch {
-        return `${words().cannotRead(uri.query)}\n`;
-      }
-      const name = source.uri.path.split("/").pop();
-      const result = await new Promise((resolve) => queue.request(`scenarios:${++drawings}`, { kind: "scenarios", text: source.getText(), options: { name, locale: settings().locale } }, resolve));
-      return result.text;
-    },
-  };
-  /** The list of a .swim file's scenarios follows its edits, while it is open */
-  const updateScenarios = (document) => {
-    const uri = scenariosUri(document).toString();
-    if (vscode.workspace.textDocuments.some((d) => d.uri.toString() === uri)) scenariosChanged.fire(scenariosUri(document));
-  };
-  /** Shows the scenarios of a .swim file beside it, as `suiren scenarios` prints them */
-  const showScenarios = async (target) => {
-    const document = await documentOf(target);
-    if (!document || !isSwim(document)) {
-      void vscode.window.showInformationMessage(words().openFirst.scenarios);
-      return;
-    }
-    const uri = scenariosUri(document);
-    // An open list is read again
-    scenariosChanged.fire(uri);
-    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true, preview: false });
-  };
+  // --- The difference from the last commit (DD-100) ---
 
   /** VS Code's Git, once it has found the open repositories; a message when it cannot be used */
   const gitApi = async () => {
@@ -487,7 +448,6 @@ async function activate(context) {
       setTimeout(() => {
         timers.delete(key);
         updateDiagnostics(document);
-        if (isSwim(document)) updateScenarios(document);
         const entry = previews.get(key);
         if (entry) updatePreview(entry);
       }, UPDATE_DELAY_MS)
@@ -531,12 +491,9 @@ async function activate(context) {
     vscode.commands.registerCommand("suiren.showPreviewToSide", (uri) => showPreview(uri, true)),
     vscode.commands.registerCommand("suiren.saveAsSvg", (uri) => saveDiagram(uri, "svg")),
     vscode.commands.registerCommand("suiren.saveAsPng", (uri) => saveDiagram(uri, "png")),
-    scenariosChanged,
-    vscode.workspace.registerTextDocumentContentProvider(SCENARIOS_SCHEME, scenariosProvider),
-    vscode.commands.registerCommand("suiren.showScenarios", (uri) => showScenarios(uri)),
     vscode.commands.registerCommand("suiren.compareWithHead", (uri) => showChanges(uri)),
     // In .swim files completion comes while typing and after a lane's colon; in Markdown on request
-    vscode.languages.registerCompletionItemProvider({ language: "swimlane" }, completionProvider, ":", "：", "+", "＋"),
+    vscode.languages.registerCompletionItemProvider({ language: "swimlane" }, completionProvider, ":", "：", "+", "＋", "@", "＠"),
     vscode.languages.registerCompletionItemProvider({ language: "markdown" }, completionProvider),
     vscode.languages.registerRenameProvider(diagrams, {
       prepareRename(document, position) {
@@ -566,6 +523,13 @@ async function activate(context) {
       provideReferences(document, position, referenceContext) {
         const found = swim.referencesAt(document.getText(), kindOf(document), position.line + 1, position.character + 1, referenceContext.includeDeclaration, settings().locale);
         return found ? found.map((place) => new vscode.Location(document.uri, rangeOf(place))) : undefined;
+      },
+    }),
+    // What an id stands for (DD-130)
+    vscode.languages.registerHoverProvider(diagrams, {
+      provideHover(document, position) {
+        const found = swim.hoverAt(document.getText(), kindOf(document), position.line + 1, position.character + 1, settings().locale);
+        return found ? new vscode.Hover(new vscode.MarkdownString().appendText(`${found.name}\n${found.detail}`), rangeOf(found)) : undefined;
       },
     }),
     vscode.languages.registerCodeActionsProvider(

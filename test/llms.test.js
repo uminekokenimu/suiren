@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyEdits, checkDiagram, findSwimlaneBlocks, layout, parse, render, SwimlaneProcessingError } from "../dist/index.js";
+import { applyEdits, checkDiagram, checkFixes, findSwimlaneBlocks, layout, parse, render, SwimlaneProcessingError } from "../dist/index.js";
 import { checkLayout } from "./invariants.js";
 import { distStamp, packTree } from "./pack.js";
 import { run } from "../dist/cli.js";
@@ -58,6 +58,7 @@ function features(result) {
     if (node.marked) found.add("mark");
     if (node.phase) found.add("phase");
     if (node.lanes) found.add("step across lanes");
+    if (node.idNumber !== undefined) found.add("id");
   }
   for (const edge of result.edges) found.add(`arrow ${edge.line ?? "solid"} ${edge.heads ?? "end"}${edge.label === null ? "" : " labeled"}`);
   for (const entry of result.legend ?? []) found.add(`legend ${entry.line} ${entry.heads}`);
@@ -69,7 +70,7 @@ function features(result) {
   // Whatever ParseResult carries that this function does not know yet fails here, so that it is added above
   const known = ["lanes", "nodes", "edges", "legend", "groups", "title", "numbered", "mode", "orientation", "phases"];
   for (const key of Object.keys(result)) assert.ok(known.includes(key), `ParseResult has "${key}": add it to features()`);
-  const nodeKeys = ["id", "lane", "lanes", "label", "type", "link", "notes", "marked", "phase"];
+  const nodeKeys = ["id", "lane", "lanes", "label", "type", "link", "notes", "marked", "phase", "idNumber"];
   for (const node of result.nodes) for (const key of Object.keys(node)) assert.ok(nodeKeys.includes(key), `a node has "${key}": add it to features()`);
   const edgeKeys = ["from", "to", "label", "line", "heads"];
   for (const edge of result.edges) for (const key of Object.keys(edge)) assert.ok(edgeKeys.includes(key), `an edge has "${key}": add it to features()`);
@@ -182,7 +183,7 @@ describe("the guide for language models: check, fix, render (DD-082)", () => {
     const flags = new Set([...help.matchAll(/(?<![\w-])-{1,2}[a-z][a-z-]*/g)].map((m) => m[0]));
     // The subcommands are the words after "suiren" in the help's usage lines (DD-087)
     const subcommands = [...help.matchAll(/^ {2}suiren ([a-z]+) /gm)].map((m) => m[1]);
-    assert.deepStrictEqual([...subcommands].sort(), ["check", "diff", "guide", "markdown", "policy", "scenarios"]);
+    assert.deepStrictEqual([...subcommands].sort(), ["check", "diff", "guide", "ids", "markdown"]);
     const code = [...guide.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1].split("\n")).concat(codeSpans(guide));
     let commands = 0;
     for (const line of code) {
@@ -237,7 +238,9 @@ describe("the guide for language models: check, fix, render (DD-082)", () => {
     kinds.push(...new Set([...source.matchAll(/kind: "([a-z-]+)"/g)].map((m) => m[1])));
     severities.push(...new Set([...source.matchAll(/severity: "([a-z]+)"/g)].map((m) => m[1])));
     const bullet = (name) => codeSpans(text.match(new RegExp(`^- \`${name}\`[^:]*:(.*)$`, "m"))[1]);
-    assert.deepStrictEqual(bullet("kind").sort(), [...new Set(kinds)].sort());
+    // Found only with a flag that this page does not tell (DD-132, TODO): once it does, the kind belongs in the list
+    const unasked = text.includes("--lane-swap") ? [] : ["lane-swap"];
+    assert.deepStrictEqual(bullet("kind").sort(), [...new Set(kinds)].filter((kind) => !unasked.includes(kind)).sort());
     assert.deepStrictEqual(bullet("severity").sort(), [...new Set(severities)].sort());
   });
 
@@ -255,6 +258,35 @@ describe("the guide for language models: check, fix, render (DD-082)", () => {
     assert.strictEqual(suiren(["check", "-"], `${frame}\nC: (Order) -> S: ((Paid))\n`).status, 1);
     assert.strictEqual(suiren(["check", "-"], "lane B: Billing\n").status, 1);
     assert.strictEqual(suiren(["check", "--no-such-flag", "-"]).status, 2);
+  });
+});
+
+describe("the guide for language models: ids of steps (DD-130)", () => {
+  const text = section("Ids");
+
+  it("shows the three forms as they are read", () => {
+    const [shown] = findSwimlaneBlocks(text).map((b) => b.source);
+    assert.ok(text.split("\n").length <= 25);
+    const forms = codeSpans(text).filter((span) => /^(S@2: Name|@2: Name|@2)$/.test(span));
+    assert.deepStrictEqual(forms, ["S@2: Name", "@2: Name", "@2"]);
+    const { nodes, edges } = parse(`S = Sales\nids 3\n${forms[0]} --> S@3: Next\nS@3: Next --> ${forms[1]}\n${forms[2]} --> @3`);
+    assert.deepStrictEqual(nodes.map((n) => [n.id, n.idNumber]), [["S:Name", 2], ["S:Next", 3]]);
+    assert.strictEqual(edges.length, 2);
+    // The next number and the highest on the line are what the check holds a text to
+    const next = `${shown.trimEnd()}\n@3 --> S: ((Filed))\n`;
+    const [found] = checkDiagram(next);
+    assert.strictEqual(found.kind, "missing-id");
+    assert.strictEqual(applyEdits(next, checkFixes(next, found)[0].edits), next.replace("ids 3", "ids 4").replace("S: ((Filed))", "S@4: ((Filed))"));
+  });
+
+  it("gives the commands that write ids", () => {
+    const command = codeSpans(text).find((span) => span.startsWith("suiren ids"));
+    assert.strictEqual(command, "suiren ids --add --write flow.swim");
+    const names = "S = Sales\nS: (A) --> S: ((B))\nS: (A) --> S: ((B))\n";
+    // Printed instead of written
+    const printed = (form) => suiren(["ids", form, "-"], names).stdout;
+    assert.strictEqual(printed("--add"), "ids 2\nS = Sales\nS@1: (A) --> S@2: ((B))\nS@1: (A) --> S@2: ((B))\n");
+    assert.strictEqual(printed("--short"), "ids 2\nS = Sales\nS@1: (A) --> S@2: ((B))\n@1 --> @2\n");
   });
 });
 

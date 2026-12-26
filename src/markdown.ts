@@ -20,18 +20,16 @@
 
 import { locate, parse } from "./parser.js";
 import type { ParseOptions } from "./parser.js";
-import type { Locale } from "./accessibility.js";
-import { increasingAnchors, lineAnchors } from "./anchors.js";
+import type { Locale, RendererOptions, LayoutResult } from "./types.js";
+import { increasingAnchors, lineAnchors, stepPlaces } from "./anchors.js";
 import { layout } from "./layout.js";
 import type { LayoutOptions } from "./layout.js";
 import { render as renderLayout } from "./renderer.js";
-import type { RendererOptions } from "./renderer.js";
 import { SwimlaneProcessingError } from "./types.js";
 import { escapeXml, sourceLines } from "./utils.js";
 import { scrollableHtml } from "./scroll.js";
 import { checkPageOptions, stated } from "./options.js";
 import type { ScrollableOptions } from "./scroll.js";
-import type { LayoutResult } from "./types.js";
 
 /** A swimlane code block found in a Markdown document. */
 export interface SwimlaneBlock {
@@ -147,26 +145,8 @@ type RegionReason = "apart" | "holds" | "after";
  * of a block, the heading of an error shown in a page, and the place of an
  * error, so that none is added in one language alone
  */
-interface MarkdownWording {
-  readonly text: (why: TextReason) => string;
-  readonly unclosed: string;
-  readonly tab: string;
-  /** Two blocks of one name, which would be written to one image (DD-107) */
-  readonly twice: (name: string, line: number) => string;
-  /** An image region that is left alone (DD-107, item 23): why, and its first and last line (1-indexed) */
-  readonly region: (why: RegionReason, from: number, to: number) => string;
-  /** A block whose new image link would change how the line after it is read */
-  readonly beside: string;
-  /** The heading of an error shown in a page or told by a plugin */
-  readonly heading: string;
-  /** Where an error is, after the heading in a page, up to its message */
-  readonly where: (line: number, column: number | undefined) => string;
-  /** Between the heading and the message of an error told by a plugin */
-  readonly then: string;
-}
-
-const EN: MarkdownWording = {
-  text: (why) =>
+const EN = {
+  text: (why: TextReason) =>
     `This swimlane block is text to Markdown, so it is not drawn: ${
       {
         lazy: "it goes on with the paragraph above it (a line without the marks of the quote or the list item it would be in)",
@@ -179,8 +159,12 @@ const EN: MarkdownWording = {
     }`,
   unclosed: "This swimlane block has no closing fence, so an image link after it would be part of it; close it with the fence it opens with",
   tab: "A tab in the indentation of this swimlane block's lines leaves its columns unsure, so it is not read; indent with spaces",
-  twice: (name, line) => `The swimlane block on line ${line} has the name '${name}' too, and both would be written to one image; give one of them another name`,
-  region: (why, from, to) =>
+  /** Two blocks of one name, which would be written to one image (DD-107) */
+  twice: (name: string, line: number) => `The swimlane block on line ${line} has the name '${name}' too, and both would be written to one image; give one of them another name`,
+  /** Two blocks whose names differ only in case: one image where a file system ignores it */
+  twiceCase: (other: string, line: number) => `The swimlane block on line ${line} has the name '${other}', which differs from this block's only in the case of its letters, and both would be written to one image where a file system ignores case; give one of them another name`,
+  /** An image region that is left alone (DD-107, item 23): why, and its first and last line (1-indexed) */
+  region: (why: RegionReason, from: number, to: number) =>
     `The image link of this swimlane block is left as it is, and no image is written: ${
       {
         apart: `the begin marker, the link, and the end marker (lines ${from} to ${to}) stand in different list items or quotes, and writing them anew would change how the lines after them are read; put the three lines together, in one list item or quote or at the top, or delete all three`,
@@ -188,11 +172,17 @@ const EN: MarkdownWording = {
         after: `writing its three lines (${from} to ${to}) anew would change how the lines after them are read; put a blank line after the end marker, or delete the three lines`,
       }[why]
     }`,
+  /** A block whose new image link would change how the line after it is read */
   beside: "This swimlane block gets no image link, and no image is written: the link would change how the lines after the block are read; put a blank line after the block",
+  /** The heading of an error shown in a page or told by a plugin */
   heading: "Swimlane diagram error",
-  where: (line, column) => ` (line ${line}${column ? `, column ${column}` : ""}): `,
+  /** Where an error is, after the heading in a page, up to its message */
+  where: (line: number, column: number | undefined) => ` (line ${line}${column ? `, column ${column}` : ""}): `,
+  /** Between the heading and the message of an error told by a plugin */
   then: ": ",
 };
+
+type MarkdownWording = typeof EN;
 
 const JA: MarkdownWording = {
   text: (why) =>
@@ -209,6 +199,7 @@ const JA: MarkdownWording = {
   unclosed: "このスイムレーンのブロックには閉じるフェンスがないため、後ろに置く画像リンクもブロックの一部になります。開いたときと同じフェンスで閉じてください",
   tab: "このスイムレーンのブロックは、行の字下げにタブがあって列が定まらないため、読み込みません。字下げには空白を使ってください",
   twice: (name, line) => `${line} 行目のスイムレーンのブロックにも名前「${name}」があり、両方が同じ画像に書き出されます。どちらかの名前を変えてください`,
+  twiceCase: (other, line) => `${line} 行目のスイムレーンのブロックの名前「${other}」は、このブロックの名前と大文字・小文字が違うだけです。大文字と小文字を区別しないファイルシステムでは、両方が同じ画像に書き出されます。どちらかの名前を変えてください`,
   region: (why, from, to) =>
     `このスイムレーンのブロックの画像リンクはそのまま残し、画像も書き出しません。${
       {
@@ -224,7 +215,8 @@ const JA: MarkdownWording = {
 };
 
 /**
- * The messages for a language.
+ * The messages for a language. Not by `inLanguage` of `options.ts`, whose
+ * error shows the value it was given in quotes.
  *
  * @throws RangeError for a language other than "en" and "ja"
  */
@@ -319,7 +311,7 @@ function htmlStart(rest: string, afterParagraph: boolean): (typeof HTML_BLOCKS)[
  */
 export function findSwimlaneBlocks(markdown: string, options: ParseOptions = {}): SwimlaneBlock[] {
   options = stated(options);
-  return scanMarkdown(sourceLines(markdown), markdownWording(options.locale)).blocks.map(publicBlock);
+  return scanDocument(sourceLines(markdown), markdownWording(options.locale)).blocks.map(publicBlock);
 }
 
 /** A container that holds a line: a block quote, or a list item whose content starts `width` columns in */
@@ -336,6 +328,11 @@ interface FoundBlock extends SwimlaneBlock {
   readonly prefix: string;
   /** What stands before the fence on its own line: the marks of its containers as written there */
   readonly lead: string;
+  /**
+   * The fence's line from where its containers end, its indentation written as spaces: a tab's width depends on the
+   * column it starts at, which is not the same behind `prefix` as in the document
+   */
+  readonly opened: string;
   /** The containers it stands in, outermost first */
   readonly containers: readonly Container[];
   /** Whether a closing fence ends it (else the end of its container or of the document does) */
@@ -370,7 +367,7 @@ interface OpenFence {
   readonly length: number;
   readonly indent: number;
   readonly depth: number;
-  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; containers: readonly Container[]; column: number; unsure: boolean } | null;
+  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; opened: string; containers: readonly Container[]; column: number; unsure: boolean } | null;
 }
 
 /** Where a line is read: a character and its column (tabs stop every 4) */
@@ -654,6 +651,31 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording, within: read
   return { ...scan, blocks, code: either(scan.code, other.code), hidden: either(scan.hidden, other.hidden), held: other.held, pieces: other.pieces, state: scan.state + other.state };
 }
 
+/**
+ * How many lines of YAML front matter a document begins with (0 for none):
+ * from a first line `---`, after a byte order mark or not, to the first later
+ * line `---` or `...`, each at column 1 with only spaces and tabs after it.
+ * Front matter is no Markdown, so its lines hold no block. Internal: not
+ * exported by the package.
+ */
+export function frontMatterLines(lines: readonly string[]): number {
+  if (!/^\uFEFF?---[ \t]*$/.test(lines[0] ?? "")) return 0;
+  for (let k = 1; k < lines.length; k++) {
+    if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[k])) return k + 1;
+  }
+  return 0;
+}
+
+/**
+ * {@link scanMarkdown} of a whole document, whose front matter is read as
+ * blank lines: they leave nothing open, and every line keeps its number. (A
+ * piece of a document has no front matter, whatever it begins with.)
+ */
+function scanDocument(lines: readonly string[], w: MarkdownWording): MarkdownScan {
+  const front = frontMatterLines(lines);
+  return scanMarkdown(front === 0 ? lines : lines.map((line, k) => (k < front ? "" : line)), w);
+}
+
 /** A line that looks like a swimlane block and that Markdown reads as text, or that readers take for different things */
 function textBlock(w: MarkdownWording, i: number, column: number, why: TextReason): FoundBlock {
   return {
@@ -664,6 +686,7 @@ function textBlock(w: MarkdownWording, i: number, column: number, why: TextReaso
     offsets: [0],
     prefix: "",
     lead: "",
+    opened: "",
     containers: [],
     closed: true,
     text: true,
@@ -732,8 +755,8 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     const offsets = [...b.offsets, closer ?? b.offsets[b.offsets.length - 1] ?? 0];
     blocks.push(
       b.unsure
-        ? { name: b.name, source: "", startLine: b.startLine, endLine, offsets: [0], prefix: b.prefix, lead: b.lead, containers: b.containers, closed: closer !== null, problem: { message: w.tab, line: b.startLine, column: b.column } }
-        : { name: b.name, source: b.content.join("\n"), startLine: b.startLine, endLine, offsets, prefix: b.prefix, lead: b.lead, containers: b.containers, closed: closer !== null }
+        ? { name: b.name, source: "", startLine: b.startLine, endLine, offsets: [0], prefix: b.prefix, lead: b.lead, opened: b.opened, containers: b.containers, closed: closer !== null, problem: { message: w.tab, line: b.startLine, column: b.column } }
+        : { name: b.name, source: b.content.join("\n"), startLine: b.startLine, endLine, offsets, prefix: b.prefix, lead: b.lead, opened: b.opened, containers: b.containers, closed: closer !== null }
     );
   };
   for (let i = 0; i < lines.length; i++) {
@@ -860,7 +883,7 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
         length: opening[1].length,
         indent,
         depth: stack.length,
-        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(stack), lead: leadOf(text, at), containers: [...stack], column: text.indexOf(opening[1], at.pos) + 1, unsure: unsureTab(text, at) } : null,
+        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(stack), lead: leadOf(text, at), opened: " ".repeat(indent) + rest.replace(/^[ \t]*/, ""), containers: [...stack], column: text.indexOf(opening[1], at.pos) + 1, unsure: unsureTab(text, at) } : null,
       };
       continue;
     }
@@ -927,12 +950,12 @@ function kinds({ blocks, code, hidden, open }: MarkdownScan): string {
 /**
  * Takes the text of the first comment line of a diagram (`# Title`), used
  * as its accessible title and image alt text when it has no `title` line
- * (DD-081).
+ * (DD-081). The first line and an `ids` line (DD-130) may stand before it.
  */
 function firstComment(source: string): string | null {
   for (const line of sourceLines(source)) {
     const trimmed = line.trim();
-    if (trimmed === "" || trimmed.toLowerCase() === "swimlane") continue;
+    if (trimmed === "" || trimmed.toLowerCase() === "swimlane" || /^ids(?:\s+[0-9]+)?(?:\s+[#＃].*)?$/.test(trimmed)) continue;
     if (trimmed.startsWith("#")) return trimmed.replace(/^#+\s*/, "") || null;
     return null;
   }
@@ -967,6 +990,20 @@ function blockNames(blocks: readonly SwimlaneBlock[], prefix: string): string[] 
   return blocks.map((b) => b.name ?? (b.problem ? `${prefix}-line-${b.startLine}` : `${prefix}-${++unnamed}`));
 }
 
+/**
+ * The name under which a block's ids are made in a page: its own, or, where
+ * an earlier block's ids have it, the first free of `NAME-2`, `NAME-3`, ...
+ * Internal: not exported by the package.
+ *
+ * @param used - The names that earlier blocks' ids have; the one given is added
+ */
+export function freeName(name: string, used: Set<string>): string {
+  let free = name;
+  for (let n = 2; used.has(free); n++) free = `${name}-${n}`;
+  used.add(free);
+  return free;
+}
+
 /** A block as the public API gives it, without what the scan keeps for writing */
 function publicBlock({ name, source, startLine, endLine, offsets, problem }: SwimlaneBlock): SwimlaneBlock {
   return { name, source, startLine, endLine, offsets, ...(problem ? { problem } : {}) };
@@ -978,6 +1015,7 @@ function publicBlock({ name, source, startLine, endLine, offsets, problem }: Swi
  * @param lines - The document's lines, which give an error in an indented
  *   block the column of the document (DD-086, DD-093); without them the
  *   column is the block's ({@link renderSwimlaneHtml}, given only the source)
+ * @param idName - The name the diagram's ids are made from, where it is not the block's (a page with two blocks of one name)
  */
 function renderBlock(
   block: SwimlaneBlock,
@@ -985,7 +1023,8 @@ function renderBlock(
   options: MarkdownOptions,
   scrollable = false,
   anchorClass = "",
-  lines?: readonly string[]
+  lines?: readonly string[],
+  idName = name
 ): { svg: string; title: string } | MarkdownDiagramError {
   if (block.problem) return { name, ...block.problem };
   try {
@@ -997,7 +1036,7 @@ function renderBlock(
     const renderOptions = {
       ...options,
       title: options.title ?? title,
-      idPrefix: options.idPrefix ? `${options.idPrefix}-${name}` : `suiren-${name}`,
+      idPrefix: options.idPrefix ? `${options.idPrefix}-${idName}` : `suiren-${idName}`,
       ...(scrollable && options.lineAnchors ? { maxHeight: "none" } : {}),
     };
     // Inline diagrams scroll in a box with sticky lane names (DD-037)
@@ -1018,7 +1057,8 @@ function renderBlock(
  * at full size instead of being shrunk. A block that cannot be rendered
  * stays visible as code, preceded by an error message, so a document never
  * loses content. Use it in static site generators or Markdown previews that
- * accept HTML; the default theme here is "auto".
+ * accept HTML; the default theme here is "auto". Every diagram has ids of
+ * its own: a block whose name an earlier one has gets `NAME-2`, ... in them.
  *
  * @param markdown - Markdown text
  * @param options - Layout and render options for every diagram
@@ -1032,17 +1072,17 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
   const w = markdownWording(options.locale);
   // A line that only looks like a block stays as it is: an error written next to it would change what Markdown
   // reads around it (DD-107); the command, the check, and the sync tell it
-  const blocks = scanMarkdown(lines, w).blocks.filter((b) => !b.text);
+  const blocks = scanDocument(lines, w).blocks.filter((b) => !b.text);
   if (blocks.length === 0) return markdown;
   const names = blockNames(blocks, options.namePrefix ?? "diagram");
   // Runs of lines joined at the end, never spread into arguments: a long document overflowed the stack
   const out: (readonly string[])[] = [];
   let next = 0;
+  const used = new Set<string>();
   blocks.forEach((block, k) => {
     out.push(lines.slice(next, block.startLine - 1));
-    const result = renderBlock(block, names[k], { theme: "auto", ...options }, true, "", lines);
+    const result = renderBlock(block, names[k], { theme: "auto", ...options }, true, "", lines, freeName(names[k], used));
     // In a quote or a list item, every line keeps the marks of its containers (DD-107)
-    const opening = lines[block.startLine - 1];
     const within = (html: string): string[] => html.split("\n").map((line, i) => (i === 0 ? block.lead : block.prefix) + line);
     if ("svg" in result) {
       // Wide or tall diagrams scroll at full size with their lane names in view (DD-035, DD-037);
@@ -1050,7 +1090,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
       out.push(within(result.svg.trimEnd()));
       if (!isBlank(lines[block.endLine] ?? "")) out.push([block.prefix.trimEnd()]);
     } else {
-      out.push(within(errorHtml(result, w)), [block.prefix.trimEnd()], [block.prefix + opening.slice(block.lead.length)], lines.slice(block.startLine, block.endLine));
+      out.push(within(errorHtml(result, w)), [block.prefix.trimEnd()], [block.prefix + block.opened], lines.slice(block.startLine, block.endLine));
     }
     next = block.endLine;
   });
@@ -1097,11 +1137,13 @@ export function renderSwimlaneHtml(
  * Internal: not exported by the package.
  *
  * @param markdown - The Markdown document that holds the block, if known
+ * @param idName - The name the diagram's ids are made from, if not the block's ({@link freeName})
  */
 export function swimlaneHtml(
   source: string,
   options: SwimlaneHtmlOptions,
-  markdown?: string
+  markdown?: string,
+  idName?: string
 ): { readonly html: string; readonly error?: MarkdownDiagramError } {
   options = stated(options);
   checkPageOptions(options);
@@ -1109,7 +1151,7 @@ export function swimlaneHtml(
   const lineCount = sourceLines(source).length;
   const block: SwimlaneBlock = { name, source, startLine, endLine: startLine + lineCount + 1, offsets: [] };
   const lines = markdown === undefined ? undefined : sourceLines(markdown);
-  const result = renderBlock(block, name, { theme: "auto", ...rest }, true, anchorClass, lines);
+  const result = renderBlock(block, name, { theme: "auto", ...rest }, true, anchorClass, lines, idName);
   if ("svg" in result) return { html: result.svg };
   return { html: `${errorHtml(result, markdownWording(rest.locale))}\n<pre><code class="language-swimlane">${escapeXml(source)}</code></pre>\n`, error: result };
 }
@@ -1143,7 +1185,7 @@ function anchorsHtml(block: SwimlaneBlock, result: LayoutResult, anchorClass: st
   const title = places.title && (anchors.length === 0 || places.title.line < anchors[0].line) ? span(places.title.line, 0) : "";
   const html = title + anchors.map((a) => span(a.line, Math.max(0, Math.round(a.rowTop - top - align)))).join("");
   const lines: Record<string, string[]> = {};
-  for (const m of places.mentions) {
+  for (const m of stepPlaces(places)) {
     const key = String(docLine(m.line));
     if (!(lines[key] ?? []).includes(m.id)) lines[key] = [...(lines[key] ?? []), m.id];
   }
@@ -1153,6 +1195,61 @@ function anchorsHtml(block: SwimlaneBlock, result: LayoutResult, anchorClass: st
 /** The message shown above a block that could not be rendered, in the words given */
 function errorHtml(error: MarkdownDiagramError, w: MarkdownWording): string {
   return `<p class="suiren-error"><strong>${w.heading}</strong>${w.where(error.line, error.column)}${escapeXml(error.message)}</p>`;
+}
+
+/** The column of a block's opening fence in the document (1-indexed) */
+const fenceColumn = (lines: readonly string[], block: SwimlaneBlock): number => lines[block.startLine - 1].search(/[`~]/) + 1;
+
+/** Why the sync writes no image of a block, apart from errors of its diagram */
+interface Refusal {
+  /** Another block's image would be the same file */
+  readonly twin?: MarkdownDiagramError;
+  /** The block has no closing fence */
+  readonly unclosed?: MarkdownDiagramError;
+}
+
+/**
+ * The refusals of every block of a scan, in its order; a block that is not
+ * read (`problem`) has none.
+ *
+ * @param names - The blocks' names ({@link blockNames})
+ */
+function refusalsOf(lines: readonly string[], blocks: readonly FoundBlock[], names: readonly string[], w: MarkdownWording): readonly Refusal[] {
+  // Two blocks of one name would write one image, the second silently over the first (DD-107): neither is written.
+  // Names that differ only in case are one name to a file system that ignores it
+  const twins = new Map<string, { readonly name: string; readonly line: number }[]>();
+  blocks.forEach((b, k) => {
+    const key = names[k].toLowerCase();
+    if (!b.problem) twins.set(key, [...(twins.get(key) ?? []), { name: names[k], line: b.startLine }]);
+  });
+  return blocks.map((block, k): Refusal => {
+    if (block.problem) return {};
+    const name = names[k];
+    const error = (message: string): MarkdownDiagramError => ({ name, message, line: block.startLine, column: fenceColumn(lines, block) });
+    const others = twins.get(name.toLowerCase())!.filter((o) => o.line !== block.startLine);
+    // A block of the very same name is named first
+    const same = others.find((o) => o.name === name);
+    const twin = same ? error(w.twice(name, same.line)) : others.length > 0 ? error(w.twiceCase(others[0].name, others[0].line)) : undefined;
+    // Every line after an unclosed block, up to the end of its quote, list item, or document, is the block's: so would an image be
+    return { twin, unclosed: block.closed ? undefined : error(w.unclosed) };
+  });
+}
+
+/**
+ * The blocks of a document that {@link syncMarkdownImages} refuses whatever
+ * their diagrams say: one image for two blocks, or no closing fence; in the
+ * order of the blocks, for `suiren check`. Internal: not exported by the
+ * package.
+ *
+ * @param options - The name prefix of unnamed blocks, and the language
+ * @throws RangeError for a language other than "en" and "ja"
+ */
+export function refusedBlocks(markdown: string, options: Pick<MarkdownImageOptions, "namePrefix" | "locale"> = {}): MarkdownDiagramError[] {
+  const lines = sourceLines(markdown);
+  const w = markdownWording(options.locale);
+  const { blocks } = scanDocument(lines, w);
+  const refusals = refusalsOf(lines, blocks, blockNames(blocks, options.namePrefix ?? "diagram"), w);
+  return refusals.flatMap(({ twin, unclosed }) => [twin, unclosed].filter((e) => e !== undefined));
 }
 
 /** The image region that a block is to have: the name of its image, and its three lines without marks */
@@ -1199,7 +1296,7 @@ function writeRegions(lines: readonly string[], scan: MarkdownScan, w: MarkdownW
       const edits = plan.edits.filter((e) => !left.has(e.block));
       const out = applied(from, edits);
       if (sameLines(out, from)) return { lines: from, read, left, edits };
-      const then = scanMarkdown(out, w);
+      const then = scanDocument(out, w);
       const changed = firstChange(read, then, edits, plan.regionLines);
       if (changed === null) return { lines: out, read: then, left, edits };
       // The edit before the line that changed; after many of them all, so that no document takes long
@@ -1399,6 +1496,16 @@ function planRegions(
 }
 
 /**
+ * A title as the alt text of an image link, so that a reader of the Markdown
+ * sees it as written: a backslash before every mark that would be read as
+ * Markdown, but none before a "_" inside a word or a "&" that begins no
+ * character reference.
+ */
+function altText(title: string): string {
+  return title.replace(/[[\]\\*`~<]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|&(?=(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);)/gu, "\\$&");
+}
+
+/**
  * Renders every swimlane code block to an SVG file and keeps an image link
  * for it, between `<!-- suiren:begin NAME -->` and `<!-- suiren:end -->`
  * markers. Where the link goes:
@@ -1436,34 +1543,28 @@ export function syncMarkdownImages(
   checkPageOptions(options);
   const lines = sourceLines(markdown);
   const w = markdownWording(options.locale);
-  const scan = scanMarkdown(lines, w);
+  const scan = scanDocument(lines, w);
   const { blocks } = scan;
   const names = blockNames(blocks, options.namePrefix ?? "diagram");
   const dir = (options.imageDir ?? "diagrams").replace(/\\/g, "/").replace(/\/+$/, "");
   // The document's line end: what it has, with a line feed where it has several kinds
   const eol = markdown.includes("\r\n") ? "\r\n" : markdown.includes("\n") || !markdown.includes("\r") ? "\n" : "\r";
-  // Two blocks of one name would write one image, the second silently over the first (DD-107): neither is written
-  const twins = new Map<string, number[]>();
-  blocks.forEach((b, k) => {
-    if (!b.problem) twins.set(names[k], [...(twins.get(names[k]) ?? []), b.startLine]);
-  });
-  const fenceColumn = (block: SwimlaneBlock): number => lines[block.startLine - 1].search(/[`~]/) + 1;
+  const refusals = refusalsOf(lines, blocks, names, w);
   /** Each block's image, or why it has none */
   const drawings = blocks.map((block, k): { readonly path: string; readonly svg: string; readonly wanted: WantedRegion } | MarkdownDiagramError => {
     const name = names[k];
-    const lineOf = twins.get(name);
-    if (!block.problem && lineOf && lineOf.length > 1) return { name, message: w.twice(name, lineOf.find((l) => l !== block.startLine)!), line: block.startLine, column: fenceColumn(block) };
+    const { twin, unclosed } = refusals[k];
+    if (twin) return twin;
     const result = renderBlock(block, name, { theme: "auto", ...options }, false, "", lines);
     if (!("svg" in result)) return result; // Any existing image stays as it is
-    // Every line after it, up to the end of its quote, list item, or document, is the block's: so would an image be
-    if (!block.closed) return { name, message: w.unclosed, line: block.startLine, column: fenceColumn(block) };
+    if (unclosed) return unclosed;
     const path = `${dir === "" ? "" : `${dir}/`}${name}.svg`;
-    const alt = result.title.replace(/[[\]\\]/g, "\\$&");
+    const alt = altText(result.title);
     // Parentheses would end a Markdown link's target early: encoded as well as spaces and angle brackets
     const target = encodeURI(path).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
     return { path, svg: result.svg, wanted: { name, lines: [`<!-- suiren:begin ${name} -->`, `![${alt}](${target})`, MARKER_END] } };
   });
-  const written = writeRegions(lines, scan, w, drawings.map((d) => ("svg" in d ? d.wanted : null)), new Set(twins.keys()));
+  const written = writeRegions(lines, scan, w, drawings.map((d) => ("svg" in d ? d.wanted : null)), new Set(names.filter((_, k) => !blocks[k].problem)));
 
   const images: MarkdownImage[] = [];
   const kept: MarkdownKeptImage[] = [];
@@ -1479,7 +1580,7 @@ export function syncMarkdownImages(
     else if (left) {
       const { start, end, why } = left;
       errors.push({ name: names[k], message: w.region(why, start + 1, end + 1), line: start + 1, column: lines[start].indexOf("<!--") + 1 });
-    } else errors.push({ name: names[k], message: w.beside, line: block.startLine, column: fenceColumn(block) });
+    } else errors.push({ name: names[k], message: w.beside, line: block.startLine, column: fenceColumn(lines, block) });
     // A block that is not drawn keeps its image's name, so that a run over several documents sees it (DD-107)
     if (!block.problem) kept.push({ path: `${dir === "" ? "" : `${dir}/`}${names[k]}.svg`, block: publicBlock(block) });
   });

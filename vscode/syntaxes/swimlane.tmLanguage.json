@@ -16,6 +16,9 @@
       "include": "#legend"
     },
     {
+      "include": "#ids"
+    },
+    {
       "include": "#title"
     },
     {
@@ -92,6 +95,18 @@
         }
       }
     },
+    "ids": {
+      "comment": "ids, ids 21 (DD-130): the highest id given so far; before = or : the word is a lane's alias",
+      "match": "^\\s*(ids)(?:\\s+([1-9][0-9]{0,5}))?(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.ids.swimlane"
+        },
+        "2": {
+          "name": "constant.numeric.step-id.swimlane"
+        }
+      }
+    },
     "title": {
       "comment": "title Text (DD-081); before = or : the word is a lane's alias",
       "match": "^\\s*(title)\\s+(?![=＝:：])(\\S.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
@@ -144,28 +159,65 @@
       }
     },
     "link": {
-      "comment": "link ALIAS: Name = target; the target is the last word (DD-024)",
-      "match": "^\\s*(link)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:)\\s*(.+?)\\s*(=)\\s*(\\S+)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
-      "captures": {
-        "1": {
-          "name": "keyword.other.link.swimlane"
+      "comment": "link ALIAS: Name = target; the target is the last word (DD-024); the step also by its id (DD-130)",
+      "patterns": [
+        {
+          "match": "^\\s*(link)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:)\\s*(.+?)\\s*(=)\\s*(\\S+)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.link.swimlane"
+            },
+            "2": {
+              "name": "entity.name.type.lane.swimlane"
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.swimlane"
+            },
+            "6": {
+              "name": "markup.underline.link.swimlane"
+            }
+          }
         },
-        "2": {
-          "name": "entity.name.type.lane.swimlane"
-        },
-        "3": {
-          "name": "punctuation.separator.lane.swimlane"
-        },
-        "5": {
-          "name": "keyword.operator.assignment.swimlane"
-        },
-        "6": {
-          "name": "markup.underline.link.swimlane"
+        {
+          "match": "^\\s*(link)\\s+((?:[A-Za-z_][A-Za-z0-9_]*(?:\\s*[+＋]\\s*[A-Za-z_][A-Za-z0-9_]*)*)?[@＠][1-9][0-9]{0,5})(?:\\s*([:：])\\s*(.+?))?\\s*(=)\\s*(\\S+)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.link.swimlane"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "match": "[@＠][0-9]+",
+                  "name": "constant.numeric.step-id.swimlane"
+                },
+                {
+                  "match": "[+＋]",
+                  "name": "keyword.operator.span.swimlane"
+                },
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "entity.name.type.lane.swimlane"
+                }
+              ]
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.swimlane"
+            },
+            "6": {
+              "name": "markup.underline.link.swimlane"
+            }
+          }
         }
-      }
+      ]
     },
     "note": {
-      "comment": "note ALIAS: Name = Text (DD-078): the text begins at the first = between spaces, else at the first =",
+      "comment": "note ALIAS: Name = Text (DD-078): the text begins at the first = between spaces, else at the first =; the step also by its id (DD-130)",
       "patterns": [
         {
           "match": "^\\s*(note)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*([:：])\\s*(.+?)\\s+([=＝])\\s+(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
@@ -206,23 +258,120 @@
               "name": "string.unquoted.note.swimlane"
             }
           }
+        },
+        {
+          "match": "^\\s*(note)\\s+((?:[A-Za-z_][A-Za-z0-9_]*(?:\\s*[+＋]\\s*[A-Za-z_][A-Za-z0-9_]*)*)?[@＠][1-9][0-9]{0,5})(?:\\s*([:：])\\s*(.+?))?\\s+([=＝])\\s+(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.note.swimlane"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "match": "[@＠][0-9]+",
+                  "name": "constant.numeric.step-id.swimlane"
+                },
+                {
+                  "match": "[+＋]",
+                  "name": "keyword.operator.span.swimlane"
+                },
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "entity.name.type.lane.swimlane"
+                }
+              ]
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.swimlane"
+            },
+            "6": {
+              "name": "string.unquoted.note.swimlane"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(note)\\s+((?:[A-Za-z_][A-Za-z0-9_]*(?:\\s*[+＋]\\s*[A-Za-z_][A-Za-z0-9_]*)*)?[@＠][1-9][0-9]{0,5})(?:\\s*([:：])\\s*(.+?))?\\s*([=＝])\\s*(.*?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.note.swimlane"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "match": "[@＠][0-9]+",
+                  "name": "constant.numeric.step-id.swimlane"
+                },
+                {
+                  "match": "[+＋]",
+                  "name": "keyword.operator.span.swimlane"
+                },
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "entity.name.type.lane.swimlane"
+                }
+              ]
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.swimlane"
+            },
+            "6": {
+              "name": "string.unquoted.note.swimlane"
+            }
+          }
         }
       ]
     },
     "mark": {
-      "comment": "mark ALIAS: Name (DD-080)",
-      "match": "^\\s*(mark)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*([:：])\\s*(.+?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
-      "captures": {
-        "1": {
-          "name": "keyword.other.mark.swimlane"
+      "comment": "mark ALIAS: Name (DD-080); the step also by its id (DD-130)",
+      "patterns": [
+        {
+          "match": "^\\s*(mark)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*([:：])\\s*(.+?)(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.mark.swimlane"
+            },
+            "2": {
+              "name": "entity.name.type.lane.swimlane"
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            }
+          }
         },
-        "2": {
-          "name": "entity.name.type.lane.swimlane"
-        },
-        "3": {
-          "name": "punctuation.separator.lane.swimlane"
+        {
+          "match": "^\\s*(mark)\\s+((?:[A-Za-z_][A-Za-z0-9_]*(?:\\s*[+＋]\\s*[A-Za-z_][A-Za-z0-9_]*)*)?[@＠][1-9][0-9]{0,5})(?:\\s*([:：])\\s*(.+?))?(?=\\s+[#＃](?:\\s|$)|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.mark.swimlane"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "match": "[@＠][0-9]+",
+                  "name": "constant.numeric.step-id.swimlane"
+                },
+                {
+                  "match": "[+＋]",
+                  "name": "keyword.operator.span.swimlane"
+                },
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "entity.name.type.lane.swimlane"
+                }
+              ]
+            },
+            "3": {
+              "name": "punctuation.separator.lane.swimlane"
+            }
+          }
         }
-      }
+      ]
     },
     "lane": {
       "comment": "ALIAS = Display name",
@@ -259,6 +408,9 @@
           "include": "#lane-ref"
         },
         {
+          "include": "#id-ref"
+        },
+        {
           "include": "#shapes"
         },
         {
@@ -270,8 +422,8 @@
       ]
     },
     "lane-span-ref": {
-      "comment": "ALIAS+ALIAS: a step across lanes (DD-124), at the start of a line or after an arrow",
-      "match": "(?:^|(?<=-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)([A-Za-z_][A-Za-z0-9_]*(?:\\s*[+＋]\\s*[A-Za-z_][A-Za-z0-9_]*)+)(\\s*)([:：])",
+      "comment": "ALIAS+ALIAS: a step across lanes (DD-124), at the start of a line or after an arrow; an id may stand before the colon (DD-130)",
+      "match": "(?:^|(?<=-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)([A-Za-z_][A-Za-z0-9_]*(?:\\s*[+＋]\\s*[A-Za-z_][A-Za-z0-9_]*)+)([@＠][1-9][0-9]{0,5})?(\\s*)([:：])",
       "captures": {
         "2": {
           "patterns": [
@@ -285,17 +437,35 @@
             }
           ]
         },
-        "4": {
+        "3": {
+          "name": "constant.numeric.step-id.swimlane"
+        },
+        "5": {
           "name": "punctuation.separator.lane.swimlane"
         }
       }
     },
     "lane-ref": {
-      "comment": "ALIAS: at the start of a line or after an arrow",
-      "match": "(?:^|(?<=-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)([A-Za-z_][A-Za-z0-9_]*)(\\s*)([:：])",
+      "comment": "ALIAS: or ALIAS@5: at the start of a line or after an arrow",
+      "match": "(?:^|(?<=-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)([A-Za-z_][A-Za-z0-9_]*)([@＠][1-9][0-9]{0,5})?(\\s*)([:：])",
       "captures": {
         "2": {
           "name": "entity.name.type.lane.swimlane"
+        },
+        "3": {
+          "name": "constant.numeric.step-id.swimlane"
+        },
+        "5": {
+          "name": "punctuation.separator.lane.swimlane"
+        }
+      }
+    },
+    "id-ref": {
+      "comment": "@5 alone or before a colon (DD-130), at the start of a line or after an arrow",
+      "match": "(?:^|(?<=-->|---|\\.\\.>|==>|\\{|ーー＞|ーー>|－－＞|－－>|＝＝＞|。。＞|．．＞|ーーー|－－－|｛))(\\s*)([@＠][1-9][0-9]{0,5})(?:(\\s*)([:：])|(?=\\s|$))",
+      "captures": {
+        "2": {
+          "name": "constant.numeric.step-id.swimlane"
         },
         "4": {
           "name": "punctuation.separator.lane.swimlane"

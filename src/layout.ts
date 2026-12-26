@@ -5,23 +5,27 @@
  * This module runs the stages and decides how often: one pass (ranks,
  * sizes, positions, routes, labels), again with more room while arrows
  * conflict or a label has no place (DD-029, DD-066), again with narrower
- * text to fit a width (DD-035), per mode (DD-049), and transposed for
- * horizontal lanes (DD-043). The stages themselves are in metrics.ts
- * (sizes), ranks.ts (rows), packing.ts (grids of parts), placement.ts
- * (lanes, rows, steps, tracks), router.ts (routes), and labels.ts.
+ * text to fit a width (DD-035), per mode (DD-049; overview the smaller of
+ * two, DD-126), and transposed for horizontal lanes (DD-043). The stages
+ * themselves are in metrics.ts (sizes), ranks.ts (rows), packing.ts (grids
+ * of parts), placement.ts (lanes, rows, steps, tracks), router.ts (routes),
+ * and labels.ts; routeslide.ts evens the lines of the layout that is drawn.
  */
 
-import type { ParseResult, LayoutResult, PositionedEdge, Point, Mode, Rect } from "./types.js";
+import type { ParseResult, LayoutResult, PositionedEdge, PositionedLane, PositionedNode, Point, Mode, Rect } from "./types.js";
 import { SwimlaneProcessingError } from "./types.js";
 import { isWorkLimitError, routeEdges } from "./router.js";
 import { workLimitError } from "./routesearch.js";
-import { placeLabels } from "./labels.js";
+import { slide } from "./routeslide.js";
+import { labelsAfterSlide, placeLabels } from "./labels.js";
 import { suggestLaneOrder, withLaneOrder } from "./laneorder.js";
-import { DEFAULT_FONT_SIZE, WRAP_EM, TRACK_MARGIN, resolveMetrics, uniformSizes, nodeLines, noteLines, stepNumbers, titleLines, titleBand, phaseLines, phaseHeaderSize, headerHeightFor, withLaneGroups, nodeSize, spanWrapWidth } from "./metrics.js";
+import { DEFAULT_FONT_SIZE, WRAP_EM, TRACK_MARGIN, resolveMetrics, uniformSizes, nodeLines, noteLines, titleLines, titleBand, phaseLines, phaseHeaderSize, headerHeightFor, withLaneGroups, nodeSize, spanWrapWidth } from "./metrics.js";
+import { stepNumbers } from "./numbers.js";
 import type { LayoutLimits, LayoutOptions, Metrics, PhaseRows } from "./metrics.js";
 import { checkLayoutOptions, stated } from "./options.js";
 import { findPackGroups, barExcluded, packGroupNumbers, withRecordSides } from "./packing.js";
 import type { PackGroup, PackSlot } from "./packing.js";
+import { flowNumbers } from "./flows.js";
 import { buildAdjacencyList, buildPredecessorList, findBackEdges, assignRanksAroundBars, phaseStages } from "./ranks.js";
 import { CONTENT_MARGIN, calculateLaneWidths, withLabelRoom, positionLanes, positionLaneGroups, rowTop, withRowTops, positionNodes, positionPhases, phasesBottom, stretchBars, gutterTracks, corridorTracks } from "./placement.js";
 
@@ -74,20 +78,37 @@ const SCREEN_SPAN_X = 1180;
 
 const SCREEN_SPAN_Y = 640;
 
-/** Overview mode (DD-049): node text wraps at this width */
+/** Overview mode (DD-049; never larger than document mode, DD-126): node text wraps at this width */
 const OVERVIEW_WRAP_WIDTH = 120;
 
 /**
- * Computes the full layout for the given metrics.
+ * A layout, and the same with its lines evened about the lanes' boundaries
+ * (DD-129), made when asked for: it has the same size and boxes, so only
+ * the layout that is drawn in the end needs it.
  */
+interface Draft {
+  readonly result: LayoutResult;
+  readonly evened: () => LayoutResult;
+}
+
+/** One pass of the layout: a draft, and what it is judged by. */
+interface Pass extends Draft {
+  /** Penalties of conflicts and labels: more than 0 is a reason for more room (DD-029) */
+  readonly score: number;
+  readonly conflicts: number;
+  /** Steps of the router's search */
+  readonly work: number;
+}
+
+/** Computes the full layout for the given metrics. */
 function layoutWithMetrics(
   parseResult: ParseResult,
-  ranks: Map<string, number>,
+  ranks: ReadonlyMap<string, number>,
   backEdges: ReadonlySet<number>,
   m: Metrics,
   packs: ReadonlyMap<string, PackSlot>,
   maxWork: number
-): { result: LayoutResult; score: number; conflicts: number; work: number } {
+): Pass {
   const { lanes, nodes, edges } = parseResult;
   m = withRowTops(m, Math.max(...ranks.values()));
   const laneWidths = calculateLaneWidths(lanes, nodes, m, packs);
@@ -103,64 +124,65 @@ function layoutWithMetrics(
   const laneOf = new Map(nodes.map((n) => [n.id, n.lane]));
   const maxRank = Math.max(...ranks.values());
 
+  const requests = edges.map((e, i) => ({
+    from: e.from,
+    to: e.to,
+    loop: backEdges.has(i),
+    labeled: e.label !== null,
+    // Only arrows of one kind share lines (DD-048)
+    kind: `${e.line ?? "solid"}|${e.heads ?? "end"}`,
+  }));
+  const trackXs = gutterTracks(positionedLanes, positionedNodes, laneOf, packs);
   const { routes, conflicts, work } = routeEdges({
     nodes: positionedNodes,
-    edges: edges.map((e, i) => ({
-      from: e.from,
-      to: e.to,
-      loop: backEdges.has(i),
-      labeled: e.label !== null,
-      // Only arrows of one kind share lines (DD-048)
-      kind: `${e.line ?? "solid"}|${e.heads ?? "end"}`,
-    })),
-    trackXs: gutterTracks(positionedLanes, positionedNodes, laneOf, packs),
+    edges: requests,
+    trackXs,
     packed: packGroupNumbers(packs),
     ...(nodes.some((n) => n.lanes) ? { lanes: positionedLanes } : {}),
     trackYs: corridorTracks(positionedNodes, ranks, maxRank, m),
     ...(maxWork === Infinity ? {} : { maxWork }),
   });
-  const { boxes: labelBoxes, penalty } = placeLabels(edges, routes, positionedNodes, m);
+  /** The drawing around the lines and their labels */
+  const draw = (routes: readonly (readonly Point[])[], labelBoxes: readonly (Rect | null)[]): LayoutResult => {
+    const positionedEdges: PositionedEdge[] = edges.map((edge, i) => {
+      const route = routes[i];
+      return {
+        source: edge.from,
+        target: edge.to,
+        from: route[0],
+        to: route[route.length - 1],
+        waypoints: route.slice(1, -1),
+        label: edge.label,
+        labelBox: labelBoxes[i],
+        loop: backEdges.has(i),
+        ...(edge.line ? { line: edge.line } : {}),
+        ...(edge.heads ? { heads: edge.heads } : {}),
+        ...(edge.change ? { change: edge.change } : {}),
+      };
+    });
 
-  const positionedEdges: PositionedEdge[] = edges.map((edge, i) => {
-    const route = routes[i];
-    return {
-      source: edge.from,
-      target: edge.to,
-      from: route[0],
-      to: route[route.length - 1],
-      waypoints: route.slice(1, -1),
-      label: edge.label,
-      labelBox: labelBoxes[i],
-      loop: backEdges.has(i),
-      ...(edge.line ? { line: edge.line } : {}),
-      ...(edge.heads ? { heads: edge.heads } : {}),
-      ...(edge.change ? { change: edge.change } : {}),
+    // Drawing area: lanes plus any routes or labels that extend beyond them
+    const laneTotal = positionedLanes.reduce((sum, l) => sum + l.width, 0);
+    let minX = 0;
+    let maxX = laneTotal;
+    let maxY = Math.max(rowTop(maxRank + 1, m), phasesBottom(m));
+    const include = (left: number, right: number, bottom: number): void => {
+      if (left < 0) minX = Math.min(minX, left - CONTENT_MARGIN);
+      if (right > laneTotal) maxX = Math.max(maxX, right + CONTENT_MARGIN);
+      maxY = Math.max(maxY, bottom + CONTENT_MARGIN);
     };
-  });
+    for (const route of routes) {
+      for (const p of route) include(p.x, p.x, p.y);
+    }
+    for (const box of labelBoxes) {
+      if (box) include(box.x, box.x + box.width, box.y + box.height);
+    }
 
-  // Drawing area: lanes plus any routes or labels that extend beyond them
-  const laneTotal = positionedLanes.reduce((sum, l) => sum + l.width, 0);
-  let minX = 0;
-  let maxX = laneTotal;
-  let maxY = Math.max(rowTop(maxRank + 1, m), phasesBottom(m));
-  const include = (left: number, right: number, bottom: number): void => {
-    if (left < 0) minX = Math.min(minX, left - CONTENT_MARGIN);
-    if (right > laneTotal) maxX = Math.max(maxX, right + CONTENT_MARGIN);
-    maxY = Math.max(maxY, bottom + CONTENT_MARGIN);
-  };
-  for (const route of routes) {
-    for (const p of route) include(p.x, p.x, p.y);
-  }
-  for (const box of labelBoxes) {
-    if (box) include(box.x, box.x + box.width, box.y + box.height);
-  }
+    // The phases' titles stand beside everything else (DD-075)
+    const phases = positionPhases(m, maxY);
+    const phaseHeader = phaseHeaderSize(m);
 
-  // The phases' titles stand beside everything else (DD-075)
-  const phases = positionPhases(m, maxY);
-  const phaseHeader = phaseHeaderSize(m);
-
-  return {
-    result: {
+    return {
       lanes: positionedLanes,
       nodes: positionedNodes,
       edges: positionedEdges,
@@ -173,12 +195,29 @@ function layoutWithMetrics(
       lineHeight: m.lineHeight,
       ...(phases.length > 0 ? { phases, phaseHeaderSize: phaseHeader } : {}),
       ...(m.laneGroups.length > 0 ? { laneGroups: positionLaneGroups(positionedLanes, m), laneGroupHeaderSize: m.groupHeader } : {}),
+    };
+  };
+  const { boxes, penalty } = placeLabels(edges, routes, positionedNodes, m);
+  const result = draw(routes, boxes);
+  return {
+    result,
+    evened: () => {
+      // Lines that share a stretch against the rules stay as they are
+      if (conflicts > 0) return result;
+      const slid = slide({ lines: routes, boxes }, requests, positionedNodes, trackXs, (move) => labelsAfterSlide(edges, move, positionedNodes, m));
+      const evened = draw(slid.lines, slid.boxes);
+      // A label at the very edge that would need a larger drawing is not worth one
+      return evened.width === result.width && evened.height === result.height && evened.offsetX === result.offsetX ? evened : result;
     },
-    // Routing conflicts weigh most, then labels on nodes, then labels on lines
     score: conflicts * ROUTING_CONFLICT_PENALTY + penalty,
     conflicts,
     work,
   };
+}
+
+/** A draft with something done to what is drawn. */
+function redrawn(draft: Draft, change: (r: LayoutResult) => LayoutResult): Draft {
+  return { result: change(draft.result), evened: () => change(draft.evened()) };
 }
 
 /** The routing one drawing took, over all its passes (DD-066). */
@@ -270,21 +309,99 @@ function layoutCounted(input: ParseResult, given: LayoutOptions, effort: Effort)
   const mode = given.mode ?? input.mode ?? given.defaultMode ?? "document";
   const horizontal = (given.orientation ?? input.orientation) === "horizontal";
   // The mode sets defaults; options given explicitly win (DD-049)
-  const options: LayoutOptions = {
-    ...modeDefaults(mode, horizontal),
-    ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)),
-  };
-  let fitted: LayoutResult;
+  const options: LayoutOptions = { ...modeDefaults(mode, horizontal), ...given };
+  let result: LayoutResult;
   try {
-    fitted = layoutFitted(input, options, effort);
+    const draft = mode === "overview" ? layoutOverview(input, options, given, effort) : layoutTitled(input, options, effort);
+    result = draft.evened();
   } catch (e) {
     // A search knows only what the ones before it left of the work; the error names the limit as given (DD-073)
     if (isWorkLimitError(e)) throw workLimitError(effort.maxWork);
     throw e;
   }
-  const result = input.title === undefined ? fitted : withTitle(fitted, input.title, resolveMetrics(options));
-  const marked = mode === "screen" ? withConnectors(result) : result;
+  const marked = withOldNames(input, mode === "screen" ? withConnectors(result) : result);
   return mode === "document" ? marked : { ...marked, mode };
+}
+
+/** The nodes with the names they had before (DD-130), which move nothing: the accessible text says them. */
+function withOldNames(input: ParseResult, result: LayoutResult): LayoutResult {
+  const names = new Map(input.nodes.flatMap((n) => (n.oldName === undefined ? [] : [[n.id, n.oldName] as const])));
+  return names.size === 0 ? result : { ...result, nodes: result.nodes.map((n) => (names.has(n.id) ? { ...n, oldName: names.get(n.id)! } : n)) };
+}
+
+/** The layout with resolved options, its visible title above it. */
+function layoutTitled(input: ParseResult, options: LayoutOptions, effort: Effort, planned?: Plan): Draft {
+  const fitted = layoutFitted(input, options, effort, planned);
+  const { title } = input;
+  return title === undefined ? fitted : redrawn(fitted, (r) => withTitle(r, title, resolveMetrics(options)));
+}
+
+/**
+ * The layout of overview mode, never larger in area than document mode's
+ * (DD-126): where its own comes out larger, document mode's is drawn.
+ *
+ * Both are placed, and the smaller one is routed. Arrows, labels, and
+ * passes with more room only add to the size a layout has when its steps
+ * are placed, so the other one is routed too only where that size lies
+ * below what was drawn first.
+ *
+ * @param input - Output from parser
+ * @param own - The options with the defaults of overview mode
+ * @param asked - The options as given: document mode sets no defaults
+ * @param effort - The routing done, of both where both are routed
+ */
+function layoutOverview(input: ParseResult, own: LayoutOptions, asked: LayoutOptions, effort: Effort): Draft {
+  if (own.laneOrder === "auto") {
+    // The order of the lanes does not depend on the mode: suggest it once
+    input = withLaneOrder(input, suggestLaneOrder(input));
+    [own, asked] = [own, asked].map((o) => ({ ...o, laneOrder: "source" as const }));
+  }
+  const area = (r: LayoutResult): number => (r.width - r.offsetX) * (r.height - (r.offsetY ?? 0));
+  const [mine, other] = [own, asked].map((options) => {
+    const plan = planLayout(input, options);
+    // A width to fit wraps the text narrower than planned: such a layout is known when it is made
+    return { options, plan, least: options.maxWidth === undefined ? leastArea(input, options, plan) : 0 };
+  });
+  // Nothing to pack or to wrap otherwise: the two are one drawing
+  if (own.maxWidth === undefined && samePlan(input, mine.plan, other.plan)) return layoutTitled(input, own, effort, mine.plan);
+  const [first, second] = mine.least <= other.least ? [mine, other] : [other, mine];
+  const drawn = layoutTitled(input, first.options, effort, first.plan);
+  // Of two as large as each other, overview mode's own is drawn
+  if (first === mine ? area(drawn.result) <= second.least : area(drawn.result) < second.least) return drawn;
+  // Counted by itself, so that it is tried again for its labels (DD-066) as if it were made alone
+  const more: Effort = { ...effort, passes: 0, work: 0, maxWork: effort.maxWork - effort.work };
+  let rival: Draft;
+  try {
+    rival = layoutTitled(input, second.options, more, second.plan);
+  } catch (e) {
+    // The work allowed is used up (DD-073): the drawing that is there is the one
+    if (isWorkLimitError(e)) return drawn;
+    throw e;
+  } finally {
+    effort.passes += more.passes;
+    effort.work += more.work;
+  }
+  const [ours, documents] = first === mine ? [drawn, rival] : [rival, drawn];
+  // A drawing that fits the width asked for is not given up for one that does not
+  const fits = (d: Draft): boolean => own.maxWidth === undefined || drawingWidth(d.result) <= own.maxWidth;
+  return fits(ours) !== fits(documents) ? (fits(ours) ? ours : documents) : area(ours.result) <= area(documents.result) ? ours : documents;
+}
+
+/** The area below which no layout of a plan can come out: its lanes and rows, and the least band of the title. */
+function leastArea(input: ParseResult, options: LayoutOptions, plan: Plan): number {
+  const horizontal = (options.orientation ?? input.orientation) === "horizontal";
+  const { width, height } = plannedSize(plan);
+  const [across, down] = horizontal ? [height, width] : [width, height];
+  return across * (down + (input.title === undefined ? 0 : titleBand(input.title, Infinity, plan.metrics).title.size));
+}
+
+/** Whether two plans of one source size and place everything alike, and so make one drawing. */
+function samePlan(input: ParseResult, a: Plan, b: Plan): boolean {
+  const shown = (plan: Plan): string => {
+    const { m, lanes, nodes } = placeSteps(plan);
+    return JSON.stringify([m.rowTops, phaseHeaderSize(m), lanes, nodes]);
+  };
+  return input.nodes.length > 0 && shown(a) === shown(b);
 }
 
 /**
@@ -330,10 +447,10 @@ function withConnectors(result: LayoutResult): LayoutResult {
  * Lays out with resolved options, wrapping narrower until the drawing fits
  * `maxWidth` (see {@link layout}).
  */
-function layoutFitted(input: ParseResult, options: LayoutOptions, effort: Effort): LayoutResult {
+function layoutFitted(input: ParseResult, options: LayoutOptions, effort: Effort, planned?: Plan): Draft {
   const maxWidth = options.maxWidth;
-  const first = layoutOnce(input, options, effort);
-  if (maxWidth === undefined || drawingWidth(first) <= maxWidth) return first;
+  const first = layoutOnce(input, options, effort, planned);
+  if (maxWidth === undefined || drawingWidth(first.result) <= maxWidth) return first;
   const firstConflicts = effort.conflicts ?? 0;
   // Too wide: wrap text narrower and tighten the lanes, step by step
   const fontSize = options.fontSize ?? DEFAULT_FONT_SIZE;
@@ -346,7 +463,7 @@ function layoutFitted(input: ParseResult, options: LayoutOptions, effort: Effort
     const text = wrappedText(input, fitted);
     if (drawn.has(text)) continue;
     drawn.add(text);
-    let tighter: LayoutResult;
+    let tighter: Draft;
     try {
       tighter = layoutOnce(input, fitted, effort);
     } catch (e) {
@@ -354,10 +471,10 @@ function layoutFitted(input: ParseResult, options: LayoutOptions, effort: Effort
       if (isWorkLimitError(e)) break;
       throw e;
     }
-    if (drawingWidth(tighter) < drawingWidth(best) && (effort.conflicts ?? 0) <= firstConflicts) best = tighter;
+    if (drawingWidth(tighter.result) < drawingWidth(best.result) && (effort.conflicts ?? 0) <= firstConflicts) best = tighter;
     // A drawing that fits but has arrows over each other where the first had
     // fewer is not the one: narrower ones may still come out clean (DD-113)
-    if (drawingWidth(tighter) <= maxWidth && (effort.conflicts ?? 0) <= firstConflicts) return tighter;
+    if (drawingWidth(tighter.result) <= maxWidth && (effort.conflicts ?? 0) <= firstConflicts) return tighter;
   }
   return best;
 }
@@ -389,11 +506,13 @@ function drawingWidth(result: LayoutResult): number {
 /**
  * One layout pass with fixed options (see {@link layout}).
  */
-function layoutOnce(input: ParseResult, options: LayoutOptions, effort: Effort): LayoutResult {
+function layoutOnce(input: ParseResult, options: LayoutOptions, effort: Effort, plan = planLayout(input, options)): Draft {
   const horizontal = (options.orientation ?? input.orientation) === "horizontal";
-  const flow = layoutInFlow(input, options, horizontal, effort);
-  const result = input.legend && input.legend.length > 0 ? { ...flow, legend: input.legend } : flow;
-  return horizontal ? transpose(result) : result;
+  const flow = layoutInFlow(plan, effort);
+  return redrawn(flow, (made) => {
+    const result = input.legend && input.legend.length > 0 ? { ...made, legend: input.legend } : made;
+    return horizontal ? transpose(result) : result;
+  });
 }
 
 /**
@@ -450,11 +569,40 @@ function phaseRowsOf(parseResult: ParseResult, stages: ReadonlyMap<string, numbe
     });
 }
 
+/** What is known of a layout before its arrows are routed: the row and the size of every step. */
+interface Plan {
+  /** The diagram, its lanes in the order in which they are drawn */
+  readonly input: ParseResult;
+  readonly metrics: Metrics;
+  readonly ranks: ReadonlyMap<string, number>;
+  readonly backEdges: ReadonlySet<number>;
+  readonly packs: ReadonlyMap<string, PackSlot>;
+}
+
+/** The lanes and the steps of a plan where its first pass puts them, bars not yet stretched. */
+function placeSteps({ input, metrics, ranks, packs }: Plan): { m: Metrics; lanes: PositionedLane[]; nodes: PositionedNode[] } {
+  const m = withRowTops(metrics, Math.max(...ranks.values()));
+  const lanes = positionLanes(input.lanes, calculateLaneWidths(input.lanes, input.nodes, m, packs), m);
+  return { m, lanes, nodes: positionNodes(input.nodes, ranks, lanes, m, packs) };
+}
+
 /**
- * One layout pass in flow space, where the flow always runs down (see
- * {@link layoutOnce}).
+ * The size of a plan's lanes and rows in flow space. The drawing is at
+ * least as large: arrows and labels beyond the lanes, and passes with more
+ * room, only add to it.
  */
-function layoutInFlow(input: ParseResult, options: LayoutOptions, horizontal: boolean, effort: Effort): LayoutResult {
+function plannedSize({ input, metrics, ranks, packs }: Plan): { width: number; height: number } {
+  const laneWidths = calculateLaneWidths(input.lanes, input.nodes, metrics, packs);
+  const width = positionLanes(input.lanes, laneWidths, metrics).reduce((sum, l) => sum + l.width, 0);
+  if (input.nodes.length === 0) return { width, height: metrics.headerHeight + metrics.rowHeight };
+  const maxRank = Math.max(...ranks.values());
+  const m = withRowTops(metrics, maxRank);
+  return { width: width + phaseHeaderSize(m), height: Math.max(rowTop(maxRank + 1, m), phasesBottom(m)) };
+}
+
+/** Sizes the steps and gives each its row (see {@link layout}), in flow space, where the flow always runs down. */
+function planLayout(input: ParseResult, options: LayoutOptions): Plan {
+  const horizontal = (options.orientation ?? input.orientation) === "horizontal";
   const parseResult =
     options.laneOrder === "auto" ? withLaneOrder(input, suggestLaneOrder(input)) : input;
   const { lanes, nodes, edges } = parseResult;
@@ -463,25 +611,7 @@ function layoutInFlow(input: ParseResult, options: LayoutOptions, horizontal: bo
   metrics = withLaneGroups(parseResult.groups, { ...metrics, headerHeight: headerHeightFor(lanes, metrics) });
   if (options.uniform) metrics = { ...metrics, uniformSizes: uniformSizes(nodes, metrics) };
 
-  // Handle empty diagram
-  if (nodes.length === 0) {
-    const laneWidths = calculateLaneWidths(lanes, nodes, metrics);
-    const positionedLanes = positionLanes(lanes, laneWidths, metrics);
-    const totalWidth = positionedLanes.reduce((sum, l) => sum + l.width, 0);
-    return {
-      lanes: positionedLanes,
-      nodes: [],
-      edges: [],
-      width: totalWidth,
-      height: metrics.headerHeight + metrics.rowHeight,
-      offsetX: 0,
-      headerHeight: metrics.headerHeight,
-      fontSize: metrics.fontSize,
-      labelFontSize: metrics.labelFontSize,
-      lineHeight: metrics.lineHeight,
-      ...(metrics.laneGroups.length > 0 ? { laneGroups: positionLaneGroups(positionedLanes, metrics), laneGroupHeaderSize: metrics.groupHeader } : {}),
-    };
-  }
+  if (nodes.length === 0) return { input: parseResult, metrics, ranks: new Map(), backEdges: new Set(), packs: new Map() };
 
   // Assign ranks on the graph without loop-closing edges (DD-014); an arrow
   // back to an earlier phase closes a loop by definition (DD-075)
@@ -500,7 +630,8 @@ function layoutInFlow(input: ParseResult, options: LayoutOptions, horizontal: bo
     new Map(lanes.map((l, i) => [l.alias, i])),
     found,
     side,
-    stages
+    stages,
+    flowNumbers(nodes, edges)
   );
   // Record each group's side-by-side position (DD-038), and on which side of
   // its step each record stands (DD-074)
@@ -532,20 +663,53 @@ function layoutInFlow(input: ParseResult, options: LayoutOptions, horizontal: bo
   }
   metrics = { ...metrics, rowTallest, phaseRows: phaseRowsOf(parseResult, stages, ranks, metrics) };
   metrics = withLabelRoom(metrics, parseResult, ranks, packs, metrics.uniformSizes !== null || (options.evenRows ?? false));
+  return { input: parseResult, metrics, ranks, backEdges, packs };
+}
+
+/**
+ * Routes a plan in flow space, again with more room while arrows conflict
+ * or a label has no place (see {@link layoutOnce}).
+ */
+function layoutInFlow(plan: Plan, effort: Effort): Draft {
+  const { input: parseResult, ranks, backEdges, packs } = plan;
+  const { lanes, nodes } = parseResult;
+  let { metrics } = plan;
+
+  // Handle empty diagram
+  if (nodes.length === 0) {
+    const laneWidths = calculateLaneWidths(lanes, nodes, metrics);
+    const positionedLanes = positionLanes(lanes, laneWidths, metrics);
+    const totalWidth = positionedLanes.reduce((sum, l) => sum + l.width, 0);
+    const result: LayoutResult = {
+      lanes: positionedLanes,
+      nodes: [],
+      edges: [],
+      width: totalWidth,
+      height: metrics.headerHeight + metrics.rowHeight,
+      offsetX: 0,
+      headerHeight: metrics.headerHeight,
+      fontSize: metrics.fontSize,
+      labelFontSize: metrics.labelFontSize,
+      lineHeight: metrics.lineHeight,
+      ...(metrics.laneGroups.length > 0 ? { laneGroups: positionLaneGroups(positionedLanes, metrics), laneGroupHeaderSize: metrics.groupHeader } : {}),
+    };
+    return { result, evened: () => result };
+  }
 
   /** A pass, within the work that is left; a pass that is cut short took all of it */
-  const pass = (): ReturnType<typeof layoutWithMetrics> => {
+  const pass = (m: Metrics): Pass => {
+    const allowed = effort.maxWork - effort.work;
     try {
-      const made = layoutWithMetrics(parseResult, ranks, backEdges, metrics, packs, effort.maxWork - effort.work);
+      const made = layoutWithMetrics(parseResult, ranks, backEdges, m, packs, allowed);
       effort.passes++;
       effort.work += made.work;
       return made;
     } catch (e) {
-      if (isWorkLimitError(e)) effort.work = effort.maxWork;
+      if (isWorkLimitError(e)) effort.work += allowed;
       throw e;
     }
   };
-  let attempt = pass();
+  let attempt = pass(metrics);
   for (let i = 1; i < (attempt.conflicts > 0 ? MAX_CONFLICT_ATTEMPTS : MAX_ROUTING_ATTEMPTS) && attempt.score > 0; i++) {
     // For a label, more room is tried only while the drawing has cost little (DD-066)
     if (attempt.conflicts === 0 && effort.work >= effort.labelRetryWork) break;
@@ -554,9 +718,9 @@ function layoutInFlow(input: ParseResult, options: LayoutOptions, horizontal: bo
       lanePadding: metrics.lanePadding + LANE_PADDING_STEP,
       rowHeight: metrics.rowHeight + ROW_HEIGHT_STEP,
     };
-    let wider: ReturnType<typeof layoutWithMetrics>;
+    let wider: Pass;
     try {
-      wider = pass();
+      wider = pass(metrics);
     } catch (e) {
       // The work allowed is used up (DD-073): the best drawing so far is the one
       if (isWorkLimitError(e)) break;
@@ -566,5 +730,5 @@ function layoutInFlow(input: ParseResult, options: LayoutOptions, horizontal: bo
     if (wider.score < attempt.score) attempt = wider;
   }
   effort.conflicts = attempt.conflicts;
-  return attempt.result;
+  return attempt;
 }

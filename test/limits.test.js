@@ -8,7 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { applyEdits, checkDiagram, renderDiff, checkFixes, findSwimlaneBlocks, locate, parse, render, renderMarkdown, renderScrollable, renderSwimlaneHtml, syncMarkdownImages, SwimlaneProcessingError } from "../dist/index.js";
-import { layoutWithEffort } from "../dist/layout.js";
+import { layout, layoutWithEffort } from "../dist/layout.js";
 import { arrowsIn, laneLike, linkParts, noteParts } from "../dist/parser.js";
 import { richDiagram, rng } from "./generators.js";
 import { FAST, lineEndCase } from "./tiers.js";
@@ -254,6 +254,20 @@ describe("limits for a layout (DD-073)", () => {
     assert.strictEqual(render(source, { limits: {} }), drawn);
   });
 
+  it("says so in English whatever the locale (DD-106); the details are for a text in another language", () => {
+    const messages = [
+      [{ lanes: 1 }, "The diagram has 2 lanes; the limit is 1"],
+      [{ nodes: 3 }, "The diagram has 4 steps; the limit is 3"],
+      [{ edges: 2 }, "The diagram has 3 arrows; the limit is 2"],
+      [{ work: 1 }, "The diagram takes more routing work than the limit allows (1 steps of the search)"],
+    ];
+    for (const [limits, message] of messages) {
+      const [limit, max] = Object.entries(limits)[0];
+      assert.throws(() => render(source, { limits, locale: "ja" }), (e) => e.message === message && e.details.limit === limit && e.details.max === max);
+      assert.throws(() => layout(parse(source), { limits, locale: "ja" }), { message });
+    }
+  });
+
   it("refuses a limit that is no positive number", () => {
     for (const limits of [{ nodes: 0 }, { edges: -1 }, { lanes: "2" }, { work: NaN }]) {
       assert.throws(() => render(source, { limits }), RangeError, JSON.stringify(limits));
@@ -272,13 +286,13 @@ describe("limits for a layout (DD-073)", () => {
   });
 
   describe("names the limit as given, whichever search runs over it", () => {
-    // The first routing ends with conflicts after 4323 steps, so it is done again with what is left (DD-095)
-    const redone = "A = Lane A\nA: s1 --> A: s2\nA: s3 --> A: s4\nA: s5 --> A: s6\nA: s7 --> A: s8\nA: s9 --> A: s10\nA: s11 --> A: s12\nA: s9 --> A: s13";
+    // The first routing ends with conflicts after 5306 steps, so it is done again with what is left (DD-095)
+    const redone = "A = Lane A\nA: s1 --> A: s2\nA: s1 --> A: s3\nA: s1 --> A: s4\nA: s2 --> A: s5\nA: s2 --> A: s6\nA: s2 --> A: s7\nA: s7 --> A: s1\nA: s6 --> A: s2\nA: s7 --> A: s2";
     const cases = [
-      ["in the first routing", 4322, {}],
-      ["with nothing left for the second", 4323, {}],
-      ["in the second", 5000, {}],
-      ["in the second, in overview mode", 5000, { mode: "overview" }],
+      ["in the first routing", 5305, {}],
+      ["with nothing left for the second", 5306, {}],
+      ["in the second", 6000, {}],
+      ["in the second, in overview mode", 6000, { mode: "overview" }],
     ];
     for (const [name, work, options] of cases) {
       it(name, () => {
@@ -304,7 +318,8 @@ describe("limits for a layout (DD-073)", () => {
     const full = layoutWithEffort(input);
     // Enough for everything: the limit changes nothing
     assert.deepStrictEqual(layoutWithEffort(input, { limits: { work: full.effort.work } }), full);
-    // One step less: the last pass is cut short, and what the passes before found is drawn
+    // One step less: the last routing is cut short, and what
+    // was found before is drawn
     const less = layoutWithEffort(input, { limits: { work: full.effort.work - 1 } });
     assert.deepStrictEqual(less.effort, { passes: full.effort.passes - 1, work: full.effort.work - 1 });
     assert.strictEqual(less.result.nodes.length, input.nodes.length);

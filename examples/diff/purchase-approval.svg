@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" id="suiren-xvlyk7" class="suiren-diagram suiren-theme-light" width="1132" height="563" viewBox="0 -49 1132 563" role="img" aria-labelledby="suiren-xvlyk7-title suiren-xvlyk7-desc">
-  <title id="suiren-xvlyk7-title">Changes to Purchase approval</title>
-  <desc id="suiren-xvlyk7-desc">Swimlane diagram with 4 lanes: Requester; Manager; Finance; Purchasing. 8 steps and 9 connections. Added 1 lane: Finance. Added 1 step: Second approval? Added 3 arrows. Removed 1 step: Check the budget. Removed 2 arrows. Changed 1 step: Write the request.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-j2rejv" class="suiren-diagram suiren-theme-light" width="1132" height="563" viewBox="0 -49 1132 563" role="img" aria-labelledby="suiren-j2rejv-title suiren-j2rejv-desc">
+  <title id="suiren-j2rejv-title">Changes to Purchase approval</title>
+  <desc id="suiren-j2rejv-desc">Swimlane diagram with 4 lanes: Requester; Manager; Finance; Purchasing. 8 steps and 9 connections. Added 1 lane: Finance. Added 1 step: Second approval? Added 3 arrows. Removed 1 step: Check the budget. Removed 2 arrows. Changed 1 step: Write the request.</desc>
   <defs>
-    <marker id="suiren-xvlyk7-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+    <marker id="suiren-j2rejv-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
       <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
     </marker>
   </defs>
@@ -39,49 +39,49 @@
   <line class="suiren-separator" x1="870" y1="50" x2="870" y2="466" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
   <text class="suiren-lane-title" x="1001" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Purchasing</text>
   <g class="suiren-edge-group" data-from="n0" data-to="n1">
-  <path class="suiren-edge" d="M 134 120 L 134 175" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge" d="M 134 120 L 134 175" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-j2rejv-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n1" data-to="n2">
-  <path class="suiren-edge" d="M 213 208 L 318 208" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge" d="M 213 208 L 318 208" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-j2rejv-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n2" data-to="n3">
-  <path class="suiren-edge" d="M 393 233 L 393 310 Q 393 316 387 316 L 218 316" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge" d="M 393 233 L 393 310 Q 393 316 387 316 L 218 316" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-j2rejv-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="381" y="243" width="24" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="393" y="255" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">no</text>
   </g>
   <g class="suiren-edge-group" data-from="n2" data-to="n4">
-  <path class="suiren-edge suiren-edge-removed" d="M 393 183 L 393 165.5 Q 393 159.5 399 159.5 L 900 159.5 Q 906 159.5 906 165.5 L 906 202 Q 906 208 912 208 L 920 208" fill="none" stroke="#59636e" stroke-width="0.75" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge suiren-edge-removed" d="M 393 183 L 393 165.5 Q 393 159.5 399 159.5 L 888 159.5 Q 894 159.5 894 165.5 L 894 202 Q 894 208 900 208 L 920 208" fill="none" stroke="#59636e" stroke-width="0.75" marker-end="url(#suiren-j2rejv-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="403" y="151.5" width="30" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="418" y="163.5" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-decoration="line-through" text-anchor="middle">yes</text>
   </g>
   <g class="suiren-edge-group" data-from="n4" data-to="n6">
-  <path class="suiren-edge suiren-edge-removed" d="M 1001 228 L 1001 296" fill="none" stroke="#59636e" stroke-width="0.75" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge suiren-edge-removed" d="M 1001 228 L 1001 296" fill="none" stroke="#59636e" stroke-width="0.75" marker-end="url(#suiren-j2rejv-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n2" data-to="n5">
-  <path class="suiren-edge" d="M 468 208 L 568 208" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge" d="M 468 208 L 568 208" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-j2rejv-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="478" y="200" width="30" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="493" y="212" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">yes</text>
   </g>
   <g class="suiren-edge-group" data-from="n5" data-to="n3">
-  <path class="suiren-edge" d="M 694 233 L 694 310 Q 694 316 688 316 L 218 316" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge" d="M 694 233 L 694 310 Q 694 316 688 316 L 218 316" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-j2rejv-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="682" y="243" width="24" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="694" y="255" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">no</text>
   </g>
   <g class="suiren-edge-group" data-from="n5" data-to="n6">
-  <path class="suiren-edge" d="M 820 208 L 876 208 Q 882 208 882 214 L 882 310 Q 882 316 888 316 L 931 316" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge" d="M 820 208 L 876 208 Q 882 208 882 214 L 882 310 Q 882 316 888 316 L 931 316" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-j2rejv-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="830" y="200" width="30" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="845" y="212" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">yes</text>
   </g>
   <g class="suiren-edge-group" data-from="n6" data-to="n7">
-  <path class="suiren-edge" d="M 969 336 L 969 410 Q 969 416 963 416 L 211 416" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-xvlyk7-arrowhead)" />
+  <path class="suiren-edge" d="M 969 336 L 969 410 Q 969 416 963 416 L 211 416" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-j2rejv-arrowhead)" />
   </g>
   <g class="suiren-junctions" aria-hidden="true">
     <circle cx="393" cy="316" r="3" fill="#59636e" />
   </g>
   <g class="suiren-changes">
     <g class="suiren-change suiren-change-removed" aria-hidden="true">
-      <circle cx="649.5" cy="159.5" r="7" fill="#1f2328" />
-      <path d="M 646 159.5 L 653 159.5" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" />
+      <circle cx="643.5" cy="159.5" r="7" fill="#1f2328" />
+      <path d="M 640 159.5 L 647 159.5" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" />
     </g>
     <g class="suiren-change suiren-change-removed" aria-hidden="true">
       <circle cx="1001" cy="262" r="7" fill="#1f2328" />

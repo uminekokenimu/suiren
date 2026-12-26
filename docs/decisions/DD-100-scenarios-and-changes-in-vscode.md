@@ -1,6 +1,7 @@
 # DD-100: Scenarios and the Changes Since the Last Commit in VS Code
 
-**Status**: Current.
+**Status**: Current for the changes since the last commit (item 2). **Show Scenarios** (item 1)
+was removed in 0.3.0 (DD-135).
 
 **Question**: The command line already lists the scenarios of a diagram (DD-088), checks
 rules beside it (DD-089), and draws the difference between two versions (DD-090); the VS Code

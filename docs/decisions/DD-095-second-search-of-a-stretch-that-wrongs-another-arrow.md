@@ -143,4 +143,4 @@ the check that a route does not run over itself, a single try, the routing again
 limit.
 
 **Later**: the steps aside are taken out where the track is free, and what was left of
-the other kinds is explained in DD-097.
+the other kinds is explained in DD-097. The other order of a pair is tried in DD-127.

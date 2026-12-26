@@ -60,25 +60,6 @@ export function hubDiagram(seed) {
 const WORDS = ["Check", "Approve", "Ship", "確認", "承認", "発送", "Review Order", "請求書発行", "OK", "A"];
 const SHAPES = [(n) => n, (n) => n, (n) => n, (n) => `<${n}?>`, (n) => `[[ ${n} ]]`, (n) => `[(${n})]`, (n) => `[/${n}/]`];
 
-/**
- * A small flow for the scenarios (DD-088): a start and three to seven steps,
- * a third of them decisions, with arrows between any two, so that loops
- * cross, lie one in another, and have several ways in; answers with and
- * without a label, lines without a head and with two.
- */
-export function smallFlow(seed) {
-  const r = rng(seed);
-  const steps = Array.from({ length: 3 + Math.floor(r() * 5) }, (_, i) => (r() < 0.35 ? `<s${i}>` : `s${i}`));
-  const pick = () => steps[Math.floor(r() * steps.length)];
-  const lines = ["A = One", `A: (Go) --> A: ${steps[0]}`];
-  for (let k = 2 + Math.floor(r() * steps.length * 1.6); k > 0; k--) {
-    const head = r();
-    const from = pick();
-    lines.push(`A: ${from} ${head < 0.05 ? "---" : head < 0.1 ? "<-->" : head < 0.4 ? "--yes-->" : "-->"} A: ${pick()}`);
-  }
-  return lines.join("\n");
-}
-
 /** Builds a random but valid DSL source. */
 export function randomDiagram(seed) {
   const r = rng(seed);

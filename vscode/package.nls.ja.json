@@ -5,7 +5,6 @@
   "command.showPreviewToSide.title": "プレビューを横に表示",
   "command.saveAsSvg.title": "図を SVG として保存…",
   "command.saveAsPng.title": "図を PNG として保存…",
-  "command.showScenarios.title": "シナリオを表示",
   "command.compareWithHead.title": "前回のコミットからの変更点を表示",
   "command.preview.zoomIn.title": "拡大",
   "command.preview.zoomOut.title": "縮小",

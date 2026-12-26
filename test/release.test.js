@@ -10,7 +10,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,9 +120,12 @@ describe("versions", () => {
       readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? files(`${dir}/${e.name}`) : [`${dir}/${e.name}`]
       );
-    // Decisions name the versions of their time
-    const history = /^docs\/decisions\//;
-    const documents = ["README.md", "vscode/README.md", ...files("docs"), ...files("examples")].filter((f) => /\.(md|txt|yml|html)$/.test(f) && !history.test(f));
+    // Decisions name the versions of their time, and so may a file that .gitattributes keeps out of the archive
+    const attributes = existsSync(new URL("../.gitattributes", import.meta.url)) ? read(".gitattributes") : "";
+    const kept = new Set([...attributes.matchAll(/^\/?(\S+)\s.*\bexport-ignore\b/gm)].map((m) => m[1]));
+    const documents = ["README.md", "README.ja.md", "vscode/README.md", ...files("docs"), ...files("examples")].filter(
+      (f) => /\.(md|txt|yml|html)$/.test(f) && !f.startsWith("docs/decisions/") && !kept.has(f)
+    );
     const forms = /suiren#v([\w.-]*\w)|releases\/download\/v([^/\s]+)\/suiren-(\S+?)\.tgz|suiren-swimlane-(\d\S*?)\.vsix/g;
     const wrong = [];
     const byFile = new Set();
@@ -133,7 +136,7 @@ describe("versions", () => {
       }
     }
     assert.deepStrictEqual(wrong, [], `not version ${version}`);
-    for (const file of ["README.md", "docs/GUIDE.md", "docs/llms.txt", "vscode/README.md", "examples/markdown/README.md", "examples/markdown/update-diagrams.yml"]) {
+    for (const file of ["README.md", "README.ja.md", "docs/ja/GETTING-STARTED.md", "docs/GUIDE.md", "docs/llms.txt", "vscode/README.md", "examples/markdown/README.md", "examples/markdown/update-diagrams.yml"]) {
       assert.ok(byFile.has(file), `${file} names no release file`);
     }
     // It may write to the repository of whoever copies it, so it never runs main

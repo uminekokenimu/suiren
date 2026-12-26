@@ -103,7 +103,7 @@
   <path class="suiren-edge" d="M 478 136 L 578 136" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-groups-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n2" data-to="n3">
-  <path class="suiren-edge" d="M 714 126 L 722 126 Q 728 126 728 120 L 728 107 Q 728 101 734 101 L 1112 101 Q 1118 101 1118 107 L 1118 116" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-groups-arrowhead)" />
+  <path class="suiren-edge" d="M 714 126 L 746 126 Q 752 126 752 120 L 752 107 Q 752 101 758 101 L 1112 101 Q 1118 101 1118 107 L 1118 116" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-groups-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n3" data-to="n4">
   <path class="suiren-edge" d="M 1118 156 L 1118 230 Q 1118 236 1112 236 L 880 236 M 870 236 L 218 236" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-groups-arrowhead)" />

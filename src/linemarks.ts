@@ -123,6 +123,29 @@ export function lineMarks(edges: readonly PositionedEdge[], horizontalFlow: bool
 }
 
 /**
+ * The number of crossings that a reader counts in the drawing (DD-132): the
+ * points where the marks above leave a gap. Arrows that share a line are
+ * one line there, so a trunk that is crossed once counts once; an arrow
+ * drawn as two stubs (the screen mode, DD-049) crosses nothing.
+ *
+ * @param edges - Positioned edges of a layout
+ * @returns The number of points at which lines cross
+ */
+export function crossingCount(edges: readonly PositionedEdge[]): number {
+  const drawn = edges.filter((edge) => !edge.connector);
+  const at = new Set<string>();
+  // Which of two lines yields depends on the direction of the flow, where they cross does not
+  lineMarks(drawn, false).gaps.forEach((segments, i) => {
+    const points = pointsOf(drawn[i]);
+    segments.forEach((gaps, k) => {
+      const a = points[k];
+      for (const c of gaps) at.add(a.y === points[k + 1].y ? `${c},${a.y}` : `${a.x},${c}`);
+    });
+  });
+  return at.size;
+}
+
+/**
  * Finds where an arrow's line joins or leaves another arrow's line. At each
  * bend or end point P, every path through P runs off in one or two
  * directions. Two paths that share a direction at P but not all of them part

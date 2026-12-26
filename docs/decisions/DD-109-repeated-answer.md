@@ -1,6 +1,6 @@
 # DD-109: One Answer on Two Arrows of a Decision
 
-**Status**: Current. Found by a review.
+**Status**: Current for the check; the scenarios it names left with DD-135. Found by a review.
 
 **Problem**: a decision with two arrows of one answer to different steps
 (`A: <Ok?> --yes--> A: Do it` and `A: <Ok?> --yes--> H: Notify`) drew without a word. The
@@ -28,7 +28,8 @@ and a policy's `answer: "yes"` covered both arrows silently. Answers written two
   get one fix per spelling, which writes it on every such arrow (`Write the answer
   'yes' on every arrow`), offered only when the edited source parses and has no
   `repeated-answer` left for that answer. One answer to different steps gets no fix:
-  which arrow means what is the writer's to say.
+  which arrow means what is the writer's to say. Each finding brings the fixes of its own
+  answers, also where the second arrows of two such answers stand on one line.
 - The scenarios tell such ways apart: an answer that another way of its decision also
   has is followed in a title by the step it leads to, `Ok?: yes (to Notify)`,
   `Ok?：yes（Notifyへ）`. Other titles do not change.

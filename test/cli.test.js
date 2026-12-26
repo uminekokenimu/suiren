@@ -5,7 +5,7 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,12 +61,11 @@ describe("cli: rendering .swim files", () => {
     writeFileSync(join(dir, "flow.swim"), SWIM);
     const out = join(dir, "x.svg");
     assert.strictEqual(
-      suiren(join(dir, "flow.swim"), "-o", out, "--theme", "dark", "--classic", "--interactive", "--font-size", "16", "--lane-order", "auto", "--staircase").code,
+      suiren(join(dir, "flow.swim"), "-o", out, "--theme", "dark", "--interactive", "--font-size", "16", "--lane-order", "auto", "--staircase").code,
       0
     );
     const svg = readFileSync(out, "utf8");
     assert.match(svg, /suiren-theme-dark/);
-    assert.match(svg, /fill="#2e2715"/); // classic dark decision fill
     assert.match(svg, /tabindex="0"/);
     assert.match(svg, /font-size="16"/);
     assert.strictEqual(suiren(join(dir, "flow.swim"), "-o", out, "--uniform", "--max-width", "500", "--wrap-width", "0", "--packed-groups", "side", "--horizontal", "--locale", "ja").code, 0);
@@ -273,6 +272,39 @@ describe("cli: check (DD-047)", () => {
     assert.deepStrictEqual(suiren("check", join(dir, "bad.md"), join(dir, "missing.swim")), { code: 2, out: "", err: `${join(dir, "missing.swim")}: no such file` });
     assert.strictEqual(suiren("check").code, 2);
   });
+
+  it("tells the blocks of Markdown that suiren markdown refuses: one image for two blocks, and no closing fence", () => {
+    const write = (name, text) => {
+      const file = join(dir, name);
+      writeFileSync(file, text);
+      return file;
+    };
+    const block = (words) => `\`\`\`${words}\nA = One\nA: (x) --> A: ((y))\n\`\`\`\n`;
+    const files = [
+      write("twins.md", `${block("swimlane a")}\n${block("swimlane a")}`),
+      write("cased.md", `${block("swimlane A")}\n${block("swimlane a")}`),
+      write("open.md", "```swimlane a\nA = One\nA: x --> A: y\n"),
+    ];
+    for (const locale of [[], ["--locale", "ja"]]) {
+      for (const file of files) {
+        // suiren markdown writes the block's name before the same message
+        const refused = suiren("markdown", "--check", ...locale, file).err.split("\n").filter((line) => /:\d+:\d+: /.test(line)).map((line) => line.replace(/(:\d+:\d+: )[\w-]+: /, "$1"));
+        assert.ok(refused.length > 0, file);
+        const r = suiren("check", ...locale, file);
+        assert.strictEqual(r.code, 1, file);
+        assert.deepStrictEqual(r.err.split("\n").filter((line) => !/: (warning: |note: |警告：|備考：)/.test(line)), refused);
+        assert.match(r.out, locale.length === 0 ? new RegExp(`: ${refused.length} errors?, `) : new RegExp(`: エラー ${refused.length} 件、`));
+        const report = JSON.parse(suiren("check", "--json", ...locale, file).out);
+        assert.deepStrictEqual(report.filter((e) => e.severity === "error").map((e) => [e.kind, `${file}:${e.line}:${e.column}: ${e.message}`]), refused.map((line) => ["parse-error", line]));
+      }
+    }
+    // An unnamed block has the name that suiren markdown gives it, and each of its faults is told before its findings
+    const both = write("Open Doc.md", `${block("swimlane open-doc-1")}\n> \`\`\`swimlane\n> A = One\n> B = Unused\n> A: x --> A: y\n`);
+    assert.match(suiren("check", both).err, /Open Doc\.md:6:3: The swimlane block on line 1 has the name 'open-doc-1' too.*\n.*Open Doc\.md:6:3: This swimlane block has no closing fence.*\n.*Open Doc\.md:8:3: warning: Lane B/);
+    assert.match(suiren("check", "--locale", "ja", files[2]).err, /open\.md:1:1: このスイムレーンのブロックには閉じるフェンスがないため/);
+    const fine = write("fine.md", `${block("swimlane a")}\n${block("swimlane b")}\n${block("swimlane")}`);
+    assert.deepStrictEqual(suiren("check", fine), { code: 0, out: `${fine}: 0 warnings, 0 notes`, err: "" });
+  });
 });
 
 describe("cli: pipes, JSON, and watching (DD-069)", () => {
@@ -323,7 +355,7 @@ describe("cli: pipes, JSON, and watching (DD-069)", () => {
   });
 
   it("notes a decision with one way out and a loop that nothing leaves, as its help says, and fails only when strict (DD-085)", () => {
-    assert.match(suiren("check", "--help").out, /Notes: one name spelled two ways, loose ends, a\s+decision's arrow without a label, a decision with one way out or one answer on two\s+arrows, a loop that nothing leaves\./);
+    assert.match(suiren("check", "--help").out, /Notes: one name spelled two ways, loose ends, a\s+decision's arrow without a label, a decision with one way out or one answer on two\s+arrows, a loop that nothing leaves, an arrow behind a "#" \("A: Ticket # 42 --> B: Fix"\)\./);
     const source = "C = Customer\nS = Sales\nC: (Order) --> S: <Paid?> --yes--> S: Pack --> C: Check --> S: Pack\n";
     const r = suirenWith(source, "check", "--json", "-");
     assert.strictEqual(r.code, 0);
@@ -579,242 +611,185 @@ describe("cli: the fixes in the JSON of check (DD-086)", () => {
   });
 });
 
-describe("cli: scenarios (DD-088)", () => {
-  const CLAIM = "C = Customer\nM = Manager\nC: (Submit) --> M: <OK?>\nM: <OK?> --no--> C: Revise --> M: <OK?>\nM: <OK?> --yes--> M: ((Paid))\n";
-
-  it("prints the scenarios as text, and the covering set alone with --cover", () => {
-    writeFileSync(join(dir, "claim.swim"), CLAIM);
-    const r = suiren("scenarios", join(dir, "claim.swim"));
-    assert.strictEqual(r.code, 0);
-    assert.strictEqual(r.err, "");
-    assert.strictEqual(
-      r.out,
-      [
-        `${join(dir, "claim.swim")}: 2 scenarios`,
-        "",
-        "Scenario 1: OK?: no, OK?: yes",
-        "  Customer: Submit",
-        "  Manager: OK? → no",
-        "  Customer: Revise",
-        "  Manager: OK? (2nd time) → yes",
-        "  Manager: Paid",
-        "",
-        "Scenario 2: OK?: yes",
-        "  Customer: Submit",
-        "  Manager: OK? → yes",
-        "  Manager: Paid",
-        "",
-        "Scenario 1 takes every answer.",
-      ].join("\n")
-    );
-    const cover = suiren("scenarios", "--cover", join(dir, "claim.swim"));
-    assert.match(cover.out, /claim\.swim: One scenario takes every answer of every decision:\n\nScenario 1: OK\?: no, OK\?: yes\n/);
-    assert.doesNotMatch(cover.out, /Scenario 2/);
-  });
-
-  it("writes the generated words in Japanese, and numbers the steps with --numbered", () => {
-    writeFileSync(join(dir, "claim.swim"), CLAIM);
-    const r = suiren("scenarios", "--locale", "ja", "--numbered", join(dir, "claim.swim"));
-    assert.match(r.out, /claim\.swim: シナリオ 2 件\n\nシナリオ 1：「OK\?」→「no」、「OK\?」→「yes」\n  Customer：Submit\n  1\. Manager：OK\? → 「no」\n/);
-    assert.match(r.out, /\n  1\. Manager：OK\?（2 回目） → 「yes」\n/);
-  });
-
-  it("prints JSON with the steps as IDs and the answers as decision and label; with --cover, the covering set alone", () => {
-    writeFileSync(join(dir, "claim.swim"), CLAIM);
-    const r = suiren("scenarios", "--json", join(dir, "claim.swim"));
-    assert.strictEqual(r.code, 0);
-    const [entry] = JSON.parse(r.out);
-    assert.deepStrictEqual(Object.keys(entry), ["file", "scenarios", "cover", "complete", "coverComplete"]);
-    assert.strictEqual(entry.file, join(dir, "claim.swim"));
-    assert.deepStrictEqual(entry.scenarios[1], {
-      start: "C:Submit",
-      answers: [{ decision: "M:OK?", label: "yes", to: "M:Paid", step: 1 }],
-      steps: [{ id: "C:Submit", branch: "" }, { id: "M:OK?", branch: "" }, { id: "M:Paid", branch: "" }],
-    });
-    assert.deepStrictEqual([entry.complete, entry.coverComplete], [true, true]);
-    const [cover] = JSON.parse(suiren("scenarios", "--json", "--cover", "--locale", "ja", join(dir, "claim.swim")).out);
-    assert.deepStrictEqual(Object.keys(cover), ["file", "cover", "coverComplete"]);
-    assert.deepStrictEqual(cover.cover, entry.cover);
-  });
-
-  it("lists the scenarios of every block of a Markdown file, named by its first line, and reads standard input", () => {
-    writeFileSync(join(dir, "doc.md"), "# Doc\n\n```swimlane a\nA = L\nA: (S) --> A: ((E))\n```\n\n- item\n\n  ```swimlane\n  " + CLAIM.trimEnd().split("\n").join("\n  ") + "\n  ```\n");
-    const r = suiren("scenarios", join(dir, "doc.md"));
-    assert.strictEqual(r.code, 0);
-    assert.match(r.out, new RegExp(`^${join(dir, "doc.md").replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}:4: 1 scenario\n\nScenario 1: no decisions\n  L: S\n  L: E\n\nScenario 1 takes every answer\.\n\n.*doc\\.md:11: 2 scenarios\n`));
-    const json = JSON.parse(suiren("scenarios", "--json", join(dir, "doc.md")).out);
-    assert.deepStrictEqual(json.map((e) => [e.line, e.scenarios.length]), [[4, 1], [11, 2]]);
-    const piped = suirenWith(CLAIM, "scenarios", "-");
-    assert.match(piped.out, /^<stdin>: 2 scenarios\n/);
-    const program = execFileSync("node", [cli, "scenarios", "--json", "-"], { input: CLAIM, encoding: "utf8" });
-    assert.strictEqual(JSON.parse(program)[0].scenarios.length, 2);
-  });
-
-  it("reports parse errors with their places in the file and goes on with the others; a missing file stops it first (DD-123)", () => {
-    writeFileSync(join(dir, "claim.swim"), CLAIM);
-    writeFileSync(join(dir, "bad.md"), "# Doc\n\n  ```swimlane\n  A = L\n  X: a\n  ```\n");
-    const r = suiren("scenarios", join(dir, "bad.md"), join(dir, "claim.swim"));
-    assert.strictEqual(r.code, 1);
-    assert.match(r.err, /bad\.md:5:3: Undefined lane alias 'X'/);
-    assert.match(r.out, /claim\.swim: 2 scenarios/);
-    const json = suiren("scenarios", "--json", join(dir, "bad.md"));
-    assert.strictEqual(json.code, 1);
-    assert.strictEqual(json.err, "");
-    const [bad] = JSON.parse(json.out);
-    assert.deepStrictEqual([bad.line, bad.column], [5, 3]);
-    assert.match(bad.error, /Undefined lane alias 'X'/);
-    for (const flags of [[], ["--json"]]) {
-      assert.deepStrictEqual(suiren("scenarios", ...flags, join(dir, "bad.md"), join(dir, "missing.swim"), join(dir, "claim.swim")), { code: 2, out: "", err: `${join(dir, "missing.swim")}: no such file` });
-    }
-  });
-
-  it("separates the text of two diagrams by a blank line", () => {
-    writeFileSync(join(dir, "a.swim"), "A = L\nA: (S) --> A: ((E))\n");
-    const r = suiren("scenarios", join(dir, "a.swim"), join(dir, "a.swim"));
-    assert.match(r.out, /takes every answer\.\n\n.*a\.swim: 1 scenario\n/);
-  });
-
-  it("takes --cover only with scenarios, and --json with check and scenarios", () => {
-    for (const args of [["x.swim", "--cover"], ["check", "x.swim", "--cover"], ["markdown", "x.md", "--cover"], ["scenarios"], ["scenarios", "x.swim", "--locale", "fr"]]) {
-      const r = suiren(...args);
-      assert.strictEqual(r.code, 2, args.join(" "));
-      assert.strictEqual(r.out, "");
-      assert.match(r.err, /^[^\n]+\nRun 'suiren (\w+ )?--help' for /);
-    }
-    assert.strictEqual(suiren("x.swim", "--cover").err, "--cover does not apply to a render; it applies to scenarios\nRun 'suiren --help' for the commands and their options.");
-    assert.strictEqual(suiren("check", "x.swim", "--cover").err, "--cover does not apply to check; it applies to scenarios\nRun 'suiren check --help' for its options and an example.");
-    assert.match(suiren("x.swim", "--json").err, /^--json does not apply to a render; it applies to check, scenarios, policy, and diff\n/);
-    assert.strictEqual(suirenWith(CLAIM, "scenarios", "-", "-").code, 2);
-    assert.match(suiren("--help").out, /\n  suiren scenarios <file\.swim\|file\.md>\.\.\.  List the scenarios/);
-    assert.match(suiren("scenarios", "--help").out, /^Usage: suiren scenarios <file\.swim\|file\.md\|->\.\.\. \[options\]\n[\s\S]*\n {6}--cover {12}Only the small set/);
-  });
-
-  it("watches a list of scenarios with its command", async () => {
-    const file = join(dir, "claim.swim");
-    writeFileSync(file, "A = L\nA: (S) --> A: ((E))\n");
-    const out = [];
-    const io = { out: (l) => out.push(l), err: () => {} };
-    const watching = watchFiles(["scenarios", file, "-w"], io, "9.9.9", 20);
-    try {
-      writeFileSync(file, CLAIM);
-      for (let i = 0; i < 200 && out.length === 0; i++) await new Promise((r) => setTimeout(r, 25));
-      assert.match(out[0], /claim\.swim: 2 scenarios\n/);
-    } finally {
-      watching.close();
-    }
-  });
-});
-
-describe("cli: policy (DD-089)", () => {
-  const FLOW = "D = Dev\nR = Release manager\nD: (Change) --> D: Build --> R: <Approve?>\nR: <Approve?> --yes--> D: Deploy\nR: <Approve?> --no--> D: ((Held))\n";
-  const HOTFIX = `${FLOW}D: Build --hotfix--> D: Deploy\n`;
-  const RULES = JSON.stringify({ rules: [{ name: "approved", kind: "must-pass", to: { steps: ["D: Deploy"] }, pass: { steps: [{ step: "R: Approve?", answer: "yes" }] } }, { kind: "branch-to", decisions: { lanes: ["R"] }, to: { lanes: ["D"] } }] });
-  const write = (files) => {
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+describe("cli: ids of steps (DD-130)", () => {
+  const PLAIN = "swimlane\nA = L # 受付\nB = M\n\nA: x --> B: y\nB: y --> A: x\n";
+  const SHORT = "swimlane\nids 2\nA = L # 受付\nB = M\n\nA@1: x --> B@2: y\n@2 --> @1\n";
+  const LONG = "swimlane\nids 2\nA = L # 受付\nB = M\n\nA@1: x --> B@2: y\nB@2: y --> A@1: x\n";
+  /** Runs `suiren ids`: its text on standard output as it is, its lines, its errors without the folder */
+  const ids = (stdin, ...args) => {
+    const written = [];
+    const lines = [];
+    const err = [];
+    const code = run(["ids", ...args], { out: (l) => lines.push(l), err: (l) => err.push(l.replaceAll(`${dir}/`, "")), write: (t) => written.push(t), stdin: () => stdin ?? assert.fail("standard input was read") }, "9.9.9");
+    return { code, text: written.join(""), lines: lines.map((l) => l.replaceAll(`${dir}/`, "")), err };
+  };
+  const file = (name, text) => {
+    writeFileSync(join(dir, name), text);
+    return join(dir, name);
   };
 
-  it("prints whether each rule holds, exits 0 when all hold and 1 with the way that breaks a rule", () => {
-    write({ "rules.json": RULES, "flow.swim": FLOW, "hotfix.swim": HOTFIX });
-    const ok = suiren("policy", join(dir, "rules.json"), join(dir, "flow.swim"));
-    assert.deepStrictEqual([ok.code, ok.err], [0, ""]);
-    assert.strictEqual(ok.out, `${join(dir, "flow.swim")}: all 2 rules hold\n  holds: approved\n  holds: rule 2`);
-    const bad = suiren("policy", join(dir, "rules.json"), join(dir, "flow.swim"), join(dir, "hotfix.swim"));
-    assert.strictEqual(bad.code, 1);
-    assert.strictEqual(
-      bad.out.split("\n\n")[1],
-      [`${join(dir, "hotfix.swim")}: 1 violated of 2 rules`, "  violated: approved", "    a way that does not pass:", "      Dev: Change", "      Dev: Build → hotfix", "      Dev: Deploy", "  holds: rule 2"].join("\n")
-    );
+  it("prints the text of one file in the form asked for, byte for byte, and leaves the file", () => {
+    const a = file("a.swim", PLAIN);
+    assert.deepStrictEqual(ids(undefined, a), { code: 0, text: LONG, lines: [], err: [] });
+    assert.deepStrictEqual(ids(undefined, a, "--add").text, LONG);
+    assert.deepStrictEqual(ids(undefined, a, "--short").text, SHORT);
+    assert.deepStrictEqual(ids(undefined, "--long", a).text, LONG);
+    assert.strictEqual(readFileSync(a, "utf8"), PLAIN);
+    assert.deepStrictEqual(ids(SHORT, "-", "--remove"), { code: 0, text: PLAIN, lines: [], err: ["<stdin>: 2 ids dropped"] });
+    assert.deepStrictEqual(ids(PLAIN.replaceAll("\n", "\r\n"), "-", "--short").text, SHORT.replaceAll("\n", "\r\n"));
   });
 
-  it("writes the generated words in Japanese", () => {
-    write({ "rules.json": RULES, "hotfix.swim": HOTFIX });
-    const r = suiren("policy", "--locale", "ja", join(dir, "rules.json"), join(dir, "hotfix.swim"));
-    assert.match(r.out, /hotfix\.swim: ルール 2 件のうち 1 件が成り立ちません\n  違反：ルール「approved」\n    通らない道筋：\n      Dev：Change\n/);
-    assert.match(r.out, /\n  成立：ルール 2$/);
+  it("writes files back with --write, and says what became of each", () => {
+    const [a, b] = [file("a.swim", PLAIN), file("b.swim", SHORT)];
+    assert.deepStrictEqual(ids(undefined, a, b, "--short", "--write"), { code: 0, text: "", lines: ["a.swim: updated", "b.swim: unchanged"], err: [] });
+    assert.deepStrictEqual([readFileSync(a, "utf8"), readFileSync(b, "utf8")], [SHORT, SHORT]);
+    assert.deepStrictEqual(ids(undefined, a, "--remove", "--write"), { code: 0, text: "", lines: ["a.swim: 2 ids dropped"], err: [] });
+    assert.strictEqual(readFileSync(a, "utf8"), PLAIN);
   });
 
-  it("prints JSON: for each diagram its results, a way as step IDs with the labels of its arrows", () => {
-    write({ "rules.json": RULES, "hotfix.swim": HOTFIX });
-    const r = suiren("policy", "--json", join(dir, "rules.json"), join(dir, "hotfix.swim"));
-    assert.strictEqual(r.code, 1);
-    assert.deepStrictEqual(JSON.parse(r.out), [
-      {
-        file: join(dir, "hotfix.swim"),
-        results: [
-          { rule: 1, name: "approved", kind: "must-pass", status: "violated", way: ["D:Change", "D:Build", "D:Deploy"], labels: [null, "hotfix"] },
-          { rule: 2, name: null, kind: "branch-to", status: "holds" },
-        ],
-      },
-    ]);
+  it("tells with --check which files are in another form, and writes nothing", () => {
+    const [a, b] = [file("a.swim", PLAIN), file("b.swim", SHORT)];
+    assert.deepStrictEqual(ids(undefined, a, b, "--short", "--check"), { code: 1, text: "", lines: [], err: ["a.swim: not in the form of --short (run with --write to update)"] });
+    assert.deepStrictEqual(ids(undefined, a, "--remove", "--check"), { code: 0, text: "", lines: [], err: [] });
+    assert.strictEqual(ids(undefined, b, "--add", "--check").code, 0);
+    assert.strictEqual(ids(PLAIN, "-", "--check").code, 1);
+    assert.strictEqual(readFileSync(a, "utf8"), PLAIN);
   });
 
-  it("checks every block of a Markdown file, named by its first line, and reads standard input", () => {
-    write({ "rules.json": RULES, "doc.md": "# Doc\n\n- item\n\n  ```swimlane\n  " + FLOW.trimEnd().split("\n").join("\n  ") + "\n  ```\n\n```swimlane\n" + HOTFIX + "```\n" });
-    const r = suiren("policy", join(dir, "rules.json"), join(dir, "doc.md"));
-    assert.strictEqual(r.code, 1);
-    assert.match(r.out, /doc\.md:6: all 2 rules hold\n[\s\S]*\n\n.*doc\.md:14: 1 violated of 2 rules\n/);
-    assert.deepStrictEqual(JSON.parse(suiren("policy", "--json", join(dir, "rules.json"), join(dir, "doc.md")).out).map((e) => [e.line, e.results[0].status]), [[6, "holds"], [14, "violated"]]);
-    const piped = suirenWith(FLOW, "policy", join(dir, "rules.json"), "-");
-    assert.deepStrictEqual([piped.code, piped.out.split("\n")[0]], [0, "<stdin>: all 2 rules hold"]);
-    let code = 0;
-    try {
-      execFileSync("node", [cli, "policy", "--json", join(dir, "rules.json"), "-"], { input: HOTFIX, encoding: "utf8" });
-    } catch (e) {
-      code = e.status;
-      assert.strictEqual(JSON.parse(e.stdout)[0].results[0].way.length, 3);
+  it("turns every block of a Markdown file in its place, in lists and quotes too, and changes nothing else", () => {
+    const inside = (text, before) => text.trimEnd().split("\n").map((l) => (l === "" ? before.trimEnd() : before + l)).join("\n");
+    // The second block has no first line, the third begins with the ids and a blank line
+    const headless = (text) => text.replace(/^swimlane\n/, "");
+    const doc = (plain) =>
+      [
+        "# Doc: A: x --> B: y", "", "```swimlane one", ...(plain ? PLAIN : SHORT).trimEnd().split("\n"), "```", "",
+        "1. item", "", "   ```swimlane", inside(headless(plain ? PLAIN : SHORT), "   "), "   ```", "",
+        "> - quoted", ">", ">   ```swimlane", inside(headless(plain ? PLAIN : SHORT), ">   "), ">   ```", "",
+        "```", "A: x --> B: y", "```", "", "```swimlane\nA = a\n```", "",
+      ].join("\n");
+    const expected = doc(false).replace("```swimlane\nA = a", "```swimlane\nids\nA = a");
+    for (const end of ["\n", "\r\n"]) {
+      const md = file("doc.md", doc(true).replaceAll("\n", end));
+      assert.strictEqual(ids(undefined, md, "--short").text, expected.replaceAll("\n", end));
+      assert.strictEqual(ids(undefined, md, "--short", "--write").code, 0);
+      assert.deepStrictEqual(ids(undefined, md, "--remove", "--write").lines, ["doc.md: 6 ids dropped"]);
+      assert.strictEqual(readFileSync(md, "utf8"), doc(true).replaceAll("\n", end));
     }
-    assert.strictEqual(code, 1);
+    // The line of the ids goes with the marks before it, also above a blank line without them
+    const list = file("list.md", "- a\n\n  ```swimlane\n  ids 1\n\n  A = a\n  A@1: x\n  ```\n");
+    assert.strictEqual(ids(undefined, list, "--remove").text, "- a\n\n  ```swimlane\n\n  A = a\n  A: x\n  ```\n");
   });
 
-  it("exits 1 for rules that are not JSON, not well formed, or name what a diagram does not have, and for a diagram that does not parse", () => {
-    write({ "flow.swim": FLOW, "bad.swim": "A = L\nX: a\n", "text.json": "{ rules: [] }", "form.json": JSON.stringify({ rules: [{ kind: "must-pas" }] }), "names.json": JSON.stringify({ rules: [{ kind: "must-pass", to: { steps: ["D: Ship"] }, pass: { lanes: ["Q"] } }] }) });
-    const text = suiren("policy", join(dir, "text.json"), join(dir, "flow.swim"));
-    assert.deepStrictEqual([text.code, text.out], [1, ""]);
-    assert.match(text.err, /text\.json: not JSON: /);
-    const form = suiren("policy", join(dir, "form.json"), join(dir, "flow.swim"));
-    assert.deepStrictEqual([form.code, form.out, form.err], [1, "", `${join(dir, "form.json")}: rule 1: unknown kind "must-pas" (the kinds are must-pass and branch-to)`]);
-    assert.deepStrictEqual(JSON.parse(suiren("policy", "--json", join(dir, "form.json"), join(dir, "flow.swim")).out), [{ file: join(dir, "form.json"), error: 'rule 1: unknown kind "must-pas" (the kinds are must-pass and branch-to)' }]);
-    const names = suiren("policy", join(dir, "names.json"), join(dir, "flow.swim"), join(dir, "bad.swim"));
-    assert.strictEqual(names.code, 1);
-    assert.strictEqual(
-      names.err,
-      [`${join(dir, "flow.swim")}: rule 1, to: no step "Ship" in lane D (Dev)`, `${join(dir, "flow.swim")}: rule 1, pass: no lane "Q"`, `${join(dir, "bad.swim")}:2:1: Undefined lane alias 'X' in node 'X: a'`].join("\n")
-    );
-    // A diagram or a rules file that is not there is wrong usage, before any rule is checked (DD-123)
-    assert.deepStrictEqual(suiren("policy", join(dir, "names.json"), join(dir, "flow.swim"), join(dir, "missing.swim")), { code: 2, out: "", err: `${join(dir, "missing.swim")}: no such file` });
-    const json = JSON.parse(suiren("policy", "--json", join(dir, "names.json"), join(dir, "flow.swim"), join(dir, "bad.swim")).out);
-    assert.deepStrictEqual(json, [
-      { file: join(dir, "flow.swim"), error: 'rule 1, to: no step "Ship" in lane D (Dev)\nrule 1, pass: no lane "Q"' },
-      { file: join(dir, "bad.swim"), line: 2, column: 1, error: "Undefined lane alias 'X' in node 'X: a'" },
-    ]);
-    assert.strictEqual(suiren("policy", join(dir, "missing.json"), join(dir, "flow.swim")).code, 2);
+  it("gives the Markdown documents of the repository back", () => {
+    for (const name of ["README.md", "docs/COOKBOOK.md", "docs/GUIDE.md", "examples/markdown/README.md"]) {
+      const text = readFileSync(join(root, name), "utf8");
+      const md = file("doc.md", text);
+      for (const form of ["--short", "--long", "--short"]) assert.strictEqual(ids(undefined, md, form, "--write").code, 0);
+      if (findSwimlaneBlocks(text).length > 0) assert.notStrictEqual(readFileSync(md, "utf8"), text);
+      ids(undefined, md, "--remove", "--write");
+      assert.strictEqual(readFileSync(md, "utf8"), text, name);
+    }
   });
 
-  it("is used wrongly without a rules file or without diagrams, with --cover, and with standard input twice", () => {
-    for (const args of [["policy"], ["policy", "rules.json"], ["policy", "rules.json", "x.swim", "--cover"]]) {
-      const r = suiren(...args);
+  it("reports errors at their places in the file, and writes no file of the run (DD-123)", () => {
+    const text = "text\n\n- a\n\n  ```swimlane\n  A = a\n  ids\n  A: x --> @9\n  ```\n\n```swimlane\nA = a\nA: x\n```\n";
+    const [md, b] = [file("doc.md", text), file("b.swim", PLAIN)];
+    const r = ids(undefined, md, b, "--short", "--write");
+    assert.strictEqual(r.code, 1);
+    assert.match(r.err[0], /^doc\.md:8:12: No step has the id @9/);
+    assert.deepStrictEqual([r.err.slice(1), r.lines], [["Nothing was written."], []]);
+    assert.deepStrictEqual([readFileSync(md, "utf8"), readFileSync(b, "utf8")], [text, PLAIN]);
+    assert.match(ids(undefined, md, "--locale", "ja").err[0], /^doc\.md:8:12: id が @9 のステップはありません/);
+  });
+
+  /** Every file under the folder, by its name, with its bytes */
+  const snapshot = () => Object.fromEntries(readdirSync(dir).sort().map((f) => [f, statSync(join(dir, f)).isDirectory() ? "/" : readFileSync(join(dir, f)).toString("base64")]));
+
+  it("reads every input before it writes or prints any: exit 2 for one that is not there, is a folder, or is not UTF-8 text (DD-123)", () => {
+    const a = file("a.swim", PLAIN);
+    file("sjis.swim", Buffer.concat([Buffer.from("A = "), Buffer.from([0x8e, 0xf3]), Buffer.from("\nA: x\n")]));
+    mkdirSync(join(dir, "folder.swim"));
+    const before = snapshot();
+    for (const [name, en, ja] of [
+      ["none.swim", "none.swim: no such file", "none.swim: ファイルがありません"],
+      ["folder.swim", "folder.swim: a folder, not a file", "folder.swim: ファイルではなくフォルダーです"],
+      ["sjis.swim", "sjis.swim:1: not UTF-8 text (Shift_JIS or another encoding?); save the file in UTF-8", "sjis.swim:1: UTF-8 のテキストではありません（Shift_JIS などの別の文字コードでは？）。UTF-8 で保存してください"],
+    ]) {
+      const other = join(dir, name);
+      for (const args of [[a, other, "--write"], [other, a, "--write"], [a, other, "--check"], [other]]) {
+        assert.deepStrictEqual(ids(undefined, ...args), { code: 2, text: "", lines: [], err: [en] }, args.join(" "));
+        assert.deepStrictEqual(ids(undefined, ...args, "--locale", "ja").err, [ja], args.join(" "));
+        assert.deepStrictEqual(snapshot(), before, args.join(" "));
+      }
+    }
+  });
+
+  it("writes no file when one has an error, whatever the order, and still compares the others with --check (DD-123)", () => {
+    const [a, bad, c] = [file("a.swim", PLAIN), file("bad.swim", "A = L\nQ: x\n"), file("c.swim", SHORT)];
+    // One block of the document can be turned, the other has an error
+    const md = file("doc.md", "```swimlane\nA = L\nA: x\n```\n\n```swimlane\nA = L\nQ: x\n```\n");
+    const before = snapshot();
+    const [atBad, atMd] = ["bad.swim:2:1: Undefined lane alias 'Q' in node 'Q: x'", "doc.md:8:1: Undefined lane alias 'Q' in node 'Q: x'"];
+    for (const [args, err] of [
+      [[a, bad], [atBad, "Nothing was written."]],
+      [[bad, a], [atBad, "Nothing was written."]],
+      [[a, md, bad], [atMd, atBad, "Nothing was written."]],
+      // Nothing was there to write
+      [[c, bad], [atBad]],
+    ]) {
+      assert.deepStrictEqual(ids(undefined, ...args, "--short", "--write"), { code: 1, text: "", lines: [], err });
+      assert.deepStrictEqual(snapshot(), before);
+    }
+    assert.strictEqual(ids(undefined, a, bad, "--short", "--write", "--locale", "ja").err.at(-1), "どのファイルも書いていません。");
+    assert.deepStrictEqual(ids(undefined, bad, a, c, "--short", "--check"), { code: 1, text: "", lines: [], err: [atBad, "a.swim: not in the form of --short (run with --write to update)"] });
+    assert.deepStrictEqual(ids(undefined, bad), { code: 1, text: "", lines: [], err: [atBad] });
+    assert.deepStrictEqual(snapshot(), before);
+  });
+
+  it("puts the files in place whole and together: a failure while writing leaves every one as it was (DD-123)", () => {
+    const [a, b] = [file("a.swim", PLAIN), file("b.swim", PLAIN)];
+    chmodSync(a, 0o640);
+    symlinkSync("b.swim", join(dir, "link.swim"));
+    // Every temporary name tried for the second file is taken: its writing fails after the first one's
+    const taken = Array.from({ length: 1000 }, (_, i) => file(`.suiren-${process.pid}-${i + 1}.tmp`, "left"));
+    const r = ids(undefined, a, join(dir, "link.swim"), "--short", "--write");
+    assert.deepStrictEqual([r.code, r.lines, r.err], [2, [], ["link.swim: cannot be written: EEXIST", "Nothing was written."]]);
+    assert.deepStrictEqual([readFileSync(a, "utf8"), readFileSync(b, "utf8")], [PLAIN, PLAIN]);
+    assert.ok(taken.every((path) => existsSync(path) && readFileSync(path, "utf8") === "left"), "what was there is left alone");
+    assert.strictEqual(readdirSync(dir).length, 3 + taken.length);
+    for (const path of taken) rmSync(path);
+    assert.deepStrictEqual(ids(undefined, a, join(dir, "link.swim"), "--short", "--write"), { code: 0, text: "", lines: ["a.swim: updated", "link.swim: updated"], err: [] });
+    assert.deepStrictEqual([readFileSync(a, "utf8"), readFileSync(b, "utf8")], [SHORT, SHORT]);
+    assert.strictEqual(statSync(a).mode & 0o777, 0o640);
+    assert.ok(lstatSync(join(dir, "link.swim")).isSymbolicLink());
+    assert.deepStrictEqual(readdirSync(dir).sort(), ["a.swim", "b.swim", "link.swim"]);
+  });
+
+  it("tells of a file given twice once, and reads .markdown files as Markdown (DD-123)", () => {
+    const a = file("a.swim", PLAIN);
+    assert.deepStrictEqual(ids(undefined, a, `${dir}/./a.swim`, "--short", "--write"), { code: 0, text: "", lines: ["a.swim: updated"], err: [] });
+    assert.strictEqual(readFileSync(a, "utf8"), SHORT);
+    const md = file("doc.markdown", "# Doc\n\n```swimlane\nA = L\nA: x\n```\n");
+    assert.deepStrictEqual(ids(undefined, md), { code: 0, text: "# Doc\n\n```swimlane\nids 1\nA = L\nA@1: x\n```\n", lines: [], err: [] });
+  });
+
+  it("is used wrongly with two forms, several files to print, no file, --write and --check, or options of others", () => {
+    const [a, b] = [file("a.swim", PLAIN), file("b.swim", PLAIN)];
+    for (const [args, message] of [
+      [[a, "--short", "--long"], /^ids writes one form: --short or --long\nRun 'suiren ids --help'/],
+      [[a, b], /^ids prints the text of one file, and 2 are given; use --write or --check\n/],
+      [[], /^ids takes diagrams/],
+      [[a, "--write", "--check"], /^--check writes nothing/],
+      [["-", "--write"], /^--write writes back to a file/],
+      [["-", "-", "--check"], /is read once/],
+      [[a, "--strict"], /^--strict does not apply to ids; it applies to check\n/],
+    ]) {
+      const r = ids(undefined, ...args);
       assert.strictEqual(r.code, 2, args.join(" "));
-      assert.strictEqual(r.out, "");
-      assert.match(r.err, /\nRun 'suiren policy --help' for its options and an example\.$/);
+      assert.match(r.err[0], message);
     }
-    assert.match(suiren("policy").err, /^policy takes a rules file, then diagrams\n/);
-    assert.match(suiren("policy", "rules.json").err, /^policy takes diagrams after the rules file\n/);
-    assert.strictEqual(suirenWith(FLOW, "policy", "-", "-").code, 2);
-    assert.match(suiren("--help").out, /\n  suiren policy <rules\.json> <file\.swim\|file\.md>\.\.\.  Check rules kept beside the diagrams\n/);
-  });
-
-  it("watches the diagrams of a policy check, with the same rules file in every run", async () => {
-    write({ "rules.json": RULES, "flow.swim": FLOW });
-    const file = join(dir, "flow.swim");
-    const out = [];
-    const watching = watchFiles(["policy", join(dir, "rules.json"), file, "-w"], { out: (l) => out.push(l), err: () => {} }, "9.9.9", 20);
-    try {
-      writeFileSync(file, HOTFIX);
-      for (let i = 0; i < 200 && out.length === 0; i++) await new Promise((r) => setTimeout(r, 25));
-      assert.match(out[0], /flow\.swim: 1 violated of 2 rules\n/);
-    } finally {
-      watching.close();
-    }
+    assert.match(suiren(a, "--short").err, /^--short does not apply to a render; it applies to ids\n/);
+    assert.match(suiren("ids", "--help").out, /^Usage: suiren ids [\s\S]*--short +ids: the name at a step's first place/);
   });
 });
 
@@ -972,35 +947,58 @@ describe("cli: diff (DD-090)", () => {
   });
 
   it("is used wrongly without two diagrams, with flags of other commands, and with standard input twice", () => {
-    for (const args of [["diff"], ["diff", "a.swim"], ["diff", "a.swim", "b.swim", "c.swim"], ["diff", "a.swim", "b.swim", "--check"], ["diff", "a.swim", "b.swim", "--watch"], ["diff", "a.swim", "b.swim", "--cover"], ["diff", "a.swim", "b.swim", "--json", "--out", "x.json"], ["diff", "a.swim", "b.swim", "--dir", "d"]]) {
+    for (const args of [["diff"], ["diff", "a.swim"], ["diff", "a.swim", "b.swim", "c.swim"], ["diff", "a.swim", "b.swim", "--check"], ["diff", "a.swim", "b.swim", "--watch"], ["diff", "a.swim", "b.swim", "--json", "--out", "x.json"], ["diff", "a.swim", "b.swim", "--dir", "d"]]) {
       const r = suiren(...args);
       assert.strictEqual(r.code, 2, args.join(" "));
       assert.strictEqual(r.out, "");
       assert.match(r.err, /\nRun 'suiren diff --help' for its options and an example\.$/);
     }
     assert.match(suiren("diff", "a.swim").err, /^diff takes two diagrams: the old version, then the new one\n/);
-    assert.match(suiren("diff", "a.swim", "b.swim", "--check").err, /^--check does not apply to diff; it applies to a render and markdown\n/);
+    assert.match(suiren("diff", "a.swim", "b.swim", "--check").err, /^--check does not apply to diff; it applies to a render, markdown, and ids\n/);
     assert.match(suiren("diff", "a.swim", "b.swim", "--json", "--out", "x").err, /^--out does not apply to diff --json\n/);
     assert.strictEqual(suirenWith(OLD, "diff", "-", "-").code, 2);
     assert.match(suiren("--help").out, /\n  suiren diff <old\.swim> <new\.swim> {8}Draw what changed/);
   });
 });
 
+describe("cli: check --lane-swap (DD-132)", () => {
+  const FLOW = "C = Customer\nW = Warehouse\nS = Sales\nC: (Order) --> S: Confirm --> W: Pick --> W: Pack --> W: Ship --> C: ((Receive))\nS: Confirm --> C: Pay --> S: ((Close))\n";
+
+  it("notes the swap of two lanes only with the flag, with its fix in the file's places", () => {
+    const file = join(dir, "swap.md");
+    writeFileSync(file, `# Doc\n\n\`\`\`swimlane\n${FLOW}\`\`\`\n`);
+    assert.deepStrictEqual([suiren("check", file).out, suiren("check", file).err], [`${file}: 0 warnings, 0 notes`, ""]);
+    const r = suiren("check", "--lane-swap", file);
+    assert.strictEqual(r.code, 0);
+    assert.match(r.err, /swap\.md:5:1: note: Swapping the lanes 'Warehouse' and 'Sales' leaves 0 crossings/);
+    assert.strictEqual(suiren("check", "--lane-swap", "--strict", file).code, 1);
+    const [finding] = JSON.parse(suiren("check", "--lane-swap", "--json", file).out);
+    assert.strictEqual(finding.kind, "lane-swap");
+    const after = applyEdits(readFileSync(file, "utf8"), finding.fixes[0].edits);
+    assert.match(after, /C = Customer\nS = Sales\nW = Warehouse\nC: /);
+  });
+
+  it("looks for no swap when an input cannot be read: exit 2 and no result of the others, also as JSON (DD-123)", () => {
+    const [file, none] = [join(dir, "swap.swim"), join(dir, "none.swim")];
+    writeFileSync(file, FLOW);
+    for (const json of [[], ["--json"]]) assert.deepStrictEqual(suiren("check", "--lane-swap", ...json, file, none), { code: 2, out: "", err: `${none}: no such file` });
+  });
+});
+
 describe("cli: the help of each command and usage errors (DD-102)", () => {
   /** A value for each option that takes one */
   const VALUES = { out: "x.svg", dir: "d", theme: "dark", "lane-order": "auto", "font-size": "12", "font-family": "Arial", "text-width-scale": "1", mode: "screen", "max-width": "500", "wrap-width": "100", "packed-groups": "side", locale: "ja" };
-  const FLAGS = ["out", "dir", "check", "strict", "json", "cover", "watch", "theme", "classic", "lane-order", "interactive", "font-size", "font-family", "text-width-scale", "mode", "even-rows", "uniform", "max-width", "wrap-width", "staircase", "packed-groups", "horizontal", "numbered", "locale"];
+  const FLAGS = ["out", "dir", "check", "strict", "json", "lane-swap", "add", "short", "long", "remove", "write", "watch", "theme", "lane-order", "interactive", "font-size", "font-family", "text-width-scale", "mode", "even-rows", "uniform", "max-width", "wrap-width", "staircase", "packed-groups", "horizontal", "numbered", "locale"];
   /** Each command with the arguments it needs, all of files that are not there */
-  const COMMANDS = { render: ["none.swim"], markdown: ["markdown", "none.md"], check: ["check", "none.swim"], scenarios: ["scenarios", "none.swim"], policy: ["policy", "none.json", "none.swim"], diff: ["diff", "none.swim", "none2.swim"], guide: ["guide"] };
+  const COMMANDS = { render: ["none.swim"], markdown: ["markdown", "none.md"], check: ["check", "none.swim"], diff: ["diff", "none.swim", "none2.swim"], ids: ["ids", "none.swim"], guide: ["guide"] };
   /** The options that each command takes: what the guide says */
-  const DRAWING = ["theme", "classic", "lane-order", "interactive", "font-size", "font-family", "text-width-scale", "mode", "even-rows", "uniform", "max-width", "wrap-width", "staircase", "packed-groups", "horizontal", "numbered", "locale"];
+  const DRAWING = ["theme", "lane-order", "interactive", "font-size", "font-family", "text-width-scale", "mode", "even-rows", "uniform", "max-width", "wrap-width", "staircase", "packed-groups", "horizontal", "numbered", "locale"];
   const TAKES = {
     render: ["out", "check", "watch", ...DRAWING],
     markdown: ["dir", "check", "watch", ...DRAWING],
-    check: ["strict", "json", "watch", "locale"],
-    scenarios: ["cover", "json", "numbered", "locale", "watch"],
-    policy: ["json", "locale", "watch"],
+    check: ["strict", "json", "lane-swap", "watch", "locale"],
     diff: ["out", "json", ...DRAWING],
+    ids: ["add", "short", "long", "remove", "write", "check", "locale"],
     guide: [],
   };
 
@@ -1013,7 +1011,7 @@ describe("cli: the help of each command and usage errors (DD-102)", () => {
         if (TAKES[command].includes(flag)) {
           // Taken: the run gets as far as its inputs, which are not there (DD-123)
           assert.doesNotMatch(r.err, /does not apply|no files and no options/, given.join(" "));
-          assert.match(r.err, /^none2?\.(swim|md|json): (no such file|ファイルがありません)$/m, given.join(" "));
+          assert.match(r.err, /^none2?\.(swim|md): (no such file|ファイルがありません)$/m, given.join(" "));
         } else {
           assert.strictEqual(r.code, 2, given.join(" "));
           assert.strictEqual(r.out, "");
@@ -1049,10 +1047,10 @@ describe("cli: the help of each command and usage errors (DD-102)", () => {
       [["--bogus"], "unknown option --bogus", "suiren --help"],
       [["check", "x.swim", "--bogus"], "unknown option --bogus", "suiren check --help"],
       [["check", "x.swim", "-o"], "Option '-o, --out <value>' argument missing", "suiren check --help"],
-      [["scenarios", "x.swim", "--locale", "fr"], "--locale must be en or ja", "suiren scenarios --help"],
+      [["check", "x.swim", "--locale", "fr"], "--locale must be en or ja", "suiren check --help"],
+      [["x.swim", "--json"], "--json does not apply to a render; it applies to check and diff", "suiren --help"],
       [["markdown"], "markdown takes Markdown files", "suiren markdown --help"],
       [["check"], 'check takes diagrams: .swim or .md files, or "-" for standard input', "suiren check --help"],
-      [["scenarios"], 'scenarios takes diagrams: .swim or .md files, or "-" for standard input', "suiren scenarios --help"],
     ];
     for (const [args, reason, help] of cases) {
       const r = suiren(...args);
@@ -1072,67 +1070,6 @@ describe("cli: the summary of a check counts what stopped it (DD-102)", () => {
     assert.match(r.err, /bad\.swim:2:1: Invalid syntax: 'foo bar'/);
     // Without an error the summary is as it was
     assert.strictEqual(suirenWith("A = L\nA: (S) --> A: ((E))\n", "check", "-").out, "<stdin>: 0 warnings, 0 notes");
-  });
-});
-
-describe("cli: policy over several diagrams (DD-103)", () => {
-  const SHIP = "C = Clerk\nC: (Start) --> C: <Ok?> --yes--> C: Ship --> C: ((End))\nC: <Ok?> --no--> C: ((End))\n";
-  const OTHER = "D = Dev\nD: (A) --> D: <Go?> --yes--> D: ((B))\nD: <Go?> --no--> D: ((B))\n";
-  const RULES = JSON.stringify({ rules: [{ name: "ship", kind: "must-pass", to: { steps: ["C: Ship"] }, pass: { steps: [{ step: "C: <Ok?>", answer: "yes" }] } }, { kind: "branch-to", decisions: { lanes: ["D"] }, to: { lanes: ["D"] } }] });
-  const write = (files) => {
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
-  };
-
-  it("applies a rule to the diagrams that have the lanes it names, in a Markdown file and over several files", () => {
-    const one = JSON.stringify({ rules: [JSON.parse(RULES).rules[0]] });
-    write({ "rules.json": one, "doc.md": "# Doc\n\n```swimlane\n" + SHIP + "```\n\n```swimlane other\n" + OTHER + "```\n" });
-    const md = join(dir, "doc.md");
-    const r = suiren("policy", join(dir, "rules.json"), md);
-    assert.deepStrictEqual([r.code, r.err], [0, ""]);
-    assert.strictEqual(r.out, `${md}:4: the rule holds\n  holds: ship\n\n${md}:10: no rule applies`);
-    assert.deepStrictEqual(JSON.parse(suiren("policy", "--json", join(dir, "rules.json"), md).out), [
-      { file: md, line: 4, results: [{ rule: 1, name: "ship", kind: "must-pass", status: "holds" }] },
-      { file: md, line: 10, results: [] },
-    ]);
-    assert.match(suiren("policy", "--locale", "ja", join(dir, "rules.json"), md).out, /doc\.md:10: 当てはまるルールはありません$/);
-    // Several files are one set of diagrams: each rule goes to its own, under its number
-    write({ "rules.json": RULES, "ship.swim": SHIP, "other.swim": OTHER });
-    const both = suiren("policy", join(dir, "rules.json"), join(dir, "other.swim"), join(dir, "ship.swim"));
-    assert.deepStrictEqual([both.code, both.err], [0, ""]);
-    assert.strictEqual(both.out, `${join(dir, "other.swim")}: the rule holds\n  holds: rule 2\n\n${join(dir, "ship.swim")}: the rule holds\n  holds: ship`);
-  });
-
-  it("makes a rule that no diagram has all the lanes of an error, told where most of them are", () => {
-    const typo = JSON.stringify({ rules: [{ kind: "must-pass", to: { steps: ["X: Ship"] }, pass: { steps: [{ step: "C: <Ok?>", answer: "yes" }] } }] });
-    write({ "typo.json": typo, "ship.swim": SHIP, "other.swim": OTHER, "doc.md": "# Doc\n\n```swimlane\n" + SHIP + "```\n\n```swimlane other\n" + OTHER + "```\n" });
-    const r = suiren("policy", join(dir, "typo.json"), join(dir, "doc.md"));
-    assert.strictEqual(r.code, 1);
-    assert.strictEqual(r.err, `${join(dir, "doc.md")}:4: rule 1, to: the step "X: Ship": no lane "X"`);
-    assert.strictEqual(r.out, `${join(dir, "doc.md")}:10: no rule applies`);
-    // With no lane of it anywhere, every diagram tells it
-    const nowhere = JSON.stringify({ rules: [{ kind: "must-pass", to: { lanes: ["Q"] }, pass: { lanes: ["Z"] } }] });
-    write({ "nowhere.json": nowhere });
-    const all = suiren("policy", join(dir, "nowhere.json"), join(dir, "ship.swim"), join(dir, "other.swim"));
-    assert.strictEqual(all.code, 1);
-    assert.deepStrictEqual(all.err.split("\n").map((l) => l.replace(dir, "")), ['/ship.swim: rule 1, to: no lane "Q"', '/ship.swim: rule 1, pass: no lane "Z"', '/other.swim: rule 1, to: no lane "Q"', '/other.swim: rule 1, pass: no lane "Z"']);
-    // A step that is not there, in a diagram that has the lanes, is an error as before
-    const renamed = JSON.stringify({ rules: [{ kind: "must-pass", to: { steps: ["C: Shipped"] }, pass: { lanes: ["C"] } }] });
-    write({ "renamed.json": renamed });
-    const step = suiren("policy", join(dir, "renamed.json"), join(dir, "ship.swim"), join(dir, "other.swim"));
-    assert.deepStrictEqual([step.code, step.err, step.out], [1, `${join(dir, "ship.swim")}: rule 1, to: no step "Shipped" in lane C (Clerk)`, `${join(dir, "other.swim")}: no rule applies`]);
-  });
-
-  it("watches all the diagrams of a policy check, and runs it on all of them", async () => {
-    write({ "rules.json": RULES, "ship.swim": SHIP, "other.swim": OTHER });
-    const out = [];
-    const watching = watchFiles(["policy", join(dir, "rules.json"), join(dir, "ship.swim"), join(dir, "other.swim"), "-w"], { out: (l) => out.push(l), err: () => {} }, "9.9.9", 20);
-    try {
-      writeFileSync(join(dir, "ship.swim"), SHIP + "C: Start --> C: Ship\n");
-      for (let i = 0; i < 200 && out.length < 3; i++) await new Promise((r) => setTimeout(r, 25));
-      assert.match(out.join("\n"), /ship\.swim: 1 violated of 1 rule\n[\s\S]*other\.swim: the rule holds/);
-    } finally {
-      watching.close();
-    }
   });
 });
 
@@ -1242,10 +1179,9 @@ describe("cli: every input read and judged before anything is written (DD-123)",
     writeFileSync(join(dir, "late.swim"), Buffer.concat([Buffer.from("A = L\n"), SJIS]));
     writeFileSync(join(dir, "ok.swim"), SWIM);
     writeFileSync(join(dir, "sjis.md"), Buffer.concat([Buffer.from("```swimlane\n"), SJIS, Buffer.from("```\n")]));
-    writeFileSync(join(dir, "rules.json"), JSON.stringify({ rules: [{ kind: "branch-to", from: { lanes: ["A"] } }] }));
     const message = "not UTF-8 text (Shift_JIS or another encoding?); save the file in UTF-8";
     const before = snapshot();
-    for (const args of [["sjis.swim"], ["check", "sjis.swim"], ["scenarios", "sjis.swim"], ["policy", "rules.json", "sjis.swim"], ["diff", "ok.swim", "sjis.swim"], ["markdown", "sjis.md"], ["ok.swim", "sjis.swim", "-o", "out"]]) {
+    for (const args of [["sjis.swim"], ["check", "sjis.swim"], ["diff", "ok.swim", "sjis.swim"], ["markdown", "sjis.md"], ["ok.swim", "sjis.swim", "-o", "out"]]) {
       const r = program(...args);
       assert.strictEqual(r.status, 2, args.join(" "));
       assert.strictEqual(r.stderr, `${args.find((a) => a.startsWith("sjis"))}:${args.includes("sjis.md") ? 2 : 1}: ${message}\n`, args.join(" "));
@@ -1275,8 +1211,7 @@ describe("cli: every input read and judged before anything is written (DD-123)",
 
   it("exits 2 for an input that is not there, in every command, in the language of --locale, and names the commands after a word (fault 3)", () => {
     writeFileSync(join(dir, "ok.swim"), SWIM);
-    writeFileSync(join(dir, "rules.json"), JSON.stringify({ rules: [{ kind: "branch-to", from: { lanes: ["A"] } }] }));
-    for (const args of [["x.swim"], ["markdown", "x.md"], ["check", "x.swim"], ["check", "--json", "x.swim"], ["scenarios", "x.swim"], ["policy", "rules.json", "x.swim"], ["policy", "x.json", "ok.swim"], ["diff", "ok.swim", "x.swim"], ["diff", "--json", "x.swim", "ok.swim"]]) {
+    for (const args of [["x.swim"], ["markdown", "x.md"], ["check", "x.swim"], ["check", "--json", "x.swim"], ["diff", "ok.swim", "x.swim"], ["diff", "--json", "x.swim", "ok.swim"]]) {
       const r = program(...args);
       assert.deepStrictEqual([r.status, r.stdout, r.stderr], [2, "", `${args.find((a) => a.startsWith("x."))}: no such file\n`], args.join(" "));
       assert.strictEqual(program(...args, "--locale", "ja").stderr, `${args.find((a) => a.startsWith("x."))}: ファイルがありません\n`, args.join(" "));
@@ -1287,7 +1222,7 @@ describe("cli: every input read and judged before anything is written (DD-123)",
     // A misspelt command is a file that is not there: the commands are named
     const typo = program("rendr", "ok.swim");
     assert.strictEqual(typo.status, 2);
-    assert.strictEqual(typo.stderr, "rendr: no such file, and no command has this name (the commands are markdown, check, scenarios, policy, diff, guide; a render takes its .swim files without a command)\n");
+    assert.strictEqual(typo.stderr, "rendr: no such file, and no command has this name (the commands are markdown, check, diff, ids, guide; a render takes its .swim files without a command)\n");
   });
 
   it("writes nothing when the run fails: an input missing, a word that is no command, a diagram with an error (fault 4)", () => {
@@ -1413,6 +1348,7 @@ describe("cli: every input read and judged before anything is written (DD-123)",
       [["a.swim", "b.swim"], ["a.svg", "b.svg"]],
       [["markdown", "doc.md"], ["diagrams/doc-1.svg", "doc.md"]],
       [["diff", "a.swim", "b.swim", "-o", "diff.svg"], ["diff.svg"]],
+      [["ids", "a.swim", "b.swim", "--write"], ["a.swim", "b.swim"]],
     ]) {
       const names = readdirSync(dir, { recursive: true });
       const old = written.map((f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : null));

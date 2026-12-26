@@ -1,6 +1,6 @@
 {
   "name": "suiren",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Text-based DSL to SVG swimlane diagram generator",
   "type": "module",
   "main": "dist/index.js",
@@ -44,7 +44,7 @@
     "test": "node --test test/*.test.js",
     "test:heavy": "npm run build && node --test test/heavy/*.test.js",
     "test:visual": "npm run build && node tools/visual-check.mjs",
-    "examples": "npm run build && node examples/node-example.js && node examples/render-all.mjs && node dist/cli.js markdown examples/markdown/README.md docs/COOKBOOK.md && node dist/cli.js markdown --dir docs/diagrams CONTRIBUTING.md README.md",
+    "examples": "npm run build && node examples/node-example.js && node examples/render-all.mjs && node dist/cli.js markdown examples/markdown/README.md docs/COOKBOOK.md docs/COMPARISON.md docs/ja/GETTING-STARTED.md && node dist/cli.js markdown --dir docs/diagrams CONTRIBUTING.md README.md README.ja.md",
     "examples:large": "npm run build && node examples/render-all.mjs --large",
     "png": "npm run build && node tools/png.mjs",
     "pdf": "npm run build && node tools/png.mjs --format pdf",

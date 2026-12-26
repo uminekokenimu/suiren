@@ -241,6 +241,17 @@ describe("Swimlane grammar", () => {
   });
 });
 
+describe("Swimlane grammar: a line that ends with an arrow (DD-128)", () => {
+  it("marks the arrow at the end, and the lanes, shapes, and labels of the line that goes on", async () => {
+    const lines = await tokenize("S: Receive -->\n  <Paid?> --yes-->  # then\n  W: Pack -->\n  {\n  W: Label\n} -->\n  C: ((Done))");
+    assert.deepStrictEqual(texts(lines, "entity.name.type.lane"), ["S", "W", "W", "C"]);
+    assert.deepStrictEqual(texts(lines, "entity.name.decision"), ["Paid?"]);
+    assert.deepStrictEqual(texts(lines, "string.unquoted.label"), ["yes"]);
+    assert.deepStrictEqual(texts(lines, "comment"), ["#", "then"]);
+    assert.strictEqual(texts(lines, "punctuation.section.braces").length, 2);
+  });
+});
+
 describe("Swimlane grammar: a step across lanes (DD-124)", () => {
   it("marks every lane of 'S+L+C:' and the '+' between them, also full width and after an arrow", async () => {
     const lines = await tokenize("A: Draft --> A+B + C: Joint review\nB＋C：合同確認 --> C: Done");
@@ -249,5 +260,37 @@ describe("Swimlane grammar: a step across lanes (DD-124)", () => {
     assert.deepStrictEqual(texts(lines, "punctuation.separator.lane").length, 4);
     // The name stays a name
     assert.ok(lines[0].some(([text, scopes]) => text.includes("Joint review") && !scopes.some((s) => s.startsWith("entity.name.type.lane"))));
+  });
+});
+
+describe("Swimlane grammar: ids of steps (DD-130)", () => {
+  it("marks the ids line, an id alone, and an id between the lane and the colon", async () => {
+    const lines = await tokenize(
+      [
+        "ids 21 # the highest",
+        "ids",
+        "ids = Identities",
+        "S@5: <Ok?> --yes--> @7",
+        "S+L＠12：合同確認 --> @8: Bill ==> @5",
+        "@5 ーー＞ @7 {",
+        "note @5 = Read = me",
+        "note S@5: Ok? = Text",
+        "link @7 = x.swim",
+        "link S+L@12: 合同確認 = y.swim",
+        "mark @7 # now",
+        "mark S@5: Ok?",
+        "title @5",
+        "S: Mail @5 --> S: a@5b",
+      ].join("\n")
+    );
+    const of = (index, prefix) => texts([lines[index]], prefix);
+    const ids = lines.map((_, i) => of(i, "constant.numeric.step-id"));
+    assert.deepStrictEqual(ids, [["21"], [], [], ["@5", "@7"], ["＠12", "@8", "@5"], ["@5", "@7"], ["@5"], ["@5"], ["@7"], ["@12"], ["@7"], ["@5"], [], []]);
+    assert.deepStrictEqual([0, 1, 2].map((i) => of(i, "keyword.other.ids")), [["ids"], ["ids"], []]);
+    assert.deepStrictEqual([3, 4, 7, 9, 11].map((i) => of(i, "entity.name.type.lane")), [["S"], ["S", "L"], ["S"], ["S", "L"], ["S"]]);
+    assert.deepStrictEqual(of(3, "entity.name.decision"), ["Ok?"], "a shape after an id");
+    assert.deepStrictEqual([6, 7].map((i) => of(i, "string.unquoted.note")), [["Read = me"], ["Text"]]);
+    assert.deepStrictEqual([8, 9].map((i) => of(i, "markup.underline.link")), [["x.swim"], ["y.swim"]]);
+    assert.deepStrictEqual([0, 10].map((i) => of(i, "comment").length > 0), [true, true]);
   });
 });

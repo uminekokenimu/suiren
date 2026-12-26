@@ -103,18 +103,23 @@ describe("documentation", () => {
     // Written as `name(` or as an upper-case constant; environment variables are no exports
     const notExports = new Set(["CHROMIUM_PATH", "PLAYWRIGHT_BROWSERS_PATH", "SUIREN_SEED_BASE"]);
     const exported = new Set();
+    // What the changelog lists as removed is not exported any more: its older sections may still name it
+    const removed = new Set();
+    for (const [section] of readFileSync(join(root, "CHANGELOG.md"), "utf8").matchAll(/^### Removed\n[^]*?(?=^###? )/gm)) {
+      for (const m of section.matchAll(/`([A-Za-z_$][\w$]*)`/g)) removed.add(m[1]);
+    }
     for (const entry of ["index", "interactive", "markdown-it", "remark"]) {
       for (const name of Object.keys(await import(`../dist/${entry}.js`))) exported.add(name);
     }
-    for (const [file, least] of [["README.md", 0], ["docs/GUIDE.md", 10], ["docs/COOKBOOK.md", 0], ["CHANGELOG.md", 10]]) {
-      const text = readFileSync(join(root, file), "utf8");
+    for (const [file, least] of [["README.md", 0], ["README.ja.md", 0], ["docs/ja/GETTING-STARTED.md", 0], ["docs/GUIDE.md", 10], ["docs/COOKBOOK.md", 0], ["CHANGELOG.md", 10]]) {
+      const text = readFileSync(join(root, file), "utf8").replace(/^### Removed\n[^]*?(?=^###? )/gm, "");
       const names = [
         ...[...text.matchAll(/`([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]),
         ...[...text.matchAll(/`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`/g)].map((m) => m[1]),
       ];
       assert.ok(names.length >= least, `${file}: names found`);
       for (const name of new Set(names)) {
-        assert.ok(exported.has(name) || notExports.has(name), `${file} names ${name}, which the package does not export`);
+        assert.ok(exported.has(name) || notExports.has(name) || (file === "CHANGELOG.md" && removed.has(name)), `${file} names ${name}, which the package does not export`);
       }
     }
   });
@@ -148,7 +153,7 @@ describe("the guide's tables are what the code has (DD-072)", () => {
 
   it("lists every option, and no option that does not exist", () => {
     const layout = properties("metrics.d.ts", "LayoutOptions");
-    const drawing = properties("renderer.d.ts", "RendererOptions");
+    const drawing = properties("types.d.ts", "RendererOptions");
     assert.ok(layout.length >= 16 && drawing.length >= 10, "the declarations were read");
     // The font family is one option that both the layout and the drawing read
     assert.deepStrictEqual(named(table("### Layout")).sort(), [...layout].sort());
@@ -207,7 +212,7 @@ describe("the guide's tables are what the code has (DD-072)", () => {
     const help = cliHelp();
     const subcommands = (text, indent) => [...text.matchAll(new RegExp(`^${indent}suiren ([a-z]+) `, "gm"))].map((m) => m[1]).sort();
     const inHelp = subcommands(help.slice(0, help.indexOf("Options:")), " {2}");
-    assert.deepStrictEqual(inHelp, ["check", "diff", "guide", "markdown", "policy", "scenarios"]);
+    assert.deepStrictEqual(inHelp, ["check", "diff", "guide", "ids", "markdown"]);
     assert.deepStrictEqual(subcommands(under("## Command line").split("| Flag |")[0], ""), inHelp);
   });
 });
@@ -215,7 +220,7 @@ describe("the guide's tables are what the code has (DD-072)", () => {
 describe("the diagrams in the documents (DD-072)", () => {
   it("are up to date with the blocks they are drawn from", () => {
     const cli = join(root, "dist/cli.js");
-    for (const args of [["examples/markdown/README.md", "docs/COOKBOOK.md"], ["--dir", "docs/diagrams", "CONTRIBUTING.md", "README.md"]]) {
+    for (const args of [["examples/markdown/README.md", "docs/COOKBOOK.md", "docs/COMPARISON.md", "docs/ja/GETTING-STARTED.md"], ["--dir", "docs/diagrams", "CONTRIBUTING.md", "README.md", "README.ja.md"]]) {
       // Exits with 1 and names the file when a diagram is out of date: run `npm run examples`
       execFileSync(process.execPath, [cli, "markdown", "--check", ...args], { cwd: root, encoding: "utf8", stdio: "pipe" });
     }
@@ -233,6 +238,17 @@ describe("the diagrams in the documents (DD-072)", () => {
     }
   });
 
+  it("show lanes in the order that the check suggests, in its words (DD-132)", async () => {
+    const { applyEdits, checkDiagram, checkFixes, findSwimlaneBlocks } = await import("../dist/index.js");
+    const cookbook = readFileSync(join(root, "docs/COOKBOOK.md"), "utf8");
+    const { source } = findSwimlaneBlocks(cookbook).find((block) => block.name === "cookbook-lanes");
+    assert.deepStrictEqual(checkDiagram(source, { laneSwap: true }), []);
+    const other = source.replace("S = Sales\nW = Warehouse", "W = Warehouse\nS = Sales");
+    const [finding] = checkDiagram(other, { laneSwap: true });
+    assert.ok(cookbook.includes(`\n  ${finding.message}\n`), finding.message);
+    assert.strictEqual(applyEdits(other, checkFixes(other, finding)[0].edits), source);
+  });
+
   it("show work done together as the sample it names, with one step across lanes (DD-124)", async () => {
     const { findSwimlaneBlocks, parse } = await import("../dist/index.js");
     const cookbook = readFileSync(join(root, "docs/COOKBOOK.md"), "utf8");
@@ -244,19 +260,19 @@ describe("the diagrams in the documents (DD-072)", () => {
     assert.match(readFileSync(join(root, "docs/diagrams/cookbook-joint.svg"), "utf8"), /class="suiren-node-group suiren-span"/);
   });
 
-  it("show the plan of an agent as the sample it names, and the commands as they print (DD-096)", async () => {
+  it("show the plan of an agent as the sample it names, and its command as it prints (DD-096)", async () => {
     const { findSwimlaneBlocks } = await import("../dist/index.js");
     const cookbook = readFileSync(join(root, "docs/COOKBOOK.md"), "utf8");
     const plan = findSwimlaneBlocks(cookbook).find((block) => block.name === "cookbook-plan");
     const sample = readFileSync(join(root, "examples/ai/ai-assisted-development.swim"), "utf8");
     assert.strictEqual(plan?.source.trimEnd(), sample.replace(/^swimlane\n/, "").trimEnd());
     const shown = [...cookbook.matchAll(/```console\n\$ (.*)\n([\s\S]*?)```/g)];
-    assert.ok(shown.length >= 3);
+    assert.ok(shown.length >= 1);
     for (const [, command, output] of shown) {
       // `suiren` is the built command line; the shell runs pipes as the reader's would
       const result = spawnSync("sh", ["-c", `suiren() { "${process.execPath}" dist/cli.js "$@"; }; ${command}`], { cwd: root, encoding: "utf8" });
       assert.strictEqual(result.stdout, output, command);
-      assert.strictEqual(result.status, /violated/.test(output) ? 1 : 0, command);
+      assert.strictEqual(result.status, 0, command);
     }
   });
 });

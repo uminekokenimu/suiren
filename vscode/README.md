@@ -12,10 +12,6 @@ Diagrams from text, while you write them:
   is renamed everywhere (`F2`), and the light bulb fixes what a warning describes.
 - **Saving**: **Suiren: Save Diagram as SVG…** and **as PNG…**, also as buttons in the
   preview.
-- **Scenarios**: **Suiren: Show Scenarios** lists the courses of events of a `.swim` file,
-  one answer at every decision, and a small set of them that takes every answer (a test
-  plan), in a read-only document beside the editor that follows your edits: the text of
-  `suiren scenarios`.
 - **Changes**: **Suiren: Show Changes Since the Last Commit** draws what changed in a
   `.swim` file since its version in git HEAD (added parts marked +, removed ones dashed
   and marked −, changed ones ~), with the changes in words above: what `suiren diff`
@@ -79,6 +75,11 @@ While you write:
   alias to its definition; **Find All References** (`Shift+F12`) lists every place it is
   written. Both also in Markdown blocks. The outline keeps the lanes and steps while a
   line is half typed.
+- **Ids of steps** (`S@5: Receive`, then `@5`, in a text with a line `ids`): pointing at
+  an id shows the step's name, its lane, and its shape when it is not a plain step;
+  typing `@` offers the ids with their names, found by either; Go to Definition leads
+  from an id to the name, and Find All References lists the ids too. The preview follows
+  a line that has only ids. A rename starts at the name, not at an id.
 - **Quick fixes** (`Ctrl+.` on a problem): write one spelling everywhere for a name
   written two ways, `-->` for `->` or `→`, a label between pipes moved into its arrow,
   half-width brackets and aliases, a start `(Name)` or an end `((Name))` for a loose
@@ -93,7 +94,7 @@ While you write:
 
 The DSL is described in [docs/DSL.md](https://github.com/uminekokenimu/suiren/blob/main/docs/DSL.md).
 GitHub cannot run this extension: to show the diagrams there as images, run
-`npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz markdown README.md` (see the
+`npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz markdown README.md` (see the
 [guide](https://github.com/uminekokenimu/suiren/blob/main/docs/GUIDE.md#writing-diagrams-inside-markdown)).
 
 ## Settings
@@ -119,5 +120,5 @@ display language is Japanese, otherwise in English.
 ```
 npm install
 npm run vscode      # build, copy the library into vscode/dist/, and package suiren-swimlane-<version>.vsix
-code --install-extension vscode/suiren-swimlane-0.2.2.vsix
+code --install-extension vscode/suiren-swimlane-0.3.0.vsix
 ```

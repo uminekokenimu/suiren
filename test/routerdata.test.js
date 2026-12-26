@@ -9,7 +9,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { buildGrid, closeLines, nodePorts, anchorPort } from "../dist/routegrid.js";
-import { newQueue, queuePush, queuePop, growTree } from "../dist/routesearch.js";
+import { newQueue, queuePush, queuePop } from "../dist/routequeue.js";
+import { growTree } from "../dist/routesearch.js";
 import { rng } from "./generators.js";
 
 const node = (id, x, y, width, height, type = "normal") => ({ id, x, y, width, height, type, label: id });

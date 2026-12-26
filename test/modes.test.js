@@ -1,13 +1,15 @@
 /**
  * Tests for modes per medium (DD-049): document, screen, and overview;
- * even rows; and connectors for arrows whose ends are a screen apart.
+ * the size of the overview mode (DD-126); even rows; and connectors for arrows whose ends are a screen apart.
  */
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { parse, layout, render, renderLayout } from "../dist/index.js";
-import { connectorTagCase, FAST, tagLinks } from "./tiers.js";
+import { layoutWithEffort } from "../dist/layout.js";
+import { richDiagram } from "./generators.js";
+import { connectorTagCase, drawsTheSmaller, FAST, overviewSizeCase, tagLinks } from "./tiers.js";
 
 const IOT = readFileSync(new URL("../examples/technical/iot-firmware-rollout.swim", import.meta.url), "utf8");
 const SMALL = "swimlane\nA = One\nB = Two\nA: Start --> B: A step with a rather long name that wraps onto several lines of text --> A: Next --> B: End\n";
@@ -82,6 +84,47 @@ describe("mode defaults (DD-049)", () => {
     const screenFile = parse(SMALL.replace(/^swimlane/m, "swimlane screen"));
     assert.strictEqual(layout(screenFile, { defaultMode: "overview" }).mode, "screen");
     assert.strictEqual(layout(screenFile, { defaultMode: "overview", mode: "document" }).mode, undefined);
+  });
+});
+
+describe("the overview mode draws the smaller of two layouts (DD-126)", () => {
+  it("in samples, both orientations", () => {
+    // A few samples; the heavy tier draws the others (DD-110)
+    FAST.overviewSize.forEach(overviewSizeCase);
+  });
+
+  it("under every kind of option, and with a title", () => {
+    let document = 0;
+    for (const seed of [2, 4, 6, 9]) {
+      const { source } = richDiagram(seed, { nodes: 12, lanes: 3 });
+      const titled = /^swimlane/m.test(source) ? source : `title Orders and returns of the whole year in every shop\n${source}`;
+      for (const options of [{}, { orientation: "horizontal" }, { maxWidth: 600 }, { laneOrder: "auto" }, { uniform: true }, { wrapWidth: 0 }]) if (drawsTheSmaller(titled, options, `seed ${seed}`)) document++;
+    }
+    assert.ok(document > 0 && document < 24, `${document} of 24 drawn as in document mode`);
+    assert.strictEqual(layout(parse("swimlane overview\nA = One\n")).mode, "overview");
+  });
+
+  it("routes the smaller one alone where the sizes of the placed steps tell", () => {
+    const own = { packedGroups: "side", wrapWidth: 120 };
+    for (const [sample, options] of [["business/incident.swim", own], ["manufacturing/assembly.swim", {}]]) {
+      const parsed = parse(readFileSync(new URL(`../examples/${sample}`, import.meta.url), "utf8"));
+      assert.deepStrictEqual(layoutWithEffort(parsed, { mode: "overview" }).effort, layoutWithEffort(parsed, options).effort, sample);
+    }
+  });
+
+  it("keeps the drawing it has when the work allowed ends before the other one is made (DD-073)", () => {
+    const parsed = parse(readFileSync(new URL("../examples/business/procure-to-pay.swim", import.meta.url), "utf8"));
+    const options = { mode: "overview", orientation: "horizontal" };
+    const { result, effort } = layoutWithEffort(parsed, options);
+    const first = layoutWithEffort(parsed, { ...options, packedGroups: "side", wrapWidth: 120, mode: "document" });
+    const other = layoutWithEffort(parsed, { ...options, mode: "document" });
+    assert.strictEqual(effort.work, first.effort.work + other.effort.work);
+    assert.deepStrictEqual(layout(parsed, { ...options, limits: { work: effort.work } }), result);
+    const { edges, ...cut } = layout(parsed, { ...options, limits: { work: effort.work - 1 } });
+    const { edges: whole, ...alone } = first.result;
+    assert.strictEqual(edges.length, whole.length);
+    assert.deepStrictEqual(cut, { ...alone, mode: "overview" });
+    assert.notDeepStrictEqual(cut.nodes, result.nodes);
   });
 });
 

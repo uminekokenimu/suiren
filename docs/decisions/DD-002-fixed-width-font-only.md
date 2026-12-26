@@ -1,6 +1,6 @@
 # DD-002: Fixed-Width Font Only
 
-**Status**: Superseded by DD-029 (per-character widths); the 1:2 rule lives on as `getTextUnits()` and in the monospace mode.
+**Status**: Superseded by DD-029 (per-character widths); the 1:2 rule lived on as `getTextUnits()` until DD-134 removed it, and lives on in the monospace mode.
 
 **Decision**: Assume fixed-width font (Noto Sans Mono CJK JP) with 1:2 half-width to full-width ratio.
 

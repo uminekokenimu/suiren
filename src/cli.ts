@@ -9,8 +9,6 @@
  *                                            Markdown to SVG files and keep
  *                                            image links after the blocks
  *   suiren check <file.swim|file.md|->...    Look for likely mistakes
- *   suiren scenarios <file.swim|file.md|->... List the scenarios (DD-088)
- *   suiren policy <rules.json> <file.swim|file.md|->... Check rules (DD-089)
  *   suiren diff <old.swim|-> <new.swim|->    Draw the difference (DD-090)
  *   suiren guide                             Print the guide for writing
  *                                            diagrams (docs/llms.txt)
@@ -22,21 +20,18 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { render } from "./index.js";
 import type { RenderOptions } from "./index.js";
-import { findSwimlaneBlocks, syncMarkdownImages } from "./markdown.js";
-import { checkDiagram, fixesOf } from "./check.js";
+import { findSwimlaneBlocks, refusedBlocks, syncMarkdownImages } from "./markdown.js";
+import { checkDiagram, findingsWithFixes } from "./check.js";
+import { ID_FORMS, idEdits } from "./ids.js";
+import type { IdForm } from "./ids.js";
 import type { CheckFix } from "./check.js";
 import { parse } from "./parser.js";
-import { listScenarios, scenarioText } from "./scenarios.js";
-import { checkPolicy, policyLanes, policyText, PolicyError, readPolicy } from "./policy.js";
 import { diffDiagrams, diffText, renderDiff } from "./diff.js";
-import type { Policy } from "./policy.js";
-import { CLASSIC_COLORS, CLASSIC_DARK_COLORS } from "./renderer.js";
 import { SwimlaneProcessingError } from "./types.js";
-import { sourceLines } from "./utils.js";
+import { applyEdits, sourceLines } from "./utils.js";
 import { NUMBER_BOUNDS, boundsWords, checkNumber } from "./options.js";
 import type { NumberBounds } from "./options.js";
-import type { Mode, ParseResult } from "./types.js";
-import type { Locale } from "./accessibility.js";
+import type { Locale, Mode, SourceEdit } from "./types.js";
 
 /**
  * The command line's own words around the findings, errors, and results in
@@ -46,46 +41,26 @@ import type { Locale } from "./accessibility.js";
  * wrong with a file that the command reads or would write follows the
  * language, as the errors in a diagram do (DD-123).
  */
-interface CliWording {
+const CLI_EN = {
   /** Before a finding: its severity */
-  readonly severity: Readonly<Record<"warning" | "note", string>>;
-  /** The last line of a check of one file, after its name */
-  readonly summary: (errors: number, warnings: number, notes: number) => string;
-  /** A rules file that is not JSON, with the parser's own words */
-  readonly notJson: (message: string) => string;
-  /** Two blocks of `suiren markdown` whose images would be one file (DD-107): the places, the file */
-  readonly clash: (first: string, second: string, image: string) => string;
-  /** After a refusal of `suiren markdown`: no document and no image was written */
-  readonly nothingWritten: string;
-  /** After a failed run of a render or a diff that had files to write: none was written (DD-123) */
-  readonly noFileWritten: string;
-  /** Why a file cannot be read or written, from the system's code; undefined for a code without words */
-  readonly reason: (code: string | undefined) => string | undefined;
-  /** An input whose bytes are not UTF-8 text, at the line of the first byte that is not (DD-123) */
-  readonly notUtf8: string;
-  /** After a missing input without a folder or an extension: it is no command either, and the commands */
-  readonly notCommand: (commands: readonly string[]) => string;
-  /** An input of `suiren markdown` that is not a Markdown file */
-  readonly notMarkdown: string;
-  /** An output that is the same file as an input of the run, which it would destroy */
-  readonly outputIsInput: (input: string) => string;
-  /** A file where the option names a folder: --out with several inputs, or --dir */
-  readonly notFolder: (flag: string) => string;
-  /** An output that cannot be written, and why */
-  readonly cannotWrite: (reason: string) => string;
-}
-
-const CLI_EN: CliWording = {
   severity: { warning: "warning: ", note: "note: " },
-  summary: (errors, warnings, notes) => {
+  /** The last line of a check of one file, after its name */
+  summary: (errors: number, warnings: number, notes: number) => {
     const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
     return `${errors > 0 ? `${count(errors, "error")}, ` : ""}${count(warnings, "warning")}, ${count(notes, "note")}`;
   },
-  notJson: (message) => `not JSON: ${message}`,
-  clash: (first, second, image) => `${first} and ${second} would both be written to ${image}; give one of the blocks a name of its own, or render the documents into different folders`,
+  /** Two blocks of `suiren markdown` whose images would be one file (DD-107): the places, the file */
+  clash: (first: string, second: string, image: string) =>
+    `${first} and ${second} would both be written to ${image}; give one of the blocks a name of its own, or render the documents into different folders`,
+  /** The same for two images whose names differ only in case: the places, both files */
+  clashCase: (first: string, second: string, firstImage: string, secondImage: string) =>
+    `${first} and ${second} would be written to ${firstImage} and ${secondImage}, which are one file where a file system ignores case; give one of the blocks another name, or render the documents into different folders`,
+  /** After a refusal of `suiren markdown`: no document and no image was written */
   nothingWritten: "Nothing was written.",
+  /** After a failed run of a render or a diff that had files to write: none was written (DD-123) */
   noFileWritten: "Nothing was written.",
-  reason: (code) => (code === undefined ? undefined : {
+  /** Why a file cannot be read or written, from the system's code; undefined for a code without words */
+  reason: (code: string | undefined) => (code === undefined ? undefined : {
     ENOENT: "no such file",
     EISDIR: "a folder, not a file",
     ENOTDIR: "a part of the path is a file, not a folder",
@@ -96,19 +71,25 @@ const CLI_EN: CliWording = {
     EROFS: "a file system that is read only",
     ELOOP: "too many symbolic links",
   }[code]),
+  /** An input whose bytes are not UTF-8 text, at the line of the first byte that is not (DD-123) */
   notUtf8: "not UTF-8 text (Shift_JIS or another encoding?); save the file in UTF-8",
-  notCommand: (commands) => `, and no command has this name (the commands are ${commands.join(", ")}; a render takes its .swim files without a command)`,
+  /** After a missing input without a folder or an extension: it is no command either, and the commands */
+  notCommand: (commands: readonly string[]) => `, and no command has this name (the commands are ${commands.join(", ")}; a render takes its .swim files without a command)`,
   notMarkdown: "not a Markdown file (.md, .markdown); a .swim file is drawn without a command, as in suiren flow.swim",
-  outputIsInput: (input) => `the same file as the input ${input}, which writing it would destroy; name another output`,
-  notFolder: (flag) => `a file, not a folder; ${flag} names the folder of the drawings`,
-  cannotWrite: (reason) => `cannot be written: ${reason}`,
+  /** An output that is the same file as an input of the run, which it would destroy */
+  outputIsInput: (input: string) => `the same file as the input ${input}, which writing it would destroy; name another output`,
+  /** A file where the option names a folder: --out with several inputs, or --dir */
+  notFolder: (flag: string) => `a file, not a folder; ${flag} names the folder of the drawings`,
+  cannotWrite: (reason: string) => `cannot be written: ${reason}`,
 };
+
+type CliWording = typeof CLI_EN;
 
 const CLI_JA: CliWording = {
   severity: { warning: "警告：", note: "備考：" },
   summary: (errors, warnings, notes) => `${errors > 0 ? `エラー ${errors} 件、` : ""}警告 ${warnings} 件、備考 ${notes} 件`,
-  notJson: (message) => `JSON ではありません：${message}`,
   clash: (first, second, image) => `${first} と ${second} が同じ画像 ${image} に書かれます。どちらかのブロックに別の名前を付けるか、文書を別のフォルダーに描いてください`,
+  clashCase: (first, second, firstImage, secondImage) => `${first} と ${second} の画像 ${firstImage} と ${secondImage} は、大文字と小文字を区別しないファイルシステムでは同じファイルになります。どちらかのブロックに別の名前を付けるか、文書を別のフォルダーに描いてください`,
   nothingWritten: "どの文書も書いていません。",
   noFileWritten: "どのファイルも書いていません。",
   reason: (code) => (code === undefined ? undefined : {
@@ -140,10 +121,14 @@ const OPTIONS = {
   check: { type: "boolean" },
   strict: { type: "boolean" },
   json: { type: "boolean" },
-  cover: { type: "boolean" },
+  "lane-swap": { type: "boolean" },
+  add: { type: "boolean" },
+  short: { type: "boolean" },
+  long: { type: "boolean" },
+  remove: { type: "boolean" },
+  write: { type: "boolean" },
   watch: { type: "boolean", short: "w" },
   theme: { type: "string" },
-  classic: { type: "boolean" },
   "lane-order": { type: "string" },
   interactive: { type: "boolean" },
   "font-size": { type: "string" },
@@ -172,11 +157,15 @@ const OPTION_HELP: Readonly<Record<Flag, readonly [string, string]>> = {
   dir: ["    --dir <folder>", 'Markdown: image folder next to the Markdown file (default "diagrams")'],
   check: ["    --check", "Write nothing; exit 1 if any output is missing or out of date"],
   strict: ["    --strict", "check: exit 1 on notes too, not only on warnings"],
-  json: ["    --json", "check: print the findings and their fixes as JSON on standard output;\nscenarios: print the scenarios as JSON; policy: the results as JSON;\ndiff: the changes as JSON instead of the drawing"],
-  cover: ["    --cover", "scenarios: only the small set of scenarios that takes every answer"],
+  json: ["    --json", "check: print the findings and their fixes as JSON on standard output;\ndiff: the changes as JSON instead of the drawing"],
+  "lane-swap": ["    --lane-swap", "check: also note the swap of two neighbouring lanes that leaves the fewest\ncrossings of arrows (it makes trial drawings)"],
+  add: ["    --add", "ids: an id at every step, beside its name (what ids does without a form)"],
+  short: ["    --short", "ids: the name at a step's first place, its id alone at the others"],
+  long: ["    --long", "ids: the id and the name at every place"],
+  remove: ["    --remove", "ids: names only, and no 'ids' line"],
+  write: ["    --write", "ids: write the text back to its file instead of printing it"],
   watch: ["-w, --watch", "Run again whenever an input file changes (Ctrl+C to stop)"],
   theme: ["    --theme <name>", "light, dark, or auto (default auto)"],
-  classic: ["    --classic", "The earlier colored look instead of the ink style"],
   "lane-order": ["    --lane-order auto", "Reorder lanes to shorten handoffs"],
   interactive: ["    --interactive", "Hover highlighting and path tracing in the SVG"],
   "font-size": ["    --font-size <px>", "Text size (default 14)"],
@@ -191,7 +180,7 @@ const OPTION_HELP: Readonly<Record<Flag, readonly [string, string]>> = {
   "packed-groups": ["    --packed-groups side", "Packed groups of one lane side by side: wider, much shorter"],
   horizontal: ["    --horizontal", 'Lanes as rows, flow from left to right (or "swimlane horizontal" in the file)'],
   numbered: ["    --numbered", 'Number the steps (or "swimlane numbered" in the file)'],
-  locale: ["    --locale ja", "Generated text (default title, description, step descriptions, findings,\nerrors, scenarios, policy results, the changes of diff) in Japanese"],
+  locale: ["    --locale ja", "Generated text (default title, description, step descriptions, findings,\nerrors, the changes of diff) in Japanese"],
   help: ["-h, --help", "Show this help"],
   version: ["-v, --version", "Show the version"],
 };
@@ -206,10 +195,10 @@ function optionLines(flag: Flag, text = OPTION_HELP[flag][1]): string {
 }
 
 /** The options that shape a drawing: a render has them, and so have markdown and diff */
-const DRAWING: readonly Flag[] = ["theme", "classic", "mode", "horizontal", "numbered", "locale", "font-size", "font-family", "text-width-scale", "wrap-width", "max-width", "staircase", "even-rows", "uniform", "lane-order", "packed-groups", "interactive"];
+const DRAWING: readonly Flag[] = ["theme", "mode", "horizontal", "numbered", "locale", "font-size", "font-family", "text-width-scale", "wrap-width", "max-width", "staircase", "even-rows", "uniform", "lane-order", "packed-groups", "interactive"];
 
 /** The commands: a render has no word of its own, its files come first */
-type Command = "render" | "markdown" | "check" | "scenarios" | "policy" | "diff" | "guide";
+type Command = "render" | "markdown" | "check" | "diff" | "ids" | "guide";
 
 /** What a command takes and what its own help says (DD-102) */
 interface CommandSpec {
@@ -253,41 +242,18 @@ const COMMANDS: Readonly<Record<Command, CommandSpec>> = {
       'notations read as something else ("C => S: Order" a lane, "--W: Pick-->" a label,',
       '"--> S" a step named S). Notes: one name spelled two ways, loose ends, a',
       "decision's arrow without a label, a decision with one way out or one answer on two",
-      'arrows, a loop that nothing leaves. Exit 1 on an error or a warning. "-" reads',
-      "standard input.",
+      'arrows, a loop that nothing leaves, an arrow behind a "#" ("A: Ticket # 42 --> B: Fix").',
+      'Exit 1 on an error or a warning. "-" reads standard input.',
     ].join("\n"),
     flags: [
       ["strict", "Exit 1 on notes too, not only on warnings"],
       ["json", "Print the findings and their fixes as JSON on standard output"],
+      ["lane-swap", "Also note the swap of two neighbouring lanes that leaves the fewest\ncrossings of arrows (it makes trial drawings)"],
       ["locale", "The findings, their fixes, and the errors in Japanese"],
       "watch",
     ],
     inputs: 'check takes diagrams: .swim or .md files, or "-" for standard input',
     example: "suiren check --json flow.swim",
-  },
-  scenarios: {
-    usage: "scenarios <file.swim|file.md|->... [options]",
-    about: "List the scenarios: the courses of events, one answer at every decision, parallel\nwork side by side, a loop gone around once; and a small set of them that takes\nevery answer. \"-\" reads standard input.",
-    flags: [
-      ["cover", "Only the small set of scenarios that takes every answer"],
-      ["json", "Print the scenarios as JSON"],
-      ["numbered", "Give the steps their numbers"],
-      ["locale", "The generated words and the errors in Japanese"],
-      "watch",
-    ],
-    inputs: 'scenarios takes diagrams: .swim or .md files, or "-" for standard input',
-    example: "suiren scenarios --cover flow.swim",
-  },
-  policy: {
-    usage: "policy <rules.json> <file.swim|file.md|->... [options]",
-    about: 'Check rules kept beside diagrams ("every way to Deploy passes the approval\'s yes"):\nwhether each holds, and a way that breaks it; exit 1 when one is violated. A rule\napplies to the diagrams that have the lanes it names. "-" reads standard input.',
-    flags: [
-      ["json", "Print the results as JSON"],
-      ["locale", "The generated words and the errors in Japanese"],
-      "watch",
-    ],
-    inputs: "policy takes diagrams after the rules file",
-    example: "suiren policy flow.policy.json flow.swim",
   },
   diff: {
     usage: "diff <old.swim|-> <new.swim|-> [options]",
@@ -299,6 +265,14 @@ const COMMANDS: Readonly<Record<Command, CommandSpec>> = {
     draws: true,
     inputs: "diff takes two diagrams: the old version, then the new one",
     example: "git show HEAD~1:flow.swim | suiren diff - flow.swim > changes.svg",
+  },
+  ids: {
+    usage: "ids <file.swim|file.md|->... [--add | --short | --long | --remove] [--write | --check]",
+    about:
+      "Turn the names of the steps into ids and back, and change nothing else: a line\n'ids' and a number for each step ('S@5: Receive'), so that a step stays the same\none when its name changes. In a Markdown file, in every swimlane block. Prints\nthe text of one file; --write for several. \"-\" reads standard input.",
+    flags: ["add", "short", "long", "remove", "write", ["check", "Write nothing; exit 1 if a file is not in that form"], ["locale", "The errors in Japanese"]],
+    inputs: 'ids takes diagrams: .swim or .md files, or "-" for standard input',
+    example: "suiren ids --short --write flow.swim",
   },
   guide: {
     usage: "guide",
@@ -349,9 +323,8 @@ const USAGE = `Usage:
   suiren - [options]                       Render standard input to standard output (or --out)
   suiren markdown <file.md>... [options]   Render \`\`\`swimlane code blocks to SVG files and image links
   suiren check <file.swim|file.md>...      Look for likely mistakes that still draw
-  suiren scenarios <file.swim|file.md>...  List the scenarios and a set that takes every answer
-  suiren policy <rules.json> <file.swim|file.md>...  Check rules kept beside the diagrams
   suiren diff <old.swim> <new.swim>        Draw what changed between two versions as one SVG
+  suiren ids <file.swim|file.md>...        Give the steps ids, in the text only, and take them away
 
 Run 'suiren <command> --help' for the options of one command and an example.
 
@@ -360,7 +333,7 @@ ${(Object.keys(OPTION_HELP) as Flag[]).map((f) => optionLines(f)).join("\n")}`;
 
 /**
  * Exit codes (DD-123): success; a problem found in what was read (an error in
- * a diagram, a finding of a check, a rule broken, an output out of date);
+ * a diagram, a finding of a check, an output out of date);
  * the command could not do what it was asked (wrong usage, an input that does
  * not exist or is not UTF-8 text, an output that cannot be written).
  */
@@ -542,7 +515,6 @@ function renderOptions(values: Record<string, string | boolean | undefined>): Re
     ...(values.numbered ? { numbered: true } : {}),
     ...(locale ? { locale: locale as "en" | "ja" } : {}),
     ...(wrapWidth !== undefined ? { wrapWidth } : {}),
-    ...(values.classic ? { colors: CLASSIC_COLORS, darkColors: CLASSIC_DARK_COLORS } : {}),
   };
 }
 
@@ -957,20 +929,26 @@ function syncMarkdownFiles(files: readonly string[], texts: ReadonlyMap<string, 
   const imageFile = (file: string, path: string): string => join(dirname(file), path);
   /** Each image's first block, and its document (the same document given twice is no clash) */
   const written = new Map<string, { place: string; file: string }>();
+  /** The same by the image's name in lower case, in its folder: one file to a file system that ignores case */
+  const folded = new Map<string, { place: string; file: string; image: string }>();
   for (const { file, result } of synced) {
     // A block that cannot be drawn keeps its image's name: another document's block of that name would overwrite the image it links to
     for (const image of [...result.images, ...result.kept]) {
       const target = resolve(imageFile(file, image.path));
       const place = `${file}:${image.block.startLine}`;
       const first = written.get(target);
-      if (first !== undefined && resolve(first.file) !== resolve(file)) {
+      const key = join(dirname(target), basename(target).toLowerCase());
+      const cased = folded.get(key);
+      const same = first !== undefined && resolve(first.file) !== resolve(file);
+      if (same || (cased !== undefined && resolve(cased.file) !== resolve(file))) {
         // A problem of the documents, not of the options (DD-107): exit 1, as for a document that is not in order
         const words = cliWords(options.locale);
-        io.err(words.clash(first.place, place, imageFile(file, image.path)));
+        io.err(same ? words.clash(first.place, place, imageFile(file, image.path)) : words.clashCase(cased!.place, place, cased!.image, imageFile(file, image.path)));
         io.err(words.nothingWritten);
         return EXIT_PROBLEM;
       }
       written.set(target, first ?? { place, file });
+      folded.set(key, cased ?? { place, file, image: imageFile(file, image.path) });
     }
   }
   for (const { file, markdown, result } of synced) {
@@ -1039,9 +1017,10 @@ function summary(name: string, errors: number, warnings: number, notes: number, 
  * language of `locale` (DD-106), also the `message` and `title` of --json;
  * kinds, severities, and the keys are the same in every language.
  *
+ * @param laneSwap - Also look for a swap of two lanes that leaves fewer crossings (DD-132)
  * @returns EXIT_PROBLEM on a parse error or a warning (with strict, also a note)
  */
-function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>, strict: boolean, json: boolean, locale: Locale | undefined, io: Io): number {
+function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>, strict: boolean, json: boolean, laneSwap: boolean, locale: Locale | undefined, io: Io): number {
   const words = cliWords(locale);
   let status = EXIT_OK;
   /** Every finding and error, for --json */
@@ -1054,19 +1033,24 @@ function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>
     const diagrams: Diagram[] = isMarkdown(file)
       ? markdownDiagrams(text, locale)
       : [{ source: text, offset: 0, offsets: [] }];
+    // What `suiren markdown` refuses of a block whatever its diagram says, told before the block's findings
+    const refused = isMarkdown(file) ? refusedBlocks(text, { namePrefix: namePrefixOf(file), locale }) : [];
     let errors = 0;
     let warnings = 0;
     let notes = 0;
     for (const diagram of diagrams) {
-      const { source } = diagram;
+      for (const { line, column, message } of refused.filter((r) => r.line === diagram.offset)) {
+        status = EXIT_PROBLEM;
+        errors++;
+        if (json) report.push({ file: name, line, column, severity: "error", kind: "parse-error", message });
+        else io.err(located(name, message, line, column));
+      }
       try {
-        // The fixes of every finding from one parse of the source (DD-086), made when the first is asked for
-        let fixes: ReturnType<typeof fixesOf> | undefined;
-        for (const f of checkDiagram(sourceOf(diagram), { locale })) {
+        for (const { finding: f, fixes } of findingsWithFixes(sourceOf(diagram), { locale, laneSwap })) {
           if (f.severity === "warning") warnings++;
           else notes++;
           const { line, column } = whereInFile(diagram, fileLines, f.line, f.column);
-          if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), severity: f.severity, kind: f.kind, message: f.message, nodes: f.nodes, fixes: (fixes ??= fixesOf(source, { locale }))(f).map((fix) => fixInFile(fix, diagram, fileLines)) });
+          if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), severity: f.severity, kind: f.kind, message: f.message, nodes: f.nodes, fixes: fixes().map((fix) => fixInFile(fix, diagram, fileLines)) });
           else io.err(located(name, `${words.severity[f.severity]}${f.message}`, line, column));
         }
       } catch (e) {
@@ -1080,164 +1064,6 @@ function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>
     }
     if (warnings > 0 || (strict && notes > 0)) status = EXIT_PROBLEM;
     if (!json) io.out(summary(name, errors, warnings, notes, words));
-  }
-  if (json) io.out(JSON.stringify(report, null, 2));
-  return status;
-}
-
-/**
- * Lists the scenarios of diagrams (DD-088): .swim files, or every swimlane
- * block of Markdown files; as text in the given language, or as JSON.
- *
- * @param cover - The covering set alone
- * @returns EXIT_PROBLEM when a diagram does not parse (an input that cannot be read stopped the run before, DD-123)
- */
-function scenarioFiles(files: readonly string[], texts: ReadonlyMap<string, string>, cover: boolean, json: boolean, options: RenderOptions, io: Io): number {
-  let status = EXIT_OK;
-  const report: Record<string, unknown>[] = [];
-  /** Text of the diagrams so far, for the blank line between two */
-  let printed = false;
-  for (const file of files) {
-    const name = inputName(file);
-    const text = texts.get(file)!;
-    const fileLines = sourceLines(text);
-    const markdown = isMarkdown(file);
-    const diagrams: Diagram[] = markdown ? markdownDiagrams(text, options.locale) : [{ source: text, offset: 0, offsets: [] }];
-    for (const diagram of diagrams) {
-      // A block of Markdown is named by its first line in the file
-      const at = markdown ? { line: diagram.offset + 1 } : {};
-      try {
-        const parsed = parse(sourceOf(diagram), { locale: options.locale });
-        const listing = listScenarios(parsed);
-        if (json) {
-          report.push({ file: name, ...at, ...(cover ? { cover: listing.cover, coverComplete: listing.coverComplete } : listing) });
-          continue;
-        }
-        if (printed) io.out("");
-        printed = true;
-        io.out(`${name}${markdown ? `:${diagram.offset + 1}` : ""}: ${scenarioText(parsed, listing, { cover, locale: options.locale, numbered: options.numbered })}`);
-      } catch (e) {
-        status = EXIT_PROBLEM;
-        const error = e instanceof SwimlaneProcessingError ? e : null;
-        const { line, column } = whereInFile(diagram, fileLines, error?.line, error?.column);
-        if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), error: (e as Error).message });
-        else io.err(located(name, (e as Error).message, line, column));
-      }
-    }
-  }
-  if (json) io.out(JSON.stringify(report, null, 2));
-  return status;
-}
-
-/**
- * Which rules apply to which diagrams (DD-103): a rule to every diagram that
- * has each lane it names; a rule that no diagram has all of them for, to the
- * diagrams that have the most, where its names are then errors, so that a
- * misspelt alias is still caught.
- *
- * @param diagrams - Every diagram of the command, of all its files
- * @returns For each diagram, the numbers of its rules (from 1)
- */
-function rulesOfDiagrams(policy: Policy, diagrams: readonly ParseResult[]): number[][] {
-  const lanes = diagrams.map((d) => new Set(d.lanes.map((l) => l.alias)));
-  const scope: number[][] = diagrams.map(() => []);
-  policy.rules.forEach((rule, i) => {
-    const named = policyLanes(rule);
-    const held = lanes.map((has) => named.filter((alias) => has.has(alias)).length);
-    const most = Math.max(...held);
-    for (let k = 0; k < diagrams.length; k++) if (held[k] === most) scope[k].push(i + 1);
-  });
-  return scope;
-}
-
-/** An input of a policy check: its diagrams, each parsed or with its error */
-interface PolicyInput {
-  readonly name: string;
-  readonly markdown: boolean;
-  readonly fileLines: readonly string[];
-  readonly diagrams: readonly { readonly diagram: Diagram; readonly parsed?: ParseResult; readonly error?: unknown }[];
-}
-
-/**
- * Checks rules on diagrams (DD-089): the rules file once, then .swim files,
- * or every swimlane block of Markdown files; as text in the given language,
- * or as JSON. Each rule applies to the diagrams that have the lanes it
- * names, among all the diagrams of the command (DD-103).
- *
- * @param rulesFile - The rules, a JSON file
- * @returns EXIT_PROBLEM when a rule is violated or unchecked, or a diagram does not parse or names what is not there
- */
-function policyFiles(rulesFile: string, files: readonly string[], texts: ReadonlyMap<string, string>, json: boolean, options: RenderOptions, io: Io): number {
-  const report: Record<string, unknown>[] = [];
-  const rulesName = inputName(rulesFile);
-  let policy: Policy;
-  try {
-    let value: unknown;
-    try {
-      value = JSON.parse(texts.get(rulesFile)!);
-    } catch (e) {
-      throw new PolicyError([cliWords(options.locale).notJson((e as Error).message)]);
-    }
-    policy = readPolicy(value, { locale: options.locale });
-  } catch (e) {
-    const problems = (e as PolicyError).problems;
-    if (json) io.out(JSON.stringify([{ file: rulesName, error: problems.join("\n") }], null, 2));
-    else for (const problem of problems) io.err(located(rulesName, problem));
-    return EXIT_PROBLEM;
-  }
-  // Every diagram is read first: which rules apply to one depends on the others
-  const inputs: PolicyInput[] = [];
-  for (const file of files) {
-    const name = inputName(file);
-    const text = texts.get(file)!;
-    const fileLines = sourceLines(text);
-    const markdown = isMarkdown(file);
-    const diagrams: Diagram[] = markdown ? markdownDiagrams(text, options.locale) : [{ source: text, offset: 0, offsets: [] }];
-    inputs.push({
-      name,
-      markdown,
-      fileLines,
-      diagrams: diagrams.map((diagram) => {
-        try {
-          return { diagram, parsed: parse(sourceOf(diagram), { locale: options.locale }) };
-        } catch (e) {
-          return { diagram, error: e };
-        }
-      }),
-    });
-  }
-  const parsed = inputs.flatMap((input) => input.diagrams.flatMap((d) => (d.parsed ? [d.parsed] : [])));
-  const scope = new Map(rulesOfDiagrams(policy, parsed).map((rules, k) => [parsed[k], rules]));
-  let status = EXIT_OK;
-  let printed = false;
-  for (const { name, markdown, fileLines, diagrams } of inputs) {
-    for (const { diagram, parsed, error } of diagrams) {
-      const at = markdown ? { line: diagram.offset + 1 } : {};
-      const where = `${name}${markdown ? `:${diagram.offset + 1}` : ""}`;
-      try {
-        if (parsed === undefined) throw error;
-        const results = checkPolicy(parsed, policy, { rules: scope.get(parsed), locale: options.locale });
-        if (results.some((r) => r.status !== "holds")) status = EXIT_PROBLEM;
-        if (json) {
-          report.push({ file: name, ...at, results });
-          continue;
-        }
-        if (printed) io.out("");
-        printed = true;
-        io.out(`${where}: ${policyText(parsed, results, { locale: options.locale })}`);
-      } catch (e) {
-        status = EXIT_PROBLEM;
-        if (e instanceof PolicyError) {
-          if (json) report.push({ file: name, ...at, error: e.message });
-          else for (const problem of e.problems) io.err(located(where, problem));
-          continue;
-        }
-        const failure = e instanceof SwimlaneProcessingError ? e : null;
-        const { line, column } = whereInFile(diagram, fileLines, failure?.line, failure?.column);
-        if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), error: (e as Error).message });
-        else io.err(located(name, (e as Error).message, line, column));
-      }
-    }
   }
   if (json) io.out(JSON.stringify(report, null, 2));
   return status;
@@ -1287,6 +1113,94 @@ function diffFiles(oldFile: string, newFile: string, texts: ReadonlyMap<string, 
   }
 }
 
+
+/**
+ * An edit of a diagram's text as an edit of its file, for `suiren ids`
+ * (DD-130). A new line gets what stands before the diagram's lines in a
+ * list item or a quote of Markdown, and the line end of the file; a line that
+ * goes away goes with both.
+ *
+ * @param text - The file's text
+ */
+function editInFile(edit: SourceEdit, diagram: Diagram, text: string, fileLines: readonly string[]): SourceEdit {
+  const [line, column] = placeInFile(diagram, fileLines, edit.line, edit.column);
+  if (diagram.offsets.length === 0) return edit;
+  if (edit.endLine > edit.line) return { line, column: 1, endLine: line + 1, endColumn: 1, text: "" };
+  const end = /\r\n|\r|\n/.exec(text)?.[0] ?? "\n";
+  const before = fileLines[line - 1].slice(0, diagram.offsets[edit.line - 1]);
+  return { line, column, endLine: line, endColumn: column + edit.endColumn - edit.column, text: edit.text.replace(/\r\n|\r|\n/, `${end}${before}`) };
+}
+
+/**
+ * Writes diagrams in a form of ids (DD-130): .swim files, or every swimlane
+ * block of Markdown files. Every file is turned before any is written, and a
+ * run with an error in one of them writes none (DD-123); under check, the
+ * others are still compared.
+ *
+ * @param texts - The text of each input ({@link readInputs})
+ * @param write - Write each file back; else print its text
+ * @param check - Write and print nothing, and tell which files are not in the form
+ * @returns EXIT_PROBLEM when an input does not parse, and for a check of a file in another form; EXIT_USAGE when a file cannot be written
+ */
+function idFiles(files: readonly string[], texts: ReadonlyMap<string, string>, form: IdForm, write: boolean, check: boolean, locale: Locale | undefined, io: Io): number {
+  let status = EXIT_OK;
+  const words = cliWords(locale);
+  /** Each file in the form asked for, and what became of its ids; a file given twice is told of once */
+  const turned: { file: string; text: string; changed: boolean; dropped: string | null }[] = [];
+  for (const file of files.filter((f, k) => files.findIndex((g) => resolve(g) === resolve(f)) === k)) {
+    const text = texts.get(file)!;
+    const fileLines = sourceLines(text);
+    const diagrams: Diagram[] = isMarkdown(file) ? markdownDiagrams(text, locale) : [{ source: text, offset: 0, offsets: [] }];
+    const edits: SourceEdit[] = [];
+    let ids = 0;
+    let failed = false;
+    for (const diagram of diagrams) {
+      try {
+        const written = idEdits(sourceOf(diagram), form, { locale });
+        edits.push(...written.edits.map((edit) => editInFile(edit, diagram, text, fileLines)));
+        ids += written.ids;
+      } catch (e) {
+        if (!(e instanceof SwimlaneProcessingError)) throw e;
+        const { line, column } = whereInFile(diagram, fileLines, e.line, e.column);
+        io.err(located(inputName(file), e.message, line, column));
+        failed = true;
+      }
+    }
+    if (failed) {
+      status = EXIT_PROBLEM;
+      continue;
+    }
+    const result = applyEdits(text, edits);
+    turned.push({ file, text: result, changed: result !== text, dropped: form === "remove" && ids > 0 ? `${ids} id${ids === 1 ? "" : "s"} dropped` : null });
+  }
+  if (check) {
+    for (const { file, changed } of turned) {
+      if (!changed) continue;
+      io.err(`${inputName(file)}: not in the form of --${form} (run with --write to update)`);
+      status = EXIT_PROBLEM;
+    }
+    return status;
+  }
+  if (status !== EXIT_OK) {
+    if (write && turned.some((t) => t.changed)) io.err(words.noFileWritten);
+    return status;
+  }
+  if (write) {
+    // Only the files that change: one in the form already may be a file that cannot be written
+    const outputs: Output[] = turned.flatMap(({ file, text, changed }) => (changed ? [{ path: file, content: text, rewrites: file }] : []));
+    const written = writeOutputs(outputs, files, false, words, io);
+    if (written.status !== EXIT_OK) return written.status;
+  }
+  for (const { file, text, changed, dropped } of turned) {
+    if (write) {
+      io.out(`${file}: ${changed ? (dropped ?? "updated") : "unchanged"}`);
+      continue;
+    }
+    if (dropped) io.err(`${inputName(file)}: ${dropped}`);
+    io.write(text);
+  }
+  return status;
+}
 
 /**
  * Prints the guide for writing diagrams, byte for byte (DD-087): what an
@@ -1369,7 +1283,7 @@ export function run(args: readonly string[], io: Io, version: string): number {
     const hint = command === "markdown" && flag === "out" ? "; use --dir for the image folder" : `; it applies to ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(", ")}${others.length > 2 ? "," : ""} and ${others.at(-1)}`}`;
     return usageError(command, `--${flag} does not apply to ${commandName(command)}${hint}`, io);
   }
-  const files = command === "policy" ? positionals.slice(2) : command === "render" ? positionals : positionals.slice(1);
+  const files = command === "render" ? positionals : positionals.slice(1);
   if (command === "guide") return files.length > 0 ? usageError(command, "guide takes no files and no options", io) : printGuide(io);
   let options: RenderOptions;
   try {
@@ -1377,14 +1291,20 @@ export function run(args: readonly string[], io: Io, version: string): number {
   } catch (e) {
     return usageError(command, (e as Error).message, io);
   }
-  if (files.length === 0) return usageError(command, command === "policy" && positionals.length < 2 ? "policy takes a rules file, then diagrams" : COMMANDS[command].inputs, io);
+  if (files.length === 0) return usageError(command, COMMANDS[command].inputs, io);
+  const forms = ID_FORMS.filter((form) => values[form]);
+  if (command === "ids") {
+    if (forms.length > 1) return usageError(command, `ids writes one form: --${forms.slice(0, -1).join(", --")} or --${forms.at(-1)}`, io);
+    if (values.write && values.check) return usageError(command, "--check writes nothing; leave out --write or --check", io);
+    if (values.write && files.includes(STDIN)) return usageError(command, "--write writes back to a file, and standard input is none", io);
+    if (files.length > 1 && !values.write && !values.check) return usageError(command, `ids prints the text of one file, and ${files.length} are given; use --write or --check`, io);
+  }
   if (command === "diff") {
     if (files.length !== 2) return usageError(command, COMMANDS.diff.inputs, io);
     if (values.json && values.out !== undefined && values.out !== STDOUT) return usageError(command, "--out does not apply to diff --json", io);
   }
-  const inputs = command === "policy" ? [positionals[1], ...files] : files;
-  if (inputs.filter((f) => f === STDIN).length > 1 || (inputs.includes(STDIN) && (command === "markdown" || values.watch))) {
-    return usageError(command, `"-" (standard input) is read once, by a render, a check, a list of scenarios, a policy check, or a diff, and cannot be watched`, io);
+  if (files.filter((f) => f === STDIN).length > 1 || (files.includes(STDIN) && (command === "markdown" || values.watch))) {
+    return usageError(command, `"-" (standard input) is read once, by a render, a check, a diff, or ids, and cannot be watched`, io);
   }
   // Where the outputs go is said once: a second --out or --dir would silently win over the first
   const repeated = (["out", "dir"] as const).find((flag) => tokens.filter((t) => t.kind === "option" && t.name === flag).length > 1);
@@ -1420,17 +1340,15 @@ export function run(args: readonly string[], io: Io, version: string): number {
     if (notMarkdown.length > 0 || folders.length > 0) return EXIT_USAGE;
   }
   // Every input is read before anything is done with any (DD-123)
-  const texts = readInputs(command, inputs, io, words);
+  const texts = readInputs(command, files, io, words);
   if (texts === null) return EXIT_USAGE;
   switch (command) {
     case "diff":
       return diffFiles(files[0], files[1], texts, values.out, values.json ?? false, options, io);
     case "check":
-      return checkFiles(files, texts, values.strict ?? false, values.json ?? false, options.locale, io);
-    case "scenarios":
-      return scenarioFiles(files, texts, values.cover ?? false, values.json ?? false, options, io);
-    case "policy":
-      return policyFiles(positionals[1], files, texts, values.json ?? false, options, io);
+      return checkFiles(files, texts, values.strict ?? false, values.json ?? false, values["lane-swap"] ?? false, options.locale, io);
+    case "ids":
+      return idFiles(files, texts, forms[0] ?? "add", values.write ?? false, check, options.locale, io);
     case "markdown":
       return syncMarkdownFiles(files, texts, values.dir ?? "diagrams", check, options, io);
     default:
@@ -1457,14 +1375,11 @@ export function watchFiles(args: readonly string[], io: Io, version: string, del
     return null;
   }
   const positionals = tokens.filter((t) => t.kind === "positional");
-  const command = ["markdown", "check", "scenarios", "policy"].includes(positionals[0]?.value ?? "") ? positionals[0] : null;
-  // The rules file of a policy check goes with every run; the diagrams are watched
-  const fixed = command?.value === "policy" ? positionals.slice(0, 2) : command ? [command] : [];
-  const files = positionals.filter((t) => !fixed.includes(t));
+  const command = ["markdown", "check"].includes(positionals[0]?.value ?? "") ? positionals[0] : null;
+  const files = positionals.filter((t) => t !== command);
   if (files.length === 0) return null;
-  // A policy check runs on all its diagrams together, since which rules apply to one depends on the others (DD-103);
-  // so does the image sync, whose documents may not write one image (DD-107): a change is checked against all of them
-  const whole = command?.value === "policy" || command?.value === "markdown";
+  // The image sync runs on all its documents together, since two may not write one image (DD-107): a change is checked against all of them
+  const whole = command?.value === "markdown";
   /** The command for one file: the arguments without the other files */
   const argsFor = (file: number): string[] => (whole ? [...args] : args.filter((_, i) => !files.some((t) => t.index === i && t.index !== file)));
   const pending = new Map<number, ReturnType<typeof setTimeout>>();
@@ -1472,7 +1387,7 @@ export function watchFiles(args: readonly string[], io: Io, version: string, del
     watch(folder, (_event, changed) => {
       for (const t of files) {
         if (dirname(resolve(t.value)) !== folder || (changed !== null && changed !== basename(t.value))) continue;
-        // One run for the files of a policy check that change together
+        // One run for the documents of an image sync that change together
         const key = whole ? -1 : t.index;
         clearTimeout(pending.get(key));
         pending.set(

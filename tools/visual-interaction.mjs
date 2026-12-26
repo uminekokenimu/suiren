@@ -28,6 +28,7 @@ B: Hand ..> A: Hold
 A: Hold --> B: Meet
 A: Wait --> B: Meet
 A: Stay --> B: Meet
+B: Keep ..> A: Wait
 A: (Start) --> A: <Which?> --yes--> A: [[ Detail ]] --> A: [(Store)] --> A: [/Paper/] --> A: [@ Timer @]
 A: [@ Timer @] --> A: [> Message >] ==> A: [= Fork =] --> A: Left --> A: [= Join =] --> A: Later --> A: Last --> A: ((End))
 A: [= Fork =] --> B: Right --> A: [= Join =]

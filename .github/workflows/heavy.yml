@@ -20,6 +20,7 @@ on:
       - "test/sweeps.js"
       - "test/tiers.js"
       - "test/diffpairs.js"
+      - "test/idforms.js"
       - "examples/**/*.swim"
       - "examples/diff/**"
       - "examples/large/**"

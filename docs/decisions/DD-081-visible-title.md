@@ -29,7 +29,8 @@ shows.
    space above, below, and before the lines (scaled with the font size). Left-aligned
    with the left edge of the drawing (`offsetX`, so left of the lanes where a column
    of phase names stands), not centered: a centered title is out of view in a scroll
-   box and moves when the width changes.
+   box and moves when the width changes. Nothing else moves for it, but in the
+   overview mode its band counts in the choice between two layouts (DD-126).
 4. **It wraps to the width of the drawing**, with `wrapText` and the measure of the
    options, as names do (Latin between words, Japanese between phrases). A word wider
    than a line keeps a line of its own, and then the drawing area grows to the right

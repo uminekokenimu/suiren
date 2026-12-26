@@ -1,6 +1,6 @@
 # DD-103: Policy Rules over Several Diagrams
 
-**Status**: Current. Found by a review.
+**Status**: Superseded by DD-135: the policy checks were removed in 0.3.0. Found by a review.
 
 **Question**: `suiren policy rules.json doc.md` applied every rule to every
 ```` ```swimlane ```` block, so a design document with a second, unrelated diagram

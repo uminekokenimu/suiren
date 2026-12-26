@@ -2,14 +2,18 @@
  * The row (rank) of each step: the back edges of loops are taken out, a
  * step sits below its predecessors or beside them in another lane (DD-009),
  * packed groups take their rows as a block (DD-033), fork/join bars move
- * below whatever stands in the lanes they span, and the steps of a phase
- * come below all steps of the phases before it (DD-075).
+ * below whatever stands in the lanes they span, the steps of a phase come
+ * below all steps of the phases before it (DD-075), and flows that share no
+ * arrow stand one below the other where they would be woven into each other
+ * in a lane (DD-133).
  */
 
 import type { ParseResult, Node } from "./types.js";
 import { SwimlaneProcessingError } from "./types.js";
 import { PACK_MIN, barExcluded } from "./packing.js";
 import type { PackGroup, PackSlot } from "./packing.js";
+import { flowParts, flowTurns, followWoven } from "./flows.js";
+import type { FlowPart } from "./flows.js";
 
 /** Rounds of moving fork/join bars below nodes that block their span */
 const MAX_BAR_ROUNDS = 8;
@@ -284,6 +288,12 @@ function barSpans(
  * node in a lane it spans one row further down, and repeats. Moving the bar
  * rather than the node keeps the other lanes' flows straight, and the bar
  * can then reach all its branches.
+ *
+ * Flows that share no arrow and come out woven into each other in a lane
+ * are ranked again one after the other, the one that begins higher first,
+ * until no two are (DD-133). A diagram of one flow is ranked once.
+ *
+ * @param flows - The flow of each step (see `flowNumbers`)
  */
 export function assignRanksAroundBars(
   nodes: readonly Node[],
@@ -292,30 +302,49 @@ export function assignRanksAroundBars(
   staircase: boolean,
   laneIndex: ReadonlyMap<string, number>,
   packs: ReadonlyMap<string, PackSlot>,
-  sides: Map<PackGroup, number> | null = null,
-  stages: ReadonlyMap<string, number> | null = null
+  sides: Map<PackGroup, number> | null,
+  stages: ReadonlyMap<string, number> | null,
+  flows: ReadonlyMap<string, number>
 ): Map<string, number> {
   const spans = barSpans(nodes, adjacency, predecessors, laneIndex, barExcluded(packs));
-  const barMinRanks = new Map<string, number>();
-  let ranks = assignRanks(nodes, adjacency, predecessors, staircase, laneIndex, spans, barMinRanks, packs, sides, stages);
-  for (let round = 0; round < MAX_BAR_ROUNDS; round++) {
-    let moved = false;
-    for (const [bar, { lo, hi }] of spans) {
-      const row = ranks.get(bar);
-      const blocked = nodes.some((n) => {
-        const lane = laneIndex.get(n.lane)!;
-        // A step across lanes blocks every lane it covers
-        const [first, last] = n.lanes ? [laneIndex.get(n.lanes[0])!, laneIndex.get(n.lanes[n.lanes.length - 1])!] : [lane, lane];
-        return n.id !== bar && ranks.get(n.id) === row && last >= lo && first <= hi;
-      });
-      if (blocked && row !== undefined) {
-        barMinRanks.set(bar, row + 1);
-        moved = true;
+  const covers = coveredLanes(nodes, laneIndex);
+  const laneOf = new Map(nodes.map((n) => [n.id, laneIndex.get(n.lane)!]));
+  /** The lanes a step takes on its row: all that a bar or a step across lanes reaches over */
+  const reach = (id: string): { lo: number; hi: number } => {
+    const cover = covers.get(id);
+    if (cover) return { lo: cover[0], hi: cover[cover.length - 1] };
+    return spans.get(id) ?? { lo: laneOf.get(id)!, hi: laneOf.get(id)! };
+  };
+
+  const rank = (turns: ReadonlyMap<string, number> | null, parts: ReadonlyMap<string, FlowPart> | null): Map<string, number> => {
+    const barMinRanks = new Map<string, number>();
+    const assign = (): Map<string, number> => assignRanks(nodes, adjacency, predecessors, staircase, laneIndex, spans, barMinRanks, packs, sides, stages, turns, parts);
+    let ranks = assign();
+    for (let round = 0; round < MAX_BAR_ROUNDS; round++) {
+      let moved = false;
+      for (const [bar, { lo, hi }] of spans) {
+        const row = ranks.get(bar);
+        const blocked = nodes.some((n) => {
+          const lane = laneIndex.get(n.lane)!;
+          // A step across lanes blocks every lane it covers
+          const [first, last] = n.lanes ? [laneIndex.get(n.lanes[0])!, laneIndex.get(n.lanes[n.lanes.length - 1])!] : [lane, lane];
+          return n.id !== bar && ranks.get(n.id) === row && last >= lo && first <= hi;
+        });
+        if (blocked && row !== undefined) {
+          barMinRanks.set(bar, row + 1);
+          moved = true;
+        }
       }
+      if (!moved) break;
+      ranks = assign();
     }
-    if (!moved) break;
-    ranks = assignRanks(nodes, adjacency, predecessors, staircase, laneIndex, spans, barMinRanks, packs, sides, stages);
-  }
+    return ranks;
+  };
+
+  let ranks = rank(stages, null);
+  if (!nodes.some((n) => flows.get(n.id)! > 0)) return ranks;
+  const parts = flowParts(nodes, flows, stages, ranks);
+  while (followWoven(parts, ranks, reach)) ranks = rank(flowTurns(parts), parts);
   return ranks;
 }
 
@@ -336,9 +365,14 @@ export function assignRanksAroundBars(
  * @param sides - When given, groups of one lane may sit side by side on the
  *   same rows (DD-038); filled with each group's position from the left
  * @param stages - The stage of each step (see {@link phaseStages}): the steps
- *   of a stage get their rows when all steps of the stages before it have
- *   theirs, below them (DD-075). No arrow may lead from a later stage to
- *   an earlier one (see {@link findBackEdges})
+ *   of a stage get their rows below all steps of the stages before it
+ *   (DD-075). No arrow may lead from a later stage to an earlier one (see
+ *   {@link findBackEdges})
+ * @param turns - The turn of each step: the steps of a turn get their rows
+ *   when all steps of the turns before it have theirs. The stages, or the
+ *   finer turns of flows that follow each other (see `flowTurns`)
+ * @param parts - The part of a flow each step belongs to: it stands below
+ *   the parts it follows (DD-133)
  * @returns Map from node ID to rank
  * @throws SwimlaneProcessingError if the graph still contains a cycle (internal error)
  */
@@ -351,8 +385,10 @@ function assignRanks(
   spans: ReadonlyMap<string, { lo: number; hi: number }>,
   barMinRanks: ReadonlyMap<string, number>,
   packs: ReadonlyMap<string, PackSlot>,
-  sides: Map<PackGroup, number> | null = null,
-  stages: ReadonlyMap<string, number> | null = null
+  sides: Map<PackGroup, number> | null,
+  stages: ReadonlyMap<string, number> | null,
+  turns: ReadonlyMap<string, number> | null,
+  parts: ReadonlyMap<string, FlowPart> | null
 ): Map<string, number> {
   const ranks = new Map<string, number>();
   sides?.clear();
@@ -400,14 +436,10 @@ function assignRanks(
     return 0;
   }
 
-  /**
-   * Finds the first available rank >= minRank for the given lane.
-   */
-  function findAvailableRank(lane: string, minRank: number): number {
+  /** The first row from `minRank` on that is free in every one of the lanes */
+  function firstFreeRow(lanes: readonly string[], minRank: number): number {
     let rank = minRank;
-    while (occupiedCells.has(`${lane}:${rank}`)) {
-      rank++;
-    }
+    while (lanes.some((alias) => occupiedCells.has(`${alias}:${rank}`))) rank++;
     return rank;
   }
 
@@ -456,27 +488,15 @@ function assignRanks(
       sides?.set(slot.group, side);
       return;
     }
-    let rank: number;
-    if (nodeTypes.get(nodeId) === "parallel") {
-      const { lo, hi } = spans.get(nodeId)!;
-      const spanned = laneAliases.slice(lo, hi + 1);
-      rank = Math.max(minRank, barMinRanks.get(nodeId) ?? 0);
-      while (spanned.some((alias) => occupiedCells.has(`${alias}:${rank}`))) rank++;
-    } else if (covers.has(nodeId)) {
-      // A step across lanes takes the first row free in all its lanes, and all their cells
-      // (its whole reach: a lane in between gives the row to its thin part)
-      const cover = covers.get(nodeId)!;
-      const covered = laneAliases.slice(cover[0], cover[cover.length - 1] + 1);
-      rank = minRank;
-      while (covered.some((alias) => occupiedCells.has(`${alias}:${rank}`))) rank++;
-      ranks.set(nodeId, rank);
-      for (const alias of covered) occupiedCells.add(`${alias}:${rank}`);
-      return;
-    } else {
-      rank = findAvailableRank(lane, minRank);
-    }
+    const bar = nodeTypes.get(nodeId) === "parallel" ? spans.get(nodeId)! : null;
+    const cover = covers.get(nodeId);
+    // The lanes whose cells must be free: those a bar will span, the whole reach of a step
+    // across lanes (a lane in between gives the row to its thin part), or the step's own
+    const lanes = bar ? laneAliases.slice(bar.lo, bar.hi + 1) : cover ? laneAliases.slice(cover[0], cover[cover.length - 1] + 1) : [lane];
+    const rank = firstFreeRow(lanes, bar ? Math.max(minRank, barMinRanks.get(nodeId) ?? 0) : minRank);
     ranks.set(nodeId, rank);
-    occupiedCells.add(`${lane}:${rank}`);
+    // A bar takes the cell of its own lane alone
+    for (const alias of bar ? [lane] : lanes) occupiedCells.add(`${alias}:${rank}`);
   }
 
   // Line-side kits (DD-042): a join bar gathering many arrows whose only
@@ -523,17 +543,34 @@ function assignRanks(
     occupiedCells.add(`${lane}:${rank}`);
   }
 
-  // Stages (DD-075): the stage that is getting its rows, its first row, and
-  // the steps of later stages that are ready and wait for theirs
+  // Stages (DD-075) and flows one after the other (DD-133): the turn that is
+  // getting its rows, the first row of its stage, and the steps of later
+  // turns that are ready and wait for theirs
   const stageOf = (id: string): number => stages?.get(id) ?? 0;
+  const turnOf = (id: string): number => turns?.get(id) ?? 0;
+  let turn = 0;
   let stage = 0;
   let floor = 0;
+  /** The first row a step may take: in its stage, and below the parts of flows that its own follows */
+  const floors = new Map<FlowPart, number>();
+  const floorOf = (id: string): number => {
+    const part = parts?.get(id);
+    if (!part || part.after.size === 0) return floor;
+    if (!floors.has(part)) {
+      let row = floor;
+      for (const before of part.after) {
+        for (const step of before.steps) row = Math.max(row, ranks.get(step)! + 1);
+      }
+      floors.set(part, row);
+    }
+    return floors.get(part)!;
+  };
   const waiting = new Map<number, { id: string; minRank: number; start: boolean }[]>();
   const held = new Set<string>();
   const hold = (id: string, minRank: number, start: boolean): void => {
-    const s = stageOf(id);
-    if (!waiting.has(s)) waiting.set(s, []);
-    waiting.get(s)!.push({ id, minRank, start });
+    const t = turnOf(id);
+    if (!waiting.has(t)) waiting.set(t, []);
+    waiting.get(t)!.push({ id, minRank, start });
     held.add(id);
   };
 
@@ -555,7 +592,7 @@ function assignRanks(
   };
   // Initialize start nodes with rank 0 (or next available if collision)
   for (const nodeId of startNodes) {
-    if (stageOf(nodeId) > 0) hold(nodeId, 0, true);
+    if (turnOf(nodeId) > 0) hold(nodeId, 0, true);
     else placeStart(nodeId, 0);
   }
 
@@ -590,7 +627,7 @@ function assignRanks(
     queue.push(successor);
   };
 
-  // Process nodes in topological order, stage by stage
+  // Process nodes in topological order, turn by turn
   let processed = 0;
   for (;;) {
     while (queue.length > 0) {
@@ -608,22 +645,25 @@ function assignRanks(
           const minRank = Math.max(
             ...preds.map((pred) => (ranks.get(pred) ?? deferred.get(pred)!) + rowStep(pred, successor))
           );
-          // A step of the stage at work has a predecessor in it, so it stands below the stage's first row anyway
-          if (stageOf(successor) > stage) hold(successor, minRank, false);
+          // A step of the turn at work has a predecessor in it, so it stands below its first row anyway
+          if (turnOf(successor) > turn) hold(successor, minRank, false);
           else place(successor, minRank, preds);
         }
       }
     }
     if (waiting.size === 0) break;
-    // The next stage starts below everything that has a row
-    stage = Math.min(...waiting.keys());
-    for (const rank of ranks.values()) floor = Math.max(floor, rank + 1);
-    const ready = waiting.get(stage)!;
-    waiting.delete(stage);
+    turn = Math.min(...waiting.keys());
+    const ready = waiting.get(turn)!;
+    waiting.delete(turn);
+    if (stageOf(ready[0].id) > stage) {
+      // The next stage starts below everything that has a row
+      stage = stageOf(ready[0].id);
+      for (const rank of ranks.values()) floor = Math.max(floor, rank + 1);
+    }
     for (const { id, minRank, start } of ready) {
       // A step of a grid has its row when another one of the grid got theirs
-      if (start) placeStart(id, floor);
-      else if (!ranks.has(id)) place(id, Math.max(minRank, floor), predecessors.get(id) || []);
+      if (start) placeStart(id, floorOf(id));
+      else if (!ranks.has(id)) place(id, Math.max(minRank, floorOf(id)), predecessors.get(id) || []);
     }
   }
 

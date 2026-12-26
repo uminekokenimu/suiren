@@ -14,8 +14,7 @@ import { parse } from "./parser.js";
 import { layout } from "./layout.js";
 import type { LayoutOptions } from "./layout.js";
 import { render as renderLayout } from "./renderer.js";
-import type { RendererOptions } from "./renderer.js";
-import type { LayoutResult } from "./types.js";
+import type { RendererOptions, LayoutResult } from "./types.js";
 import { escapeXml } from "./utils.js";
 import { checkPageOptions, stated } from "./options.js";
 

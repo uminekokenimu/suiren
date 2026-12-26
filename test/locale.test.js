@@ -1,7 +1,7 @@
 /**
  * Tests for the messages in Japanese (DD-106): the findings of the check and
- * the titles of their fixes, the parse errors and their hints, the problems
- * of rules, and the command line's lines around them. English is the
+ * the titles of their fixes, the parse errors and their hints, and the command
+ * line's lines around them. English is the
  * default and stays as it was (the other tests hold its words).
  *
  * The two languages are kept together: each module has one table of words
@@ -16,10 +16,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../dist/cli.js";
 import MarkdownIt from "markdown-it";
-import { checkDiagram, checkFixes, checkPolicy, diffDiagrams, findSwimlaneBlocks, locate, parse, policyText, readPolicy, render, renderDiff, renderMarkdown, renderScrollable, renderSwimlaneHtml, SwimlaneProcessingError, syncMarkdownImages, unitedDiagram } from "../dist/index.js";
+import { checkDiagram, checkFixes, diffDiagrams, findSwimlaneBlocks, locate, parse, render, renderDiff, renderMarkdown, renderScrollable, renderSwimlaneHtml, SwimlaneProcessingError, syncMarkdownImages, unitedDiagram } from "../dist/index.js";
 import { markdownItSuiren } from "../dist/markdown-it.js";
 import { remarkSuiren } from "../dist/remark.js";
-import { diffText, listScenarios, scenarioText } from "../dist/index.js";
+import { diffText } from "../dist/index.js";
 import { BANNED, japaneseProblems } from "./japanese.js";
 
 /** Kana or kanji */
@@ -44,7 +44,7 @@ function assertJapanese(ja, en, what) {
  */
 function wordingKeys(file, table, records = []) {
   const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-  const start = text.indexOf(`\nconst ${table}: `);
+  const start = text.indexOf(`\nconst ${table} = {`);
   assert.ok(start >= 0, `${file}: ${table}`);
   const lines = text.slice(start, text.indexOf("\n};\n", start)).split("\n");
   const keys = [];
@@ -71,11 +71,11 @@ function assertCovered(cases, keys, what) {
 describe("one table of words per language (DD-106)", () => {
   // A message written outside the tables would have one language only
   // The plugins have no table: every word they tell comes from markdown.ts
-  for (const file of ["check.ts", "parser.ts", "policy.ts", "markdown.ts", "markdown-it.ts", "remark.ts"]) {
+  for (const file of ["check.ts", "parser.ts", "markdown.ts", "markdown-it.ts", "remark.ts"]) {
     it(`${file} writes no message outside its tables`, () => {
       const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
       const tabled = !file.startsWith("markdown-") && file !== "remark.ts";
-      const start = tabled ? text.search(/^const EN: \w+Wording = \{/m) : 0;
+      const start = tabled ? text.search(/^const EN = \{/m) : 0;
       const end = tabled ? text.search(/^function \w+Wording\(/m) : 0;
       assert.ok(!tabled || (start > 0 && end > start), file);
       const code = (text.slice(0, start) + text.slice(end))
@@ -94,7 +94,6 @@ describe("one table of words per language (DD-106)", () => {
   it("rejects a language it does not have", () => {
     assert.throws(() => parse("A = L", { locale: "fr" }), RangeError);
     assert.throws(() => checkDiagram("A = L", { locale: "fr" }), RangeError);
-    assert.throws(() => readPolicy({ rules: [] }, { locale: "fr" }), RangeError);
   });
 });
 
@@ -132,8 +131,13 @@ const FINDINGS = [
   { covers: ["closedLoop"], source: "A = 受付\nA: (Go) --> A: P --> A: Q --> A: R --> A: T --> A: U --> A: P" },
   { covers: ["noWayIn", "fix.mark"], source: "A = 受付\nA: Lone --> A: ((Fin))" },
   { covers: ["decisionNoWayOut"], source: "A = 受付\nA: (Go) --> A: <Ok?> --- A: ((Fin))" },
+  { covers: ["unindented", "fix.indent"], source: "A = 受付\nA: (Go) -->\nA: ((Fin))" },
+  { covers: ["arrowInComment", "fix.joinHash"], source: "A = 受付\nA: (Go) --> A: Ticket # 42 --> A: ((Fin))" },
   { covers: ["repeatedAnswer"], source: "A = 受付\nH = 人\nA: (Go) --> A: <Ok?> --yes--> A: Do --> A: ((Fin))\nA: <Ok?> --yes--> H: Tell --> A: ((Fin))" },
   { covers: ["repeatedAnswer", "fix.oneAnswer"], source: "A = 受付\nA: (Go) --> A: <Ok?> --yes--> A: ((Fin))\nA: <Ok?> --Yes--> A: ((Fin))\nA: <Ok?> --no--> A: ((Stop))" },
+  { covers: ["missingId", "fix.giveIds", "lowIdsLine", "fix.raiseIds"], source: "ids 1\nA = 受付\nA@1: (Go) --> A@2: P --> A: ((Fin))" },
+  { covers: ["laneSwap", "fix.swapLanes"], options: { laneSwap: true }, source: "C = 受付\nW = 倉庫\nS = 営業\nC: (Go) --> S: K --> W: P --> W: Q --> W: R --> C: ((Fin))\nS: K --> C: Y --> S: ((Fin))" },
+  { covers: ["missingId"], source: "ids\nA = 受付\nA: (Go) --> A: P --> A: Q --> A: R --> A: ((Fin))" },
 ];
 
 describe("the check's findings in Japanese (DD-106)", () => {
@@ -141,15 +145,15 @@ describe("the check's findings in Japanese (DD-106)", () => {
     assertCovered(FINDINGS, wordingKeys("check.ts", "EN", ["shape"]), "check.ts");
   });
 
-  for (const { covers, source } of FINDINGS) {
+  for (const { covers, source, options } of FINDINGS) {
     it(`${covers.join(", ")}: ${JSON.stringify(source.split("\n").at(-1))}`, () => {
-      const en = checkDiagram(source);
-      const ja = checkDiagram(source, { locale: "ja" });
+      const en = checkDiagram(source, options);
+      const ja = checkDiagram(source, { ...options, locale: "ja" });
       assert.ok(en.length > 0);
       // Only the message differs: the kind, the place, and the steps are those of English
       const rest = (findings) => findings.map(({ message: _message, ...f }) => f);
       assert.deepStrictEqual(rest(ja), rest(en));
-      assert.deepStrictEqual(checkDiagram(source, { locale: "en" }), en);
+      assert.deepStrictEqual(checkDiagram(source, { ...options, locale: "en" }), en);
       en.forEach((f, i) => {
         assertJapanese(ja[i].message, f.message, f.kind);
         const fixes = checkFixes(source, f);
@@ -170,7 +174,12 @@ describe("the check's findings in Japanese (DD-106)", () => {
 const ERRORS = [
   { covers: ["listBraceEnd"], source: "A = L\nA: X --> { --> A: Y" },
   { covers: ["listBraceStart"], source: "A = L\nA: X --> } --> A: Y" },
-  { covers: ["missingNode"], source: "A = L\nA: X -->" },
+  { covers: ["missingNode"], source: "A = L\nA: X --> --> A: Y" },
+  { covers: ["arrowFirst"], source: "A = L\nA: X\n--> A: Y" },
+  { covers: ["arrowLast"], source: "A = L\nA: X -->" },
+  { covers: ["arrowLast"], source: "A = L\nA: X -->\n\nA: Y" },
+  { covers: ["arrowLast"], source: "A = L\nA: X -->\nphase P" },
+  { covers: ["arrowLastInList"], source: "A = L\nA: X --> {\nA: Y -->\nA: Z\n}" },
   { covers: ["invalidReference"], source: "A = L\nQ --> A: X" },
   { covers: ["invalidReference"], source: "A = L\nＡ: X --> A: Y" },
   { covers: ["undefinedLane"], source: "A = L\nA: X --> B: Y" },
@@ -226,6 +235,18 @@ const ERRORS = [
   { covers: ["spanShape"], source: "A = L\nB = M\nA+B: <X>" },
   { covers: ["spanLanes"], source: "A = L\nB = M\nC = N\nA+B: X\nB+C: X" },
   { covers: ["spanLanes"], source: "A = L\nB = M\nA+B: X\nB: X" },
+  { covers: ["idsNumber"], source: "A = L\nids 03" },
+  { covers: ["idsTwice"], source: "A = L\nids\nids" },
+  { covers: ["idsPlace"], source: "A = L\nA: X\nids" },
+  { covers: ["idNumber"], source: "A = L\nids\nA@pay: X" },
+  { covers: ["idUnknown"], source: "A = L\nids\nA@2: X --> A@7: Y --> @9" },
+  { covers: ["idTwoSteps"], source: "A = L\nids\nA@2: X\nA@2: Y" },
+  { covers: ["idTwoIds"], source: "A = L\nids\nA@2: X\nA@3: X" },
+  { covers: ["idAsName"], source: "A = L\nids\nA: @5" },
+  { covers: ["idAsName"], source: "A = L\nids\nA: @pay" },
+  { covers: ["idNoName"], source: "A = L\nids\nA@5" },
+  { covers: ["idNoLane"], source: "A = L\nids\n@5: X" },
+  { covers: ["hint.ids"], source: "A = L\n@5: X" },
 ];
 
 /** The error that parsing a source throws */
@@ -288,7 +309,7 @@ describe("the Markdown paths in Japanese (DD-106)", () => {
   const PARSE_JA = "ステップ「Q: y」のレーンの別名「Q」は定義されていません";
 
   it("covers every entry of the Markdown table", () => {
-    assertCovered([...PROBLEMS, { covers: ["unclosed", "twice", "region", "beside", "heading", "where", "then"] }], wordingKeys("markdown.ts", "EN"), "markdown.ts");
+    assertCovered([...PROBLEMS, { covers: ["unclosed", "twice", "twiceCase", "region", "beside", "heading", "where", "then"] }], wordingKeys("markdown.ts", "EN"), "markdown.ts");
   });
 
   it("tells the problems of blocks in Japanese, at the same places", () => {
@@ -308,6 +329,11 @@ describe("the Markdown paths in Japanese (DD-106)", () => {
     const [jaTwice] = syncMarkdownImages(twice, { locale: "ja" }).errors;
     assert.deepStrictEqual({ ...jaTwice, message: "" }, { ...enTwice, message: "" });
     assertJapanese(jaTwice.message, enTwice.message, "twice");
+    const cased = "```swimlane a\nA = L\n```\n\n```swimlane A\nA = L\n```";
+    const [enCase] = syncMarkdownImages(cased).errors;
+    const [jaCase] = syncMarkdownImages(cased, { locale: "ja" }).errors;
+    assert.deepStrictEqual({ ...jaCase, message: "" }, { ...enCase, message: "" });
+    assertJapanese(jaCase.message, enCase.message, "twiceCase");
     // (`beside` is for a new link that changes what follows; no document is known that needs it)
     for (const region of ["![a](diagrams/a.svg)\n- <!-- suiren:end -->\n\n  text", "Note\n<!-- suiren:end -->", "![a](diagrams/a.svg)\n    <!-- suiren:end -->\ntext"]) {
       const apart = `\`\`\`swimlane a\nA = L\n\`\`\`\n\n<!-- suiren:begin a -->\n${region}`;
@@ -347,93 +373,8 @@ describe("the Markdown paths in Japanese (DD-106)", () => {
     };
     // suiren markdown names the block, as it does in English
     assert.ok(suiren("markdown", "--check", "--locale", "ja", join(dir, "doc.md")).includes(`doc.md:7:12: doc-1: ${PARSE_JA}`));
-    for (const command of ["check", "scenarios"]) assert.ok(suiren(command, "--locale", "ja", join(dir, "doc.md")).includes(`doc.md:7:12: ${PARSE_JA}`), command);
+    assert.ok(suiren("check", "--locale", "ja", join(dir, "doc.md")).includes(`doc.md:7:12: ${PARSE_JA}`));
     assert.match(suiren("check", "--locale", "ja", join(dir, "text.md")), /text\.md:2:4: このスイムレーンのブロックは Markdown では文として読まれるため/);
-    writeFileSync(join(dir, "rules.json"), JSON.stringify({ rules: [{ kind: "branch-to", decisions: { lanes: ["A"] }, to: { lanes: ["A"] } }] }));
-    assert.ok(suiren("policy", "--locale", "ja", join(dir, "rules.json"), join(dir, "doc.md")).includes(`doc.md:7:12: ${PARSE_JA}`));
-  });
-});
-
-describe("the problems of rules in Japanese (DD-106)", () => {
-  const diagram = parse("R = 審査\nS = 営業\nE = 空\nR: (Go) --> R: <Ok?> --yes--> S: Ship --> S: ((Fin))\nR: <Ok?> --no--> R: ((Stop))\nS: <Again?> --- S: Ship");
-  const FORMS = [
-    { covers: ["problem.rulesObject"], value: 1 },
-    { covers: ["problem.rulesField", "problem.noRules"], value: { foo: 1 } },
-    { covers: ["problem.emptyRules"], value: { rules: [] } },
-    {
-      covers: ["problem.rule", "problem.at", "problem.field", "problem.ruleObject", "problem.name", "problem.noKind", "problem.unknownKind", "problem.ruleField", "problem.missing", "problem.set", "problem.setField", "problem.list"],
-      value: { rules: [1, { name: "", kind: "branch-to", decisions: { lanes: ["S"] }, to: { lanes: ["S"] } }, {}, { kind: "x" }, { kind: "branch-to", x: 1 }, { kind: "must-pass", to: 1, pass: { foo: 1, steps: 1, lanes: 2 } }] },
-    },
-    {
-      covers: ["problem.alias", "problem.stepForm", "problem.stepField", "problem.answerLabel", "problem.answerPlace", "problem.emptySet"],
-      value: { rules: [{ kind: "must-pass", to: { lanes: [3], steps: [1, { step: "S: X", q: 1, answer: 2 }, { step: "S: X", answer: "y" }] }, pass: {} }] },
-    },
-  ];
-  const NAMES = [
-    {
-      covers: ["problem.rule", "problem.stepNoLane", "problem.stepLane", "problem.unknownLane", "problem.noStep", "problem.laneNoSteps", "problem.notDecisionAnswer", "problem.noAnswer"],
-      rules: [
-        {
-          kind: "must-pass",
-          name: "x",
-          to: { steps: ["Ship", "Z: Q", "営業: Ship", "S: ship", "S: Nope"], lanes: ["Z", "営業", "E"] },
-          pass: { steps: [{ step: "S: Ship", answer: "a" }, { step: "R: Ok?", answer: "Yes" }, { step: "S: Again?", answer: "Yes" }] },
-        },
-      ],
-    },
-    { covers: ["problem.spanLanes"], source: "swimlane\nS = Sales\nL = Legal\nS: (Go) --> S+L: Review --> S: ((End))\n", rules: [{ kind: "must-pass", to: { steps: ["S: End"] }, pass: { steps: ["L: Review"] } }] },
-    { covers: ["problem.notDecision", "problem.noDecision"], rules: [{ kind: "branch-to", decisions: { steps: ["S: Ship"] }, to: { lanes: ["S"] } }, { kind: "branch-to", decisions: { lanes: ["E"] }, to: { lanes: ["S"] } }, { kind: "branch-to", decisions: { lanes: ["S"] }, to: { lanes: ["R"] } }] },
-  ];
-  const TEXT = [{ covers: ["summary", "rule", "line", "way", "decisions", "name", "step", "plus", "answer"] }];
-
-  it("covers every entry of the policy's table", () => {
-    assertCovered([...FORMS, ...NAMES, ...TEXT], wordingKeys("policy.ts", "EN"), "policy.ts");
-  });
-
-  /** The problems a call throws */
-  const problems = (call) => {
-    try {
-      call();
-    } catch (e) {
-      return e.problems;
-    }
-    return assert.fail("no problem");
-  };
-
-  it("lists the problems of the form of rules in Japanese, one for each in English", () => {
-    for (const { value } of FORMS) {
-      const en = problems(() => readPolicy(value));
-      const ja = problems(() => readPolicy(value, { locale: "ja" }));
-      assert.deepStrictEqual(problems(() => readPolicy(value, { locale: "en" })), en);
-      assert.strictEqual(ja.length, en.length);
-      en.forEach((p, i) => assertJapanese(ja[i], p, p));
-    }
-  });
-
-  it("lists the names a diagram does not have in Japanese, as checkPolicy finds them", () => {
-    for (const { rules, source } of NAMES) {
-      const d = source === undefined ? diagram : parse(source);
-      const en = problems(() => checkPolicy(d, { rules }));
-      const ja = problems(() => checkPolicy(d, { rules }, { locale: "ja" }));
-      assert.strictEqual(ja.length, en.length);
-      en.forEach((p, i) => assertJapanese(ja[i], p, p));
-    }
-    assert.deepStrictEqual(problems(() => checkPolicy(diagram, { rules: NAMES[0].rules }, { locale: "ja" })).slice(-2), [
-      'ルール「x」の pass：分岐「R: Ok?」に答え「Yes」はありません（答え：「yes」、「no」）',
-      'ルール「x」の pass：分岐「S: Again?」に答え「Yes」はありません（答え：なし）',
-    ]);
-  });
-
-  it("writes the results in Japanese, as before (DD-089)", () => {
-    const rules = [
-      { kind: "must-pass", to: { steps: ["S: Fin"] }, pass: { steps: [{ step: "R: Ok?", answer: "no" }] } },
-      { kind: "branch-to", decisions: { lanes: ["R"] }, to: { lanes: ["E"] } },
-    ];
-    const results = checkPolicy(parse("R = 審査\nS = 営業\nE = 空\nE: x\nR: (Go) --> R: <Ok?> --yes--> S: Ship --> S: ((Fin))\nR: <Ok?> --no--> R: ((Stop))"), { rules });
-    const ja = policyText(diagram, results, { locale: "ja" });
-    assertJapanese(ja, policyText(diagram, results), "policyText");
-    assert.match(ja, /通らない道筋：/);
-    assert.match(ja, /その矢印がない分岐：/);
   });
 });
 
@@ -493,22 +434,6 @@ describe("the command line in Japanese (DD-106)", () => {
     assert.match(suiren("markdown", "--locale", "ja", join(dir, "doc.md")).err, /doc\.md:3:1: 警告：レーン B（「空」）にステップがありません$/);
   });
 
-  it("scenarios and policy: parse errors, the problems of rules, and a rules file that is not JSON in Japanese", () => {
-    const dir = files({
-      "bad.swim": "A = 受付\nA: x --> Q: y\n",
-      "ok.swim": "R = 審査\nR: (Go) --> R: <Ok?> --yes--> R: ((Fin))\nR: <Ok?> --no--> R: ((Stop))\n",
-      "rules.json": JSON.stringify({ rules: [{ kind: "must-pass", name: "x", to: { steps: ["R: Fin"] }, pass: { steps: [{ step: "R: Ok?", answer: "Yes" }] } }] }),
-      "form.json": JSON.stringify({ rules: [] }),
-      "broken.json": "{",
-    });
-    assert.strictEqual(suiren("scenarios", "--locale", "ja", join(dir, "bad.swim")).err, `${join(dir, "bad.swim")}:2:10: ステップ「Q: y」のレーンの別名「Q」は定義されていません`);
-    assert.strictEqual(suiren("policy", "--locale", "ja", join(dir, "rules.json"), join(dir, "ok.swim")).err, `${join(dir, "ok.swim")}: ルール「x」の pass：分岐「R: Ok?」に答え「Yes」はありません（答え：「yes」、「no」）`);
-    assert.strictEqual(suiren("policy", "--locale", "ja", join(dir, "rules.json"), join(dir, "bad.swim")).err, `${join(dir, "bad.swim")}:2:10: ステップ「Q: y」のレーンの別名「Q」は定義されていません`);
-    assert.strictEqual(suiren("policy", "--locale", "ja", join(dir, "form.json"), join(dir, "ok.swim")).err, `${join(dir, "form.json")}: "rules" が空です。ルールファイルには 1 つ以上のルールを書きます`);
-    assert.match(suiren("policy", "--locale", "ja", join(dir, "broken.json"), join(dir, "ok.swim")).err, /broken\.json: JSON ではありません：/);
-    assert.match(suiren("policy", join(dir, "broken.json"), join(dir, "ok.swim")).err, /broken\.json: not JSON: /);
-  });
-
   it("diff: a parse error of either version in Japanese, also in JSON (DD-106)", () => {
     const dir = files({ "bad.swim": "A = 受付\nA: x --> Q: y\n", "ok.swim": "A = 受付\nA: x\n" });
     const message = "ステップ「Q: y」のレーンの別名「Q」は定義されていません";
@@ -527,7 +452,7 @@ describe("the command line in Japanese (DD-106)", () => {
       texts.push(...r.err.split("\n").map((line) => line.replace(/^[^:]*(:\d+)?: /, "")));
     };
     expect(ja(join(dir, "none.swim")), 2, `${join(dir, "none.swim")}: ファイルがありません`);
-    expect(ja("rendr"), 2, "rendr: ファイルがありません。この名前のコマンドもありません（コマンドは markdown、check、scenarios、policy、diff、guide。描画にはコマンドを付けず .swim ファイルだけを渡します）");
+    expect(ja("rendr"), 2, "rendr: ファイルがありません。この名前のコマンドもありません（コマンドは markdown、check、diff、ids、guide。描画にはコマンドを付けず .swim ファイルだけを渡します）");
     expect(ja("check", join(dir, "sjis.swim")), 2, `${join(dir, "sjis.swim")}:1: UTF-8 のテキストではありません（Shift_JIS などの別の文字コードでは？）。UTF-8 で保存してください`);
     expect(ja("markdown", join(dir, "a.swim")), 2, `${join(dir, "a.swim")}: Markdown ファイル（.md、.markdown）ではありません。.swim ファイルはコマンドを付けずに描きます（例：suiren flow.swim）`);
     expect(ja(join(dir, "a.swim"), "-o", join(dir, "a.swim")), 2, `${join(dir, "a.swim")}: 入力 ${join(dir, "a.swim")} と同じファイルです。書くと入力が失われます。別の出力を指定してください\nどのファイルも書いていません。`);
@@ -539,10 +464,10 @@ describe("the command line in Japanese (DD-106)", () => {
   });
 
   it("covers every entry of the command line's table", () => {
-    // clash and nothingWritten: in test/markdown-blocks.test.js, in both languages; the files of a run (DD-123) above
+    // clash, clashCase, and nothingWritten: in test/markdown-blocks.test.js, in both languages; the files of a run (DD-123) above
     assertCovered(
       [
-        { covers: ["severity", "summary", "notJson", "clash", "nothingWritten"] },
+        { covers: ["severity", "summary", "clash", "clashCase", "nothingWritten"] },
         { covers: ["noFileWritten", "reason", "notUtf8", "notCommand", "notMarkdown", "outputIsInput", "notFolder", "cannotWrite"] },
       ],
       wordingKeys("cli.ts", "CLI_EN"),
@@ -552,44 +477,25 @@ describe("the command line in Japanese (DD-106)", () => {
 });
 
 describe("one voice in Japanese: terms, quotes, colons, and spaces (DD-120)", () => {
-  const assertVoice = (texts, options) => {
-    const broken = texts.flatMap((text) => japaneseProblems(text, options).map((p) => `${p}: ${text}`));
+  const assertVoice = (texts) => {
+    const broken = texts.flatMap((text) => japaneseProblems(text).map((p) => `${p}: ${text}`));
     assert.deepStrictEqual(broken, []);
   };
 
   it("names no thing by a term the glossary replaced, in any table of the package", () => {
-    for (const file of ["accessibility.ts", "check.ts", "parser.ts", "policy.ts", "scenarios.ts", "diff.ts", "markdown.ts", "cli.ts"]) {
+    for (const file of ["accessibility.ts", "check.ts", "parser.ts", "diff.ts", "markdown.ts", "cli.ts"]) {
       const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
       assert.doesNotMatch(text, BANNED, file);
     }
   });
 
   it("keeps the rules in the findings, the titles of their fixes, and the parse errors", () => {
-    const texts = FINDINGS.flatMap(({ source }) => checkDiagram(source, { locale: "ja" }).flatMap((f) => [f.message, ...checkFixes(source, f, { locale: "ja" }).map((x) => x.title)]));
+    const texts = FINDINGS.flatMap(({ source, options }) => checkDiagram(source, { ...options, locale: "ja" }).flatMap((f) => [f.message, ...checkFixes(source, f, { locale: "ja" }).map((x) => x.title)]));
     assertVoice(texts);
     assertVoice(ERRORS.map(({ source }) => errorOf(source, { locale: "ja" }).message));
   });
 
-  it("keeps them in the problems of rules, where JSON's own quotes name what a rules file holds", () => {
-    const problems = (call) => {
-      try {
-        call();
-      } catch (e) {
-        return e.problems;
-      }
-      return [];
-    };
-    const diagram = parse("R = 審査\nS = 営業\nE = 空\nR: (始め) --> R: <可否?> --はい--> S: 出荷 --> S: ((終わり))\nR: <可否?> --いいえ--> R: ((中止))");
-    assertVoice(
-      [
-        ...problems(() => readPolicy({ rules: [1, {}, { kind: "x" }, { kind: "branch-to", x: 1 }, { kind: "must-pass", to: { lanes: [3], steps: [1, { step: "S: X", q: 1, answer: 2 }] }, pass: {} }] }, { locale: "ja" })),
-        ...problems(() => checkPolicy(diagram, { rules: [{ kind: "must-pass", name: "承認", to: { steps: ["出荷", "Z: Q", "営業: 出荷", "S: 出荷済み"], lanes: ["E"] }, pass: { steps: [{ step: "S: 出荷", answer: "a" }, { step: "R: 可否?", answer: "Yes" }] } }] }, { locale: "ja" })),
-      ],
-      { json: true }
-    );
-  });
-
-  it("keeps them in the text for screen readers, the scenarios, the results of rules, the difference, and the Markdown problems", () => {
+  it("keeps them in the text for screen readers, the difference, and the Markdown problems", () => {
     const source = "swimlane numbered\nC = 顧客\nS = 営業\ngroup S = 社内\nphase 受付\nC: (注文) --> S: <在庫あり?>\nS: <在庫あり?> --はい（引当済み）--> S: 出荷手配、配送 --> C: ((受領))\nS: <在庫あり?> --いいえ--> C: ((待つ))\nmark S: 出荷手配、配送";
     const diagram = parse(source);
     const svg = render(source, { interactive: true, locale: "ja" });
@@ -602,9 +508,6 @@ describe("one voice in Japanese: terms, quotes, colons, and spaces (DD-120)", ()
     // On the way in, an answer says from which step and by which answer, not when (DD-120)
     assert.ok(descs.some((d) => d.includes("前のステップ：手順 1「在庫あり?」から「はい（引当済み）」で。")), descs.join("\n"));
     assert.ok(descs.every((d) => !/前のステップ：[^。]*の場合は/.test(d)), descs.join("\n"));
-    assertVoice(scenarioText(diagram, listScenarios(diagram), { locale: "ja" }).split("\n"));
-    const results = checkPolicy(diagram, { rules: [{ kind: "must-pass", name: "出荷前の確認", to: { steps: ["S: 出荷手配、配送"] }, pass: { steps: ["C: 受領"] } }] });
-    assertVoice(policyText(diagram, results, { locale: "ja" }).split("\n"));
     const changed = source.replace("--いいえ-->", "--在庫なし-->").replace("phase 受付\n", "");
     assertVoice(diffText(diffDiagrams(source, changed), { locale: "ja" }).split("\n").map((line) => line.replace(/^(old|new):\d+:\d+: /, "")));
     assertVoice([...renderDiff(source, changed, { interactive: true, locale: "ja" }).matchAll(/<desc id="[^"]+">([^<]*)<\/desc>/g)].map((m) => m[1]));

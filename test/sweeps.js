@@ -1,21 +1,19 @@
 /**
- * Properties of the parts added after the first version (the check's fixes, the
- * scenarios, the policy rules, the difference of two versions, the columns
- * of Markdown, the command line), each a function of a seed that returns the
- * problems it finds: `test/sweeps.test.js` runs a few seeds of each,
- * `test/heavy/sweeps.test.js` many. A problem names its seed, so a failure
- * is reproduced with that one.
+ * Properties of the parts added after the first version (the check's fixes,
+ * the difference of two versions, the columns of Markdown, the command line),
+ * each a function of a seed that returns the problems it finds:
+ * `test/sweeps.test.js` runs a few seeds of each, `test/heavy/sweeps.test.js`
+ * many. A problem names its seed, so a failure is reproduced with that one.
  */
 
 import { writeFileSync as writeFile } from "node:fs";
 import { createRequire } from "node:module";
-import { checkDiagram, checkFixes, checkPolicy, diffDiagrams, diffText, findSwimlaneBlocks, layout, listScenarios, locate, parse, policyText, renderMarkdown, scenarioText, syncMarkdownImages, unitedDiagram } from "../dist/index.js";
-import { referenceScenarios } from "./scenarioref.js";
+import { checkDiagram, checkFixes, diffDiagrams, diffText, findSwimlaneBlocks, layout, locate, parse, renderMarkdown, syncMarkdownImages, unitedDiagram } from "../dist/index.js";
 import { markdownItSuiren } from "../dist/markdown-it.js";
 import { remarkSuiren } from "../dist/remark.js";
 import { applyEdits } from "../dist/utils.js";
 import { run } from "../dist/cli.js";
-import { randomDiagram, richDiagram, rng } from "./generators.js";
+import { richDiagram, rng } from "./generators.js";
 import { checkLayout, layoutProblems } from "./invariants.js";
 
 const MarkdownIt = createRequire(import.meta.url)("markdown-it");
@@ -157,281 +155,6 @@ export function checkProblems(seed) {
       }
     }
   }
-  return problems;
-}
-
-/** The identity of a scenario */
-const scenarioKey = (s) => JSON.stringify([s.start, s.answers, s.steps]);
-const answerKey = (a) => `${a.decision}\u0000${a.label}\u0000${a.to}`;
-
-/**
- * Where a scenario runs into its own course (DD-088, loops that cross): an
- * answer whose step does not stand after its decision, or another step with
- * an arrow whose step does not stand after it, though the step was not here
- * before, so that the arrow is no way back already taken.
- */
-export function circleProblems(diagram, scenario) {
-  const problems = [];
-  const after = (at, id) => scenario.steps.some((s, i) => i > at && s.id === id);
-  for (const a of scenario.answers) if (!after(a.step, a.to)) problems.push(`the answer ${a.label} of ${a.decision} at ${a.step} is followed by no ${a.to}`);
-  const type = new Map(diagram.nodes.map((n) => [n.id, n.type]));
-  const out = Map.groupBy(diagram.edges.filter((e) => e.heads !== "none"), (e) => e.from);
-  const met = new Set();
-  scenario.steps.forEach((s, i) => {
-    if (type.get(s.id) !== "decision" && !met.has(s.id)) {
-      for (const e of out.get(s.id) ?? []) if (!after(i, e.to)) problems.push(`${s.id} at ${i} is followed by no ${e.to}`);
-    }
-    met.add(s.id);
-  });
-  return problems;
-}
-
-/**
- * The scenarios of diagrams with many ways back, most of them of loops that
- * cross: no course runs into itself, in the list and in the covering set,
- * and the covering set takes exactly the answers of the list, with scenarios
- * of the list.
- */
-export function crossingLoopProblems(seed) {
-  const diagram = parse(randomDiagram(seed));
-  const { scenarios, cover, complete, coverComplete } = listScenarios(diagram);
-  const problems = [...scenarios, ...cover].flatMap((s) => circleProblems(diagram, s));
-  if (!coverComplete) problems.push("no whole covering set");
-  if (complete) {
-    const answers = (list) => [...new Set(list.flatMap((s) => s.answers.map(answerKey)))].sort().join("\n");
-    if (answers(scenarios) !== answers(cover)) problems.push("the covering set takes other answers than the list");
-    const keys = new Set(scenarios.map(scenarioKey));
-    if (cover.some((s) => !keys.has(scenarioKey(s)))) problems.push("a scenario of the covering set is not listed");
-  }
-  return problems.map((p) => `seed ${seed}: ${p}`);
-}
-
-/** A scenario without the order of its steps, which the definition leaves open between parallel parts */
-function unordered(scenario) {
-  const at = (i) => `${scenario.steps[i].id} [${scenario.steps[i].branch}]`;
-  const answers = scenario.answers.map((a) => [a.decision, a.label, a.to, at(a.step)]);
-  return JSON.stringify([scenario.start, answers.map((a) => JSON.stringify(a)).sort(), scenario.steps.map((_, i) => at(i)).sort()]);
-}
-
-/**
- * The scenarios of a diagram against the plain reference (scenarioref.js):
- * the same ones, each with the same steps in the same parts and the same
- * answers; in the same order where no work is parallel (else the definition
- * leaves the order open); and a covering set of scenarios of the reference
- * that takes every answer of it.
- *
- * `split` counts the scenarios in which a join stands before the end of a
- * part that leads to it (a step of part "a.b" next to one outside "a").
- *
- * @returns {{ problems: string[], listed: number, split: number } | null} null where the limit cuts the list
- */
-export function againstReference(diagram, maxScenarios = 1000) {
-  const { scenarios, cover, complete } = listScenarios(diagram, { maxScenarios });
-  if (!complete) return null;
-  const reference = [];
-  for (const s of referenceScenarios(diagram)) {
-    reference.push(s);
-    if (reference.length > scenarios.length) break; // one more than listed is a difference; the rest may be many
-  }
-  const parallel = reference.some((s) => s.steps.some((x) => x.branch !== ""));
-  const texts = (list) => (parallel ? list.map(unordered).sort() : list.map(scenarioKey));
-  const [listed, expected] = [texts(scenarios), texts(reference)];
-  const problems = [];
-  if (JSON.stringify(listed) !== JSON.stringify(expected)) {
-    problems.push(`${listed.length} listed, ${expected.length} expected; first not expected: ${listed.find((t) => !expected.includes(t))}; first missing: ${expected.find((t) => !listed.includes(t))}`);
-  }
-  const answers = (list) => [...new Set(list.flatMap((s) => s.answers.map(answerKey)))].sort().join("\n");
-  if (answers(cover) !== answers(reference)) problems.push("the covering set takes other answers than the reference");
-  const known = new Set(reference.map(unordered));
-  if (cover.some((s) => !known.has(unordered(s)))) problems.push("a scenario of the covering set is not in the reference");
-  const outer = (branch) => branch.split(".").slice(0, -1).join(".");
-  const within = (branch, part) => part === "" || branch === part || branch.startsWith(`${part}.`);
-  const split = scenarios.filter((s) => s.steps.some((x, i) => i > 0 && !within(s.steps[i - 1].branch, outer(x.branch)))).length;
-  return { problems, listed: listed.length, split };
-}
-
-/** {@link againstReference} over many sources: every problem with its source, and how many diagrams were compared, cut, and hold a split part */
-export function referenceSweep(sources, maxScenarios) {
-  const sum = { problems: [], compared: 0, cut: 0, split: 0 };
-  for (const [name, source] of sources) {
-    const result = againstReference(parse(source), maxScenarios);
-    if (result === null) {
-      sum.cut++;
-      continue;
-    }
-    sum.compared++;
-    if (result.split > 0) sum.split++;
-    sum.problems.push(...result.problems.map((p) => `${name}: ${p}\n${source}`));
-  }
-  return sum;
-}
-
-/**
- * The scenarios (DD-088): each a walk along arrows from its start, each
- * answer an arrow of its decision, no two alike; the covering set takes
- * exactly the answers of the list, with scenarios of the list; `complete`
- * and `coverComplete` say the truth under every limit, and a list cut by a
- * limit is the start of the whole one; the text in both languages.
- */
-export function scenarioProblems(seed) {
-  const problems = [];
-  const source = richOf(seed);
-  const r = rng(seed * 17 + 9);
-  for (const [k, text] of [source, misspell(source, r)].entries()) {
-    if (!parses(text)) continue;
-    const name = `seed ${seed}, source ${k}`;
-    const diagram = parse(text);
-    const full = listScenarios(diagram);
-    const arrows = diagram.edges.filter((e) => e.heads !== "none");
-    const steps = new Set(arrows.map((e) => `${e.from}\u0000${e.to}`));
-    const answers = new Set(arrows.map((e) => answerKey({ decision: e.from, label: e.label, to: e.to })));
-    for (const s of [...full.scenarios, ...full.cover]) {
-      if (s.steps[0]?.id !== s.start) problems.push(`${name}: a scenario begins elsewhere than at its start`);
-      s.steps.forEach((step, i) => {
-        if (i > 0 && !s.steps.some((p, j) => j !== i && steps.has(`${p.id}\u0000${step.id}`))) problems.push(`${name}: ${step.id} is reached along no arrow`);
-      });
-      problems.push(...circleProblems(diagram, s).map((p) => `${name}: ${p}`));
-      for (const a of s.answers) if (!answers.has(answerKey(a)) || s.steps[a.step]?.id !== a.decision) problems.push(`${name}: an answer that is no arrow of its decision`);
-    }
-    if (new Set(full.scenarios.map(scenarioKey)).size !== full.scenarios.length) problems.push(`${name}: two scenarios alike`);
-    if (full.complete && full.coverComplete) {
-      const listed = new Set(full.scenarios.flatMap((s) => s.answers.map(answerKey)));
-      const covered = new Set(full.cover.flatMap((s) => s.answers.map(answerKey)));
-      if ([...listed].some((a) => !covered.has(a)) || [...covered].some((a) => !listed.has(a))) problems.push(`${name}: the covering set takes other answers than the list`);
-      const keys = new Set(full.scenarios.map(scenarioKey));
-      if (full.cover.some((s) => !keys.has(scenarioKey(s)))) problems.push(`${name}: a scenario of the covering set is not listed`);
-    }
-    const prefix = (cut, n) => JSON.stringify(cut.scenarios.map(scenarioKey)) === JSON.stringify(full.scenarios.slice(0, n).map(scenarioKey));
-    if (full.complete) {
-      const n = full.scenarios.length;
-      for (const max of new Set([1, 2, Math.max(1, n - 1), n, n + 1])) {
-        const cut = listScenarios(diagram, { maxScenarios: max });
-        if (cut.complete !== n <= max) problems.push(`${name}: complete is ${cut.complete} with ${n} scenarios and maxScenarios ${max}`);
-        if (!prefix(cut, max)) problems.push(`${name}: the list cut at ${max} is not the start of the whole`);
-      }
-    }
-    for (const maxWork of [1, 10, 50, 200, 1000, 5000]) {
-      const cut = listScenarios(diagram, { maxWork });
-      if (cut.complete && !prefix(cut, Infinity)) problems.push(`${name}: complete under maxWork ${maxWork}, and not the whole list`);
-      if (!cut.complete && full.complete && prefix(cut, Infinity)) problems.push(`${name}: not complete under maxWork ${maxWork}, and the whole list`);
-      // Where the visits of loops that cross are too many for the limit, the set is found without them: other scenarios, the same answers
-      const taken = (list) => JSON.stringify([...new Set(list.flatMap((s) => s.answers.map(answerKey)))].sort());
-      if (cut.coverComplete && full.coverComplete && taken(cut.cover) !== taken(full.cover)) problems.push(`${name}: coverComplete under maxWork ${maxWork}, and other answers`);
-    }
-    for (const options of [{}, { cover: true, locale: "ja" }]) {
-      try {
-        scenarioText(diagram, full, options);
-      } catch (e) {
-        problems.push(`${name}: the text throws ${e.message}`);
-      }
-    }
-  }
-  return problems;
-}
-
-/** A small random diagram for the policy: three lanes, decisions, arrows of every kind */
-export function policyDiagram(seed) {
-  const r = rng(seed);
-  const n = 3 + Math.floor(r() * 6);
-  const steps = Array.from({ length: n }, (_, i) => {
-    const lane = r() < 0.5 ? "A" : r() < 0.6 ? "B" : "C";
-    const kind = r();
-    return { lane, written: kind < 0.35 ? `<s${i}>` : kind < 0.45 ? `(s${i})` : kind < 0.5 ? `[= s${i} =]` : `s${i}` };
-  });
-  const lines = ["A = One", "B = Two", "C = Three"];
-  const label = () => ["yes", "no", "x"][Math.floor(r() * 3)];
-  const arrows = 2 + Math.floor(r() * n * 1.8);
-  for (let k = 0; k < arrows; k++) {
-    const a = steps[Math.floor(r() * n)];
-    const b = steps[Math.floor(r() * n)];
-    const head = r();
-    const arrow = head < 0.08 ? "---" : head < 0.16 ? (r() < 0.5 ? "<-->" : `<--${label()}-->`) : head < 0.22 ? `..${label()}..>` : a.written.startsWith("<") ? `--${label()}-->` : r() < 0.15 ? "--x-->" : "-->";
-    lines.push(`${a.lane}: ${a.written} ${arrow} ${b.lane}: ${b.written}`);
-  }
-  for (const s of steps) lines.push(`${s.lane}: ${s.written}`);
-  return lines.join("\n");
-}
-
-/**
- * The policy (DD-089): on a small diagram, three `must-pass` rules of
- * random sets (steps, answers, lanes; with `from` or without) each agree
- * with a brute-force search of the simple ways, the witness one of the
- * shortest ways that do not pass; the results do not depend on the order of
- * the rules; the text in both languages.
- */
-export function policyProblems(seed) {
-  const problems = [];
-  const source = policyDiagram(seed);
-  const name = `policyDiagram(${seed})`;
-  const diagram = parse(source);
-  const r = rng(seed * 11 + 3);
-  const ids = diagram.nodes.map((n) => n.id);
-  const node = new Map(diagram.nodes.map((n) => [n.id, n]));
-  const arrows = diagram.edges.filter((e) => e.heads !== "none");
-  const pick = (list) => list[Math.floor(r() * list.length)];
-  const ref = (id) => id.replace(":", ": ");
-  const lanes = [...new Set(diagram.nodes.map((n) => n.lane))];
-  const set = (withAnswers) => {
-    if (r() < 0.2) return { lanes: [pick(lanes)] };
-    return {
-      steps: Array.from({ length: 1 + Math.floor(r() * 2) }, () => {
-        const id = pick(ids);
-        const labels = [...new Set(arrows.filter((e) => e.from === id && e.label !== null).map((e) => e.label))];
-        return withAnswers && node.get(id).type === "decision" && labels.length > 0 && r() < 0.6 ? { step: ref(id), answer: pick(labels) } : ref(id);
-      }),
-    };
-  };
-  const rules = Array.from({ length: 3 }, () => ({ kind: "must-pass", to: set(false), pass: set(true), ...(r() < 0.4 ? { from: set(true) } : {}) }));
-  const results = checkPolicy(diagram, { rules });
-  // Each result carries the number of its rule in the file (DD-103), which is its place by definition: all else must be the same
-  const unnumbered = (list) => JSON.stringify(list.map(({ rule, ...rest }) => rest));
-  if (unnumbered(checkPolicy(diagram, { rules: [...rules].reverse() }).reverse()) !== unnumbered(results)) problems.push(`${name}: the results depend on the order of the rules`);
-  policyText(diagram, results);
-  policyText(diagram, results, { locale: "ja" });
-  // The starts by their definition: type start, or nothing leads there (an arrow to itself aside); else the first step
-  const ledTo = new Set(arrows.filter((e) => e.from !== e.to).map((e) => e.to));
-  const starts = diagram.nodes.filter((n) => n.type === "start" || !ledTo.has(n.id)).map((n) => n.id);
-  rules.forEach((rule, i) => {
-    const flat = (s) => {
-      const plain = new Set();
-      const answers = new Map();
-      for (const l of s?.lanes ?? []) for (const n of diagram.nodes) if (n.lane === l) plain.add(n.id);
-      for (const e of s?.steps ?? []) {
-        if (typeof e === "string") plain.add(e.replace(": ", ":"));
-        else answers.set(e.step.replace(": ", ":"), new Set([...(answers.get(e.step.replace(": ", ":")) ?? []), e.answer]));
-      }
-      return { plain, answers };
-    };
-    const to = flat(rule.to).plain;
-    const pass = flat(rule.pass);
-    const from = rule.from ? flat(rule.from) : { plain: new Set(starts.length > 0 ? starts : [ids[0]]), answers: new Map() };
-    // Simple ways from where ways begin (along its answer, for a step of `from` with one) that pass nothing of
-    // `pass`; a way that comes back to a step of `from` ends there
-    const skipping = [];
-    const walk = (way, labels) => {
-      if (way.some((s) => pass.plain.has(s)) || labels.some((l, j) => l !== null && pass.answers.get(way[j])?.has(l))) return;
-      const last = way[way.length - 1];
-      if ((from.plain.has(way[0]) || way.length > 1) && to.has(last)) skipping.push(JSON.stringify([way, labels]));
-      if (way.length > 1 && (from.plain.has(last) || from.answers.has(last))) return;
-      for (const e of arrows) {
-        if (e.from !== last || (way.includes(e.to) && e.to !== way[0])) continue;
-        if (way.length === 1 && !from.plain.has(way[0]) && !(e.label !== null && from.answers.get(way[0])?.has(e.label))) continue;
-        walk([...way, e.to], [...labels, e.label]);
-      }
-    };
-    for (const b of new Set([...from.plain, ...from.answers.keys()])) walk([b], []);
-    const result = results[i];
-    if (skipping.length === 0) {
-      if (result.status !== "holds") problems.push(`${name}, rule ${i + 1}: violated, and every way passes`);
-      return;
-    }
-    if (result.status !== "violated") {
-      problems.push(`${name}, rule ${i + 1}: holds, and ${skipping[0]} does not pass`);
-      return;
-    }
-    const shortest = Math.min(...skipping.map((w) => JSON.parse(w)[0].length));
-    if (result.way.length !== shortest || !skipping.includes(JSON.stringify([result.way, result.labels]))) problems.push(`${name}, rule ${i + 1}: the witness is not one of the shortest ways that do not pass`);
-  });
   return problems;
 }
 
@@ -902,9 +625,8 @@ function cli(args, stdin) {
 /**
  * The command line (DD-086 to DD-090), on standard input: the output of
  * `--json` parses, and the exit codes are those of `docs/GUIDE.md` (check:
- * 1 on an error or a warning, with `--strict` also a note; scenarios and
- * diff: 1 when an input does not parse; policy: 1 when a rule does not
- * hold); every fix of `check --json` of a Markdown file with an indented
+ * 1 on an error or a warning, with `--strict` also a note;
+ * diff: 1 when an input does not parse); every fix of `check --json` of a Markdown file with an indented
  * block, applied to the file, parses and resolves its finding.
  *
  * @param dir - A folder for the files of the run
@@ -922,7 +644,6 @@ export function cliProblems(seed, dir) {
     }
   };
   const file = `${dir}/old.swim`;
-  const rules = `${dir}/rules.json`;
   const markdown = `${dir}/doc.md`;
   writeFile(file, source);
   for (const [k, text] of [source, misspell(source, r)].entries()) {
@@ -933,17 +654,9 @@ export function cliProblems(seed, dir) {
     if (json(check, "check") && check.code !== (!ok || findings.some((f) => f.severity === "warning") ? 1 : 0)) problems.push(`${name}: check exits with ${check.code}`);
     const strict = cli(["check", "--strict", "-"], text);
     if (strict.code !== (!ok || findings.length > 0 ? 1 : 0)) problems.push(`${name}: check --strict exits with ${strict.code}`);
-    for (const args of [["scenarios", "--json", "-"], ["scenarios", "--cover", "--json", "-"], ["diff", "--json", file, "-"]]) {
-      const result = cli(args, text);
-      if (json(result, args[0]) && result.code !== (ok ? 0 : 1)) problems.push(`${name}: ${args.join(" ")} exits with ${result.code}`);
-    }
+    const diff = cli(["diff", "--json", file, "-"], text);
+    if (json(diff, "diff") && diff.code !== (ok ? 0 : 1)) problems.push(`${name}: diff --json exits with ${diff.code}`);
     if (ok) {
-      const { nodes } = parse(text);
-      const [first, last] = [nodes[0], nodes[nodes.length - 1]];
-      writeFile(rules, JSON.stringify({ rules: [{ kind: "must-pass", to: { steps: [`${last.lane}: ${last.label}`] }, pass: { steps: [`${first.lane}: ${first.label}`] } }] }));
-      const policy = cli(["policy", "--json", rules, "-"], text);
-      const report = json(policy, "policy");
-      if (report && policy.code !== (report.every((d) => d.results?.every((x) => x.status === "holds")) ? 0 : 1)) problems.push(`${name}: policy exits with ${policy.code}`);
       // An indented block of Markdown: its fixes are edits of the document
       const ind = " ".repeat(seed % 4);
       const doc = ["# Doc", "", `${ind}\`\`\`swimlane`, ...text.split(/\r?\n/).map((l) => (l === "" ? "" : ind + l)), `${ind}\`\`\``, "", "End"].join("\n");

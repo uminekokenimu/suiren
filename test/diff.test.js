@@ -6,10 +6,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { diffDiagrams, diffText, layout, parse, render, renderDiff, renderLayout, unitedDiagram, SwimlaneProcessingError } from "../dist/index.js";
+import { diffDiagrams, diffText, layout, parse, render, renderDiff, renderLayout, unitedDiagram, writeIds, SwimlaneProcessingError } from "../dist/index.js";
 import { checkLayout, svgProblems } from "./invariants.js";
 import { richDiagram } from "./generators.js";
-import { damaged, NEW, OLD, samples } from "./diffpairs.js";
+import { damaged, NEW, OLD, renameProblems, samples } from "./diffpairs.js";
 
 /** The parts of a difference as short words, to compare at a glance */
 const brief = (d) => ({
@@ -591,23 +591,76 @@ describe("a step across lanes (DD-124)", () => {
     assert.deepStrictEqual(diffDiagrams(OLD, renamed).steps, []);
   });
 
-  it("names a removed one with all its lanes as the old version writes them, also when the alias of one of them changes", () => {
-    const gone = OLD.replace(" --> S+L: Review", "");
-    for (const [now, alias] of [
-      [gone.replace("S = Sales", "T = Sales").replace(/^S: Draft/m, "T: Draft"), "lane alias changed: Sales (S → T)"],
-      [gone.replace("L = Legal", "J = Legal"), "lane alias changed: Legal (L → J)"],
-    ]) {
-      const diff = diffDiagrams(OLD, now);
-      const own = now.includes("T = Sales") ? "T" : "S";
-      assert.deepStrictEqual(diff.steps.map((d) => [d.change, d.id, d.lane, d.lanes]), [["removed", "S:Review", "S", ["S", "L"]]]);
-      assert.deepStrictEqual(diffText(diff).split("\n").slice(1), [
-        "old:5:14: removed step S+L: Review",
-        "old:5:1: removed arrow S: Draft --> S+L: Review",
-        "old:5:14: removed arrow S+L: Review --> C: Sign",
-        `new:5:1: added arrow ${own}: Draft --> C: Sign`,
-        alias,
-      ]);
+  it("is no change when its lanes are only defined in another order, with ids and without, also when the alias of one changes (DD-104)", () => {
+    const exchanged = (text) => text.replace("S = Sales\nL = Legal\n", "L = Legal\nS = Sales\n");
+    const ids = OLD.replace("swimlane\n", "swimlane\nids 3\n").replace("S: Draft", "S@1: Draft").replace("S+L: Review", "S+L@2: Review").replace("C: Sign", "C@3: Sign");
+    for (const old of [OLD, ids]) {
+      const diff = diffDiagrams(old, exchanged(old));
+      assert.deepStrictEqual([diff.same, diff.steps, diff.arrows, diff.other], [true, [], [], []]);
+      assert.strictEqual(renderDiff(old, exchanged(old)), renderDiff(exchanged(old), exchanged(old)));
+      const aliased = exchanged(old).replace("L = Legal", "J = Legal").replace("S+L", "S+J");
+      assert.deepStrictEqual(diffDiagrams(old, aliased).steps, []);
     }
+    // What did change is told alone: a name, a lane more, each version's lanes in its own order
+    const renamed = diffDiagrams(ids, exchanged(ids).replace("Review", "Read"));
+    assert.deepStrictEqual(renamed.steps.map((d) => [d.aspects, d.lanes, d.oldLanes]), [[["name"], ["L", "S"], undefined]]);
+    const wider = diffDiagrams(OLD, exchanged(WIDER));
+    assert.deepStrictEqual(wider.steps.map((d) => [d.aspects, d.oldLanes, d.lanes]), [[["lanes"], ["S", "L"], ["L", "S", "C"]]]);
+  });
+
+  it("names a removed one with all its lanes as the old version writes them, also when the alias of one of them changes, with ids and without", () => {
+    const withIds = (text) => `${text.replace("swimlane\n", "swimlane\nids 3\n").replace("S: Draft", "S@1: Draft").replace("S+L: Review", "S+L@2: Review").replace("C: Sign", "C@3: Sign")}`;
+    const gone = (text) => text.replace(/ --> S\+L(@2)?: Review/, "");
+    for (const [old, column] of [[OLD, 14], [withIds(OLD), 16]]) {
+      const line = old === OLD ? 5 : 6;
+      for (const [now, alias] of [
+        [gone(old).replace("S = Sales", "T = Sales").replace(/^S(@1)?: Draft/m, "T$1: Draft"), "lane alias changed: Sales (S → T)"],
+        [gone(old).replace("L = Legal", "J = Legal"), "lane alias changed: Legal (L → J)"],
+      ]) {
+        const diff = diffDiagrams(old, now);
+        const own = now.includes("T = Sales") ? "T" : "S";
+        assert.deepStrictEqual(diff.steps.map((d) => [d.change, d.id, d.lane, d.lanes]), [["removed", "S:Review", "S", ["S", "L"]]]);
+        assert.deepStrictEqual(diffText(diff).split("\n").slice(1), [
+          `old:${line}:${column}: removed step S+L: Review`,
+          `old:${line}:1: removed arrow S: Draft --> S+L: Review`,
+          `old:${line}:${column}: removed arrow S+L: Review --> C: Sign`,
+          `new:${line}:1: added arrow ${own}: Draft --> C: Sign`,
+          alias,
+        ]);
+      }
+    }
+  });
+
+  it("draws a removed one whose lanes are defined in another order now as one box over them, clear of the steps that stay", () => {
+    for (const first of ["swimlane", "swimlane horizontal"]) {
+      const old = `${first}\nS = Sales\nL = Legal\nS: Draft\nS+L: Meet\n`;
+      const now = `${first}\nL = Legal\nS = Sales\nS: Draft\n`;
+      const drawn = layout(unitedDiagram(old, now));
+      const [meet, draft] = ["S:Meet", "S:Draft"].map((id) => drawn.nodes.find((n) => n.id === id));
+      assert.deepStrictEqual([meet.change, meet.lanes, meet.parts], ["removed", ["L", "S"], undefined]);
+      const [along, across, reach, depth] = first === "swimlane" ? ["x", "y", "width", "height"] : ["y", "x", "height", "width"];
+      for (const lane of drawn.lanes) assert.ok(Math.abs(lane[along] + lane[reach] / 2 - meet[along]) < meet[reach] / 2, `over ${lane.alias}`);
+      assert.ok(Math.abs(meet[across] - draft[across]) >= (meet[depth] + draft[depth]) / 2, "clear of the step that stays");
+      assert.strictEqual(renderDiff(old, now).match(/class="suiren-node-group suiren-span"/g).length, 1);
+      // The data and the text name it as the old version writes it
+      assert.deepStrictEqual(diffDiagrams(old, now).steps.map((d) => d.lanes), [["S", "L"]]);
+      // With a lane between them now, a box over each and the tie, as for any step across lanes that are not neighbours
+      const apart = layout(unitedDiagram(old, now.replace("S = Sales\n", "C = Customer\nS = Sales\n") + "C: Ask\n")).nodes.find((n) => n.id === "S:Meet");
+      assert.deepStrictEqual([apart.lanes, apart.parts.length, apart.joins.length], [["L", "S"], 2, 1]);
+      assert.ok(apart.joins[0][reach] > 0, "the tie has a length");
+    }
+  });
+
+  it("puts the lanes of a removed one in the drawing's order also among removed and renamed lanes", () => {
+    const old = "S = Sales\nL = Legal\nC = Customer\nS: Draft\nS+L+C: Meet\n";
+    const lanes = (now) => {
+      const union = unitedDiagram(old, now);
+      const step = union.nodes.find((n) => n.change === "removed");
+      assert.deepStrictEqual(step.lanes, union.lanes.map((l) => l.alias).filter((alias) => step.lanes.includes(alias)));
+      return step.lanes;
+    };
+    assert.deepStrictEqual(lanes("C = Customer\nS = Sales\nS: Draft\n"), ["C", "S", "L"]);
+    assert.deepStrictEqual(lanes("J = Legal\nC = Customer\nS = Sales\nS: Draft\n"), ["J", "C", "S"]);
   });
 
   it("draws the changed step over its new lanes in the union, marked changed", () => {
@@ -624,5 +677,110 @@ describe("a step across lanes (DD-124)", () => {
     const order = union.lanes.map((l) => l.alias);
     assert.strictEqual(Math.abs(order.indexOf("S") - order.indexOf("L")), 1, order.join(" "));
     assert.ok(order.includes("X"));
+  });
+});
+
+describe("the difference of two versions with ids (DD-130)", () => {
+  const LANES = "ids 5\nS = Sales\nW = Warehouse\n";
+  const FLOW = `${LANES}S@1: Receive --> S@2: Check --ok--> W@3: Ship\nS@2: Check --no--> S@1: Receive\n`;
+  const words = (a, b, options) => diffText(diffDiagrams(a, b), options).split("\n");
+
+  it("takes a renamed step for the same step: one change with both names, and none of its arrows", () => {
+    const now = FLOW.replaceAll("Check", "Check stock");
+    const d = diffDiagrams(FLOW, now);
+    assert.deepStrictEqual(d, {
+      same: false,
+      lanes: [],
+      steps: [{ change: "changed", id: "S:Check stock", lane: "S", name: "Check stock", type: "normal", oldName: "Check", aspects: ["name"], place: { version: "new", line: 4, column: 18 } }],
+      arrows: [],
+      other: [],
+    });
+    assert.deepStrictEqual(words(FLOW, now), ["1 change: 1 step changed.", "new:4:18: changed step S: Check stock (name: Check → Check stock)"]);
+    assert.deepStrictEqual(words(FLOW, now, { locale: "ja" }), ["変更 1 件：ステップ変更 1。", "new:4:18: ステップ変更：S: Check stock（名前 Check → Check stock）"]);
+  });
+
+  it("tells another lane, both at once, and what else changed as one change; an arrow that changed beside them stays one", () => {
+    assert.deepStrictEqual(words(FLOW, FLOW.replaceAll("S@2:", "W@2:")).slice(1), ["new:4:18: changed step W: Check (lane: S → W)"]);
+    const both = FLOW.replaceAll("S@2: Check", "W@2: <Stock?>").replace("--ok-->", "--yes-->");
+    assert.deepStrictEqual(words(FLOW, both), [
+      "3 changes: 1 step changed, 1 arrow added, 1 arrow removed.",
+      "new:4:18: changed step W: Stock? (name: Check → Stock?; shape: normal → decision; lane: S → W)",
+      "old:4:18: removed arrow S: Check --ok--> W: Ship",
+      "new:4:18: added arrow W: Stock? --yes--> W: Ship",
+    ]);
+    assert.ok(words(FLOW, both, { locale: "ja" })[1].endsWith("ステップ変更：W: Stock?（名前 Check → Stock?、形 normal → decision、レーン S → W）"));
+    const [step] = diffDiagrams(FLOW, both).steps;
+    assert.deepStrictEqual([step.oldName, step.oldLanes, step.lanes], ["Check", ["S"], ["W"]]);
+    assert.deepStrictEqual(words(FLOW, FLOW.replaceAll("S@2: Check", "S+W@2: Check")).slice(1), ["new:4:18: changed step S+W: Check (lanes: S → S+W)"]);
+  });
+
+  it("follows a step whose lane is gone or has another alias, and a renamed step into another phase", () => {
+    assert.deepStrictEqual(words(FLOW, FLOW.replaceAll("W = W", "V = W").replaceAll("W@", "V@")), ["No changes to lanes, steps, or arrows.", "lane alias changed: Warehouse (W → V)"]);
+    assert.deepStrictEqual(words(FLOW, FLOW.replace("W = Warehouse", "X = Store").replaceAll("W@", "X@")), [
+      "3 changes: 1 lane added, 1 lane removed, 1 step changed.",
+      "old:3:1: removed lane W (Warehouse)",
+      "new:3:1: added lane X (Store)",
+      "new:4:37: changed step X: Ship (lane: W → X)",
+    ]);
+    assert.ok(words(FLOW, `${FLOW.replace("Ship", "Send")}phase Out\n@3\n`).includes("step W: Send moved from no phase to phase Out"));
+  });
+
+  it("matches by the id alone, also when names are exchanged or an id is given to another step", () => {
+    const old = `${LANES}S@1: A --> S@2: B`;
+    assert.deepStrictEqual(brief(diffDiagrams(old, `${LANES}S@1: B --> S@2: A`)), { lanes: [], steps: ["changed S:B (name)", "changed S:A (name)"], arrows: [] });
+    assert.deepStrictEqual(brief(diffDiagrams(old, `${LANES}S@1: A --> S@2: Something else`)), { lanes: [], steps: ["changed S:Something else (name)"], arrows: [] });
+  });
+
+  it("keeps two steps apart when a step takes the name of one that is gone", () => {
+    const old = `${LANES}S@1: A --> S@2: B --> W@3: C`;
+    const now = `${LANES}S@1: B --> W@3: C`;
+    assert.deepStrictEqual(words(old, now), [
+      "5 changes: 1 step removed, 1 step changed, 1 arrow added, 2 arrows removed.",
+      "new:4:1: changed step S: B (name: A → B)",
+      "old:4:12: removed step S: B",
+      "old:4:1: removed arrow S: A --> S: B",
+      "old:4:12: removed arrow S: B --> W: C",
+      "new:4:1: added arrow S: B --> W: C",
+    ]);
+    const united = unitedDiagram(old, now);
+    assert.strictEqual(new Set(united.nodes.map((n) => n.id)).size, 3);
+    assert.deepStrictEqual(checkLayout(layout(united)), []);
+    assert.deepStrictEqual(svgProblems(renderDiff(old, now, { interactive: true })), []);
+  });
+
+  it("matches a step without an id, or with an id that the other text does not have, by its lane and name", () => {
+    assert.ok(diffDiagrams(FLOW, FLOW.replaceAll("S@2:", "S:")).same);
+    assert.ok(diffDiagrams(FLOW, FLOW.replaceAll("S@2:", "S@4:")).same);
+    assert.deepStrictEqual(brief(diffDiagrams(FLOW, FLOW.replaceAll("S@1: Receive", "S: Take"))).steps, ["removed S:Receive", "added S:Take"]);
+  });
+
+  it("says the same as before where a text has no ids", () => {
+    const bare = (d) => JSON.parse(JSON.stringify(d, (key, value) => (key === "place" ? undefined : value)));
+    for (const { name, old, now } of [{ name: "own", old: OLD, now: NEW }, ...samples()]) {
+      const names = bare(diffDiagrams(old, now));
+      for (const [a, b] of [[writeIds(old, "add"), now], [old, writeIds(now, "short")]]) {
+        assert.deepStrictEqual(bare(diffDiagrams(a, b)), names, name);
+        assert.ok(renderDiff(a, b) === renderDiff(old, now), name);
+      }
+    }
+  });
+
+  it("draws the renamed step once, marked as changed, with its old name in the accessible text", () => {
+    const now = FLOW.replaceAll("Check", "Check stock");
+    const svg = renderDiff(FLOW, now, { interactive: true });
+    // One on the step, one in the legend
+    assert.strictEqual(badges(svg, "changed"), 2);
+    assert.strictEqual(badges(svg, "added") + badges(svg, "removed"), 0);
+    assert.match(svg, /Changed 1 step: Check stock, before: Check\.<\/desc>/);
+    assert.match(svg, /<desc id="[^"]+">Changed\. Name before: Check\. Lane: Sales\. /);
+    const ja = renderDiff(FLOW, now, { interactive: true, locale: "ja" });
+    assert.match(ja, /変更：1 ステップ（「Check stock」、変更前は「Check」）。<\/desc>/);
+    assert.match(ja, /<desc id="[^"]+">変更。変更前の名前「Check」。レーン「Sales」。/);
+    // Nothing else tells it from the new version's drawing with one mark
+    assert.deepStrictEqual(layout(unitedDiagram(FLOW, now)).nodes.map((n) => [n.x, n.y, n.width]), layout(parse(now)).nodes.map((n) => [n.x, n.y, n.width]));
+  });
+
+  it("finds one change for any one step renamed in a random diagram with ids, two or more without (seeds 1 to 8)", () => {
+    for (let seed = 1; seed <= 8; seed++) assert.deepStrictEqual(renameProblems(richDiagram(seed, { phases: true, notes: true, groups: seed % 2 === 0 }).source, seed), [], `seed ${seed}`);
   });
 });

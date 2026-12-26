@@ -3,6 +3,8 @@
 Swimlane diagrams from text. You write who does what, in which order; suiren draws it
 as an SVG.
 
+日本語: [README.ja.md](README.ja.md)
+
 **Try it in the browser**, nothing to install: <https://uminekokenimu.github.io/suiren/>
 (the playground; it sends nothing anywhere).
 
@@ -25,10 +27,12 @@ S: <In stock?> --no--> C: Backorder notice --> C: ((Received))
 
 - **The text is the source.** One line per connection, so a change is a readable diff,
   and a diagram lives beside the code or the procedure it describes.
-- **Lanes, not just boxes.** Who does a step is as visible as the step: handoffs between
-  lanes are straight arrows, loops back are dashed, arrows into one step merge.
+- **Lanes, not just boxes.** Who does a step is as visible as the step: a handoff is
+  an arrow that crosses the line between two lanes, loops back are dashed, arrows into
+  one step merge.
 - **No color needed.** Shapes and line weights carry the meaning, so a diagram reads the
-  same in print, in grayscale, and in a dark theme (which it follows on its own).
+  same in print, in grayscale, and in a dark theme (a picture made by the command follows the
+  reader's; `render()` draws light unless asked).
 - **Japanese works.** Names in any script; Japanese wraps between words and phrases, and
   syntax typed with the input method left on (`ーー＞`) is read as typed. With
   `--locale ja` the findings, errors, and results are in Japanese, and so is the VS Code
@@ -38,28 +42,28 @@ S: <In stock?> --no--> C: Backorder notice --> C: ((Received))
 - **It scales.** Thirty steps or a machine of a thousand parts; `suiren check` finds the
   name that was written two ways.
 
+Mermaid draws swimlanes too: [the same flow in both, and what each has](docs/COMPARISON.md).
+
 ## Quick start
 
 **One diagram, from the command line** (no installation):
 
 ```sh
 # writes flow.svg next to it
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz flow.swim
 ```
 
 This runs a [release](https://github.com/uminekokenimu/suiren/releases), already built.
-`npx github:uminekokenimu/suiren#v0.2.2 flow.swim` runs the same version from its source,
-a larger download that is built on your machine first; without `#v0.2.2` it is the latest
+`npx github:uminekokenimu/suiren#v0.3.0 flow.swim` runs the same version from its source,
+a larger download that is built on your machine first; without `#v0.3.0` it is the latest
 `main`.
 
 **The command `suiren`**, installed once from the same file:
 
 ```sh
-npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz
+npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz
 suiren flow.swim --watch    # again whenever the file changes
 suiren check flow.swim      # likely mistakes that still draw
-suiren scenarios flow.swim  # the courses of events, and a test plan
-suiren policy rules.json flow.swim  # approvals that no way may skip
 suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
 ```
 
@@ -78,10 +82,10 @@ const svg = render(source, { theme: "auto" });   // an SVG string; throws Swimla
 
 **In VS Code**: the extension in [`vscode/`](vscode/README.md) previews `.swim` files as
 you type, completes lanes and steps, renames, goes to definitions and references, shows
-problems with quick fixes, lists the scenarios, draws the changes since the last commit,
-and draws the blocks in the Markdown preview.
+problems with quick fixes, draws the changes since the last commit, and draws the blocks
+in the Markdown preview.
 
-## The language in ten lines
+## The language at a glance
 
 | To draw | Write |
 |---------|-------|
@@ -100,8 +104,9 @@ and draws the blocks in the Markdown preview.
 | A comment | `# to the end of the line` |
 
 The whole syntax, with phases (bands across all lanes for the stages of a flow), groups
-of lanes (the departments of one company under its name), notes on steps, step numbers,
-emphasis, a visible title, lists, links between diagrams, timers, messages, and legends, is in
+of lanes (the departments of one company under its name), steps across lanes, ids of
+steps, lists, statements over several lines, links between diagrams, timers, messages,
+legends, and horizontal lanes, is in
 [docs/DSL.md](docs/DSL.md). Patterns that come up again and again (an approval with
 rework, parallel work, an escalation after a deadline, a record of what was done, a
 flow in stages, lanes that belong together, what to bring, a procedure cited by

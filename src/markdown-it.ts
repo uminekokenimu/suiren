@@ -8,9 +8,9 @@
  * described here by the few members it needs.
  */
 
-import { swimlaneHtml } from "./markdown.js";
+import { freeName, frontMatterLines, swimlaneHtml } from "./markdown.js";
 import type { MarkdownPluginOptions } from "./markdown.js";
-import { escapeXml } from "./utils.js";
+import { escapeXml, sourceLines } from "./utils.js";
 import { checkPageOptions, stated } from "./options.js";
 
 /** The parts of a markdown-it token the plugin reads. */
@@ -47,7 +47,8 @@ export interface MarkdownItLike {
  * in a scroll box whose lane names stay in view, as `renderMarkdown` does;
  * other code blocks are left to markdown-it. A block with an error shows
  * the error and its source. Unnamed blocks are numbered per rendered
- * document (`diagram-1`, ...) for their IDs; pass `idPrefix` when several
+ * document (`diagram-1`, ...) for their IDs, and a block whose name an
+ * earlier one has gets `NAME-2`, ... in them; pass `idPrefix` when several
  * documents share one page.
  *
  * Attributes that other plugins put on the block (for example `data-line`,
@@ -76,17 +77,21 @@ export function markdownItSuiren(
   // Settings given as a function are read, and checked, for every block
   if (typeof options !== "function") checkPageOptions(stated(options));
   const fallback = md.renderer.rules.fence;
-  /** The source of each document, by the tokens markdown-it renders from it */
-  const sources = new WeakMap<object, string>();
+  /** The source of each document and the lines of its front matter, by the tokens markdown-it renders from it */
+  const sources = new WeakMap<object, { readonly src: string; readonly front: number }>();
   md.core?.ruler.push("suiren_source", (state) => {
-    sources.set(state.tokens, state.src);
+    sources.set(state.tokens, { src: state.src, front: frontMatterLines(sourceLines(state.src)) });
   });
   /** Unnamed blocks so far, per rendered document (its env object) */
   const unnamed = new WeakMap<object, number>();
+  /** The names that the ids of earlier blocks have, per rendered document */
+  const taken = new WeakMap<object, Set<string>>();
   md.renderer.rules.fence = (tokens, index, mdOptions, env, self) => {
     const token = tokens[index];
     const words = token.info.trim().split(/\s+/);
-    if (words[0] !== "swimlane") {
+    // A fence in front matter is no diagram: it stays as markdown-it renders any code
+    const inFront = token.map !== null && token.map[0] < (sources.get(tokens)?.front ?? 0);
+    if (words[0] !== "swimlane" || inFront) {
       if (fallback) return fallback(tokens, index, mdOptions, env, self);
       return `<pre><code>${escapeXml(token.content)}</code></pre>\n`;
     }
@@ -94,13 +99,15 @@ export function markdownItSuiren(
     if (typeof options === "function") checkPageOptions(given);
     const { onError, namePrefix = "diagram", ...renderOptions } = given;
     let name = words[1] !== undefined && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(words[1]) ? words[1] : undefined;
+    // markdown-it passes one env object through a whole render call
+    const key = typeof env === "object" && env !== null ? env : {};
     if (!name) {
-      // markdown-it passes one env object through a whole render call
-      const key = typeof env === "object" && env !== null ? env : {};
       const n = (unnamed.get(key) ?? 0) + 1;
       unnamed.set(key, n);
       name = `${namePrefix}-${n}`;
     }
+    const used = taken.get(key) ?? new Set<string>();
+    taken.set(key, used);
     const content = token.content.replace(/\n$/, "");
     const { html, error } = swimlaneHtml(content, {
       ...renderOptions,
@@ -108,7 +115,7 @@ export function markdownItSuiren(
       startLine: token.map ? token.map[0] + 1 : 1,
       // Line anchors take the block's classes (VS Code: "code-line"), so the preview's scroll sync finds them (DD-055)
       anchorClass: (token.attrs ?? []).filter(([k]) => k === "class").map(([, v]) => v).join(" "),
-    }, token.map ? sources.get(tokens) : undefined);
+    }, token.map ? sources.get(tokens)?.src : undefined, freeName(name, used));
     if (error) onError?.(error);
     return withAttributes(html, token.attrs ?? []);
   };

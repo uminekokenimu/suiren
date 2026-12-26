@@ -105,7 +105,7 @@
   <text class="suiren-edge-label" x="416" y="383" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">no</text>
   </g>
   <g class="suiren-edge-group" data-from="n4" data-to="n2">
-  <path class="suiren-edge suiren-edge-loop" d="M 505 436 L 516 436 Q 522 436 522 430 L 522 301.5 Q 522 295.5 516 295.5 L 454 295.5 Q 448 295.5 448 289.5 L 448 256" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-cookbook-joint-arrowhead)" />
+  <path class="suiren-edge suiren-edge-loop" d="M 505 436 L 540 436 Q 546 436 546 430 L 546 301.5 Q 546 295.5 540 295.5 L 454 295.5 Q 448 295.5 448 289.5 L 448 256" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-cookbook-joint-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n3" data-to="n5">
   <path class="suiren-edge" d="M 324 336 L 215 336" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-joint-arrowhead)" />
@@ -113,7 +113,7 @@
   <text class="suiren-edge-label" x="299" y="340" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">yes</text>
   </g>
   <g class="suiren-edge-group" data-from="n5" data-to="n6">
-  <path class="suiren-edge" d="M 169 356 L 169 468 Q 169 474 175 474 L 540 474 Q 546 474 546 468 L 546 442 Q 546 436 552 436 L 608 436" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-joint-arrowhead)" />
+  <path class="suiren-edge" d="M 169 356 L 169 468 Q 169 474 175 474 L 564 474 Q 570 474 570 468 L 570 442 Q 570 436 576 436 L 608 436" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-joint-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n6" data-to="n7">
   <path class="suiren-edge" d="M 700 456 L 700 516" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-joint-arrowhead)" />

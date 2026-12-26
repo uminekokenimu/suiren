@@ -1,5 +1,8 @@
 # DD-021: Look Like GitHub Markdown; Light, Dark, and Auto Themes
 
+**Status**: Fonts and themes current; the palettes below, last kept as `CLASSIC_COLORS` and
+`CLASSIC_DARK_COLORS`, were removed (DD-134).
+
 **See also**: `'Noto Sans CJK JP'` in the stack, and `lang="ja"` on the texts of a
 diagram with kana, DD-117.
 

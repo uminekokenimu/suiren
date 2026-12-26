@@ -1,0 +1,18 @@
+# IT incident management
+U = User
+SD = Service Desk
+L2 = L2 Support
+DEV = Development
+CAB = Change Board
+OPS = Operations
+
+U: Report Issue --> SD: Log Ticket --> SD: <Known Error?>
+SD: <Known Error?> --Yes--> SD: Apply Workaround --> U: <Resolved?>
+SD: <Known Error?> --No--> L2: Investigate --> L2: <Root Cause Found?>
+L2: <Root Cause Found?> --Config--> OPS: Fix Configuration --> U: <Resolved?>
+L2: <Root Cause Found?> --Bug--> DEV: Develop Fix --> DEV: Test Fix --> CAB: <Approve Change?>
+L2: <Root Cause Found?> --Unknown--> L2: Escalate to Vendor --> L2: Investigate
+CAB: <Approve Change?> --Yes--> OPS: Deploy to Production --> U: <Resolved?>
+CAB: <Approve Change?> --No--> DEV: Develop Fix
+U: <Resolved?> --Yes--> SD: Close Ticket --> SD: Send Survey
+U: <Resolved?> --No--> SD: Reopen Ticket --> L2: Investigate

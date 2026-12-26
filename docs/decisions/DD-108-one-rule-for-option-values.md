@@ -1,6 +1,7 @@
 # DD-108: One Rule for Option Values, and Bounds for Sizes
 
-**Status**: Current. Found by a review.
+**Status**: Current, except item 11: the package no longer exports `getTextEm` and `wrapText`,
+and the two functions that read their options argument are gone (DD-134). Found by a review.
 Extends DD-073 (`limits`) and the option checks of DD-035, DD-046,
 DD-049, and DD-079.
 
@@ -92,7 +93,7 @@ without a diagram checked nothing. The sizes had no upper bound: `fontSize`,
    reduced to safe characters, `imageDir` goes through `encodeURI` in the link (a `)` in
    it can end the link early, but makes no markup), and `maxHeight` is escaped into a
    `style` attribute (it can add CSS declarations to the box, no markup). The locales of
-   every module (DD-106, DD-109) are refused by the same rule (`localeError`).
+   every module (DD-106, DD-109) are refused by the same rule (`inLanguage`).
 7. **`maxHeight` and `imageDir`**, the two loose ends of item 6, are closed. `maxHeight`
    is a CSS length and nothing else: a number with `px`, `em`, `rem`, `%`, or a viewport
    unit (`vh`, `vw`, `dvh`, `svh`, `lvh`, `vmin`, `vmax`), `0`, or `"none"` (which the

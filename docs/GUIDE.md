@@ -17,9 +17,10 @@ editor. The language itself is in [DSL.md](DSL.md); patterns to start from are i
 - [Long diagrams in a page](#long-diagrams-in-a-page-sticky-lane-names): the scroll box,
   and [printing it](#printing)
 - [Checking and comparing diagrams](#checking-and-comparing-diagrams):
-  [checking](#checking-diagrams), [scenarios](#scenarios), [policy checks](#policy-checks),
-  [differences between versions](#differences-between-versions)
+  [checking](#checking-diagrams), [differences between versions](#differences-between-versions),
+  [ids of steps](#ids-of-steps)
 - [Diagrams in Markdown](#diagrams-in-markdown): [blocks and their images](#writing-diagrams-inside-markdown),
+  [where a block is drawn](#where-a-block-is-drawn-and-what-to-rely-on),
   [pages that accept HTML](#pages-that-accept-html),
   [markdown-it and remark](#markdown-it-and-remark-plugins)
 - [Languages](#languages): what follows the locale, and what stays English
@@ -38,7 +39,7 @@ its commit at the bottom; it is `examples/browser-example.html`, which a local w
 server (`npx serve .`) also shows with the library built in the working tree (DD-122).
 
 ```sh
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz flow.swim
 ```
 
 This writes `flow.svg` next to the file. The address is the package file of a release: it
@@ -46,14 +47,14 @@ is already built, so nothing is built on your machine. The package is not on npm
 project, install the same file, and `npx suiren` runs it:
 
 ```sh
-npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.2.2/suiren-0.2.2.tgz
+npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz
 ```
 
 `npm install --global` and the same address put the command `suiren` on your path.
 
 The second way takes the source from GitHub and builds it on your machine, a larger
-download: `npx github:uminekokenimu/suiren#v0.2.2 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.2.2`. Without the tag that is the
+download: `npx github:uminekokenimu/suiren#v0.3.0 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.3.0`. Without the tag that is the
 latest `main`, which may change any day.
 
 In this guide `suiren` stands for whichever you use:
@@ -65,9 +66,8 @@ suiren - < flow.swim > flow.svg  # as a filter in a pipe
 suiren flow.swim --watch       # again whenever the file changes
 suiren check flow.swim         # likely mistakes that still draw
 suiren markdown README.md      # the diagrams of a Markdown file
-suiren scenarios flow.swim     # the courses of events, and a test plan
-suiren policy flow.policy.json flow.swim  # rules that every way must keep
 suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
+suiren ids --write flow.swim    # ids for the steps, in the text only
 suiren guide                   # the guide for writing diagrams, for a language model
 ```
 
@@ -121,7 +121,7 @@ since one object often carries other settings too; inside `limits`, `colors`, an
 | `defaultMode` | `"document"` | The mode where neither `mode` nor the first line of the source names one: for tools whose setting should not override a file |
 | `orientation` | `"vertical"` | `"horizontal"` draws lanes as rows and the flow from left to right; a first line `swimlane horizontal` does the same |
 | `numbered` | `false` | Number the steps of the work in the order they are first written (`1.` in bold before the name); a first line `swimlane numbered` does the same, and the option overrides it either way. See [Step numbers](DSL.md#step-numbers) |
-| `staircase` | `false` | Every step one row below the one before, also across lanes (by default a handoff stays on its row) |
+| `staircase` | `false` | Every step one row below the one before, also across lanes (by default a handoff may stay on its row) |
 | `evenRows` | `false` | Every row as tall as the tallest, so steps follow at equal distances (set by the screen mode) |
 | `uniform` | `false` | One size for all boxes, one for all decisions, one width for all lanes: the diagram reads like a table |
 | `laneOrder` | `"source"` | `"auto"` reorders the lanes so that lanes with many handoffs sit side by side; the lanes of a [group](DSL.md#groups-of-lanes) stay together, and so do the lanes of a step across lanes when they are written together (written apart, they may stay apart) |
@@ -188,9 +188,8 @@ color scheme, also in an image on GitHub. It also follows a reader who has force
 colors on (Windows high contrast): the diagram is then drawn in the system's own
 colors. A theme that you chose stays as chosen.
 
-`DEFAULT_COLORS` (ink on white), `DARK_COLORS` (ink on GitHub dark), `MONOCHROME_COLORS`
-(pure black and white), and `CLASSIC_COLORS` with `CLASSIC_DARK_COLORS` (the earlier
-colored look: lane bands, yellow decisions, green start and end) are exported. The color
+`DEFAULT_COLORS` (ink on white), `DARK_COLORS` (ink on GitHub dark), and
+`MONOCHROME_COLORS` (pure black and white) are exported. The color
 keys: `laneFill`, `laneAltFill`, `headerFill`, `headerText`, `separator`, `nodeFill`,
 `decisionFill`, `terminalFill`, `terminalText`, `nodeStroke`, `edgeStroke`, `text`,
 `labelFill`, `link`, `shadow` (`"none"` removes the shadows), `spanTie` (the two thin lines
@@ -198,7 +197,7 @@ that tie the boxes of a [step across lanes](DSL.md#steps-across-lanes) over lane
 
 ```js
 render(source, { colors: { decisionFill: "#cfe2ff" } });
-render(source, { theme: "auto", colors: CLASSIC_COLORS, darkColors: CLASSIC_DARK_COLORS });
+render(source, { theme: "auto", colors: { decisionFill: "#fff8c5" }, darkColors: { decisionFill: "#2e2715" } });
 ```
 
 The SVG has `suiren-*` classes (`suiren-node`, `suiren-decision`, `suiren-edge`,
@@ -215,11 +214,14 @@ still win.
 |------|-----|--------|
 | `document` (default) | PDF, print, images on GitHub: the whole sheet at once | Handoffs stay on their row; rows grow one by one |
 | `screen` | Pages read by scrolling: `renderScrollable()`, inline Markdown, interactive diagrams | Every step on its own row, rows the same distance apart, the width fitted to a screen (1240 px, as `maxWidth` fits a width). Arrows whose ends are more than a screen apart become connectors: a stub with a tag naming the other end, which a click follows in interactive diagrams |
-| `overview` | Very large diagrams seen as a whole | Packed groups side by side, narrower text |
+| `overview` | Very large diagrams seen as a whole | Packed groups side by side, narrower text; the layout of `document` where that is smaller |
 
 `overview` is tuned for diagrams of hundreds of parts, where it is clearly smaller than
-`document`; on a small diagram it can be a little larger, since its packed groups side by
-side widen their lanes while other lanes set the height.
+`document`. It is never larger in area: where its groups side by side widen their lanes
+while other lanes set the height, as on some small diagrams, it draws the layout of
+`document`. Only with a `maxWidth` (a drawing that fits the width comes first) or a
+`limits.work` that ends early may it be larger. With a `maxWidth` it takes up to twice as
+long, since it makes both layouts to compare them.
 
 ## Horizontal lanes
 
@@ -239,8 +241,31 @@ kit, are packed into a grid, and many arrows from or into one step share a trunk
 `examples/manufacturing/machine.mjs` does), and run `suiren check`: among a
 thousand steps nobody sees the one whose name was mistyped.
 
-`suggestLaneOrder(parse(source))` returns the lane order that `laneOrder: "auto"` would
-use, without applying it.
+### The order of the lanes
+
+Arrows cross mostly because lanes that hand work to each other stand far apart. The lanes
+stand in the order in which they are written, and there are two ways to a better one:
+
+- **A swap that you decide on**: `suiren check --lane-swap flow.swim` notes the one swap of
+  two neighbouring lanes that leaves the fewest crossings of arrows, if one leaves fewer
+  than now, with the crossings and the lanes that arrows pass, before and after (fewer
+  crossings can cost longer arrows). Its fix exchanges the two lines in the text; check
+  again after it, until nothing is noted. The first lane stays first;
+  [groups](DSL.md#groups-of-lanes) and the lanes of a step across lanes stay together. Use
+  it for a diagram that people write and read: the order stays in the text, where everybody
+  sees it (DD-132).
+- **An order that suiren chooses**: `laneOrder: "auto"` puts lanes with many handoffs side by
+  side each time it draws, and leaves the text alone. It looks at the arrows between the
+  lanes, not at a drawing, so it is quick, may move any lane, and may leave more crossings
+  than there were. Use it for text that a program makes, where the order means nothing.
+
+In code, `suggestLaneSwap(parse(source), layoutOptions)` returns the swap (`lanes`, the whole
+`order`, `crossings` and `lanesPassed`, each `before` and `after`) or `null`, and
+`checkDiagram(source, { laneSwap: true })` the finding; give the layout options in place of
+`true` when the diagram is drawn with any. The swap is found by trial drawings, at most one
+less than there are lanes, so for a very large diagram it takes that many times as long as a
+drawing; `limits` hold for each of them. `suggestLaneOrder(parse(source))` returns the order
+that `laneOrder: "auto"` would use, without applying it.
 
 ## Text nobody has checked
 
@@ -255,7 +280,8 @@ const svg = render(source, { limits: { lanes: 20, nodes: 200, edges: 400, work: 
   that grows with the length and nothing worse, whatever the text is.
 - **`lanes`, `nodes` (steps), `edges` (arrows)**: a larger diagram is refused before
   any work is done, with a `LayoutError` whose `details` name the limit, such as
-  `{ limit: "nodes", value: 512, max: 200 }`.
+  `{ limit: "nodes", value: 512, max: 200 }`. Its message is English whatever the
+  `locale` ([Languages](#languages)).
 - **`work`** bounds the routing of the arrows, where the time of a layout goes. It is
   counted in steps of the router's search and not in seconds, so the same text is
   drawn or refused on every machine; a million steps take about a second. A diagram of
@@ -322,11 +348,10 @@ which may break it between rows; the lane names are not repeated on each page.
 
 ## Checking and comparing diagrams
 
-Four commands read a diagram instead of drawing it: `check` finds likely mistakes,
-`scenarios` lists the courses of events, `policy` checks rules kept beside the diagram,
-and `diff` shows what changed between two versions. Each takes `.swim` files (the first
-three also Markdown files, block by block), `-` for standard input, `--json` for programs, and `--locale ja`
-([Languages](#languages)); each has a function of the package behind it.
+`check` finds likely mistakes in a diagram, and `diff` shows what changed between two
+versions. Each takes `.swim` files (`check` also Markdown files, block by block), `-` for
+standard input, `--json` for programs, and `--locale ja` ([Languages](#languages)); each has
+a function of the package behind it.
 
 ### Checking diagrams
 
@@ -339,15 +364,25 @@ bare `--`; a list written as JSON writes it, a member `B: Pick,` that ends in a 
 `;`, or `{ B: Pick, B: Pack }` on one line, with a fix that takes the comma off or
 writes the list one member per line, DD-116), a line of another notation read as something else (`C => S: Order` defines a
 lane, `--W: Pick-->` is a label that reads like a step, `C: (Order) --> S` a step named
-`S`), and, as notes, loose ends, a decision's arrow without a label, a decision with one
+`S`), a line that goes on with the one above and is not indented (`unindented-line`,
+DD-128, with a fix that indents it), and, as notes, loose ends, a decision's arrow without a label, a decision with one
 way out or with only lines without a head out (DD-092), a loop that no arrow leaves
 (DD-085), and one answer on arrows to different steps, or written two ways (`yes` and
 `Yes`; `repeated-answer`, DD-109, with a fix that writes it one way where the arrows
-lead to one step). A line of
+lead to one step), and a comment that hides an arrow: of `A: Ticket # 42 --> B: Fix`
+only `Ticket` is drawn (`arrow-in-comment`, DD-084, with a fix that writes `#42` where
+that gives the statement back; a line that is a comment from its start is never noted).
+In a text with [ids](#ids-of-steps) it also notes the steps without one
+(`missing-id`, one finding for all of them, with a fix that gives them the next free numbers), and a
+number on the `ids` line that is lower than the highest id in the text (`low-ids-line`, with a
+fix that raises it; DD-130). Asked for, it also suggests [a swap of two lanes](#the-order-of-the-lanes)
+(`lane-swap`, DD-132). A line of
 another notation that does not parse (`participant Billing`, `flowchart TD`, a code
 fence) is an error that says what to write instead.
 The last line for each file counts what was found, `flow.swim: 1 warning, 2 notes`, and
 first the errors, where a block does not parse: `flow.swim: 1 error, 0 warnings, 0 notes`.
+In Markdown a block that `suiren markdown` [refuses](#where-a-block-is-drawn-and-what-to-rely-on)
+(a name used twice, no closing fence) is an error too.
 A file that cannot be read stops the check before it checks any (exit 2, [Command
 line](#command-line)).
 Rendering prints the warnings too; `suiren check --json` prints the findings for a
@@ -370,181 +405,6 @@ the corrected text.
 
 The findings, the titles of their fixes, and the summaries can be in Japanese: see
 [Languages](#languages).
-
-### Scenarios
-
-A diagram with decisions describes several courses of events. `suiren scenarios
-flow.swim` (also `-` for standard input, and Markdown files, block by block) lists them
-(DD-088): each scenario with its answers, then its steps in the order of the flow with
-their lanes; a step in parallel work with its part (`[a]`, `[b]`, `[a.b]` inside `a`), a
-step reached again with how many times, and step numbers where the diagram is numbered
-(`--numbered`). At the end it names a small set of scenarios that takes every answer of
-every decision, a test plan; `--cover` prints that set alone.
-
-```
-flow.swim: 2 scenarios
-
-Scenario 1: OK?: no, OK?: yes
-  Customer: Submit
-  Manager: OK? → no
-  Customer: Revise
-  Manager: OK? (2nd time) → yes
-  Manager: Paid
-
-Scenario 2: OK?: yes
-  Customer: Submit
-  Manager: OK? → yes
-  Manager: Paid
-
-Scenario 1 takes every answer.
-```
-
-What a scenario is, so that it can be checked by hand:
-
-- It begins at one start (a step `(Name)`; in a diagram without one, at each step that
-  nothing leads to; where every step is led to, at the first one written). Two starts
-  give the scenarios of the first, then those of the second.
-- At a decision it takes one arrow out: one answer. Every other step, a fork bar among
-  them, sends the work on along all its arrows: parallel work.
-- A **way back** is an arrow that returns to a step on the way to it (in a loop with
-  one way in: to a step that every way to the arrow passes). It is taken at most once in
-  each pass of the loops around it: a loop is gone around once, a loop inside another
-  once in each pass of the outer one. Loops that cross (two ways back into one step from
-  two branches) are passed as one: each way back at most once, in any order, until the
-  work leaves them all. The second time, a decision does not take an
-  answer that could lead to an end but now leads only around the loop again.
-- A step is done once in each pass, however many parts of parallel work reach it; a
-  decision reached by two parts answers once.
-- It ends when no part has a way on. Lines without a head (`---`) are no ways; a
-  two-way arrow runs from its first step to its second.
-- Two arrows of one decision with the same answer to different steps are two ways
-  (the check notes them, `repeated-answer`); a title then names the step each leads
-  to, `Ok?: yes (to Notify)` (DD-109).
-
-Every scenario is finite, but their number grows as a power of the number of decisions
-in a row. The list stops at 1,000 scenarios and says so; the covering set is found
-without the list, and the work of each is bounded too (DD-073). `--locale ja` writes
-the generated words in Japanese ([Languages](#languages)); the names are the diagram's. `--json` prints for each
-diagram `file` (and `line`, the block's first line, in Markdown), `scenarios`, `cover`,
-`complete`, and `coverComplete`; each scenario has `start`, `answers` (each a
-`decision` and a `label`, both as in the diagram, `to`, and `step`, where the decision
-stands in `steps`), and `steps` (each an `id`, `ALIAS:Name`, and its `branch`). An
-error is `{ file, line, column, error }`. The command exits with 1 when a diagram does
-not parse, and 2 on wrong usage or a file that cannot be read, as `check` does.
-
-In code, `listScenarios(parse(source), { maxScenarios, maxWork })` returns the same
-listing, and `scenarioText(parseResult, listing, { locale, cover, numbered })` the text,
-where a step across lanes is named with all its lanes (`Sales + Legal: Review`).
-
-### Policy checks
-
-A diagram that people approve can carry guarantees that a program checks: "every way to
-*Deploy* passes the release approval's *yes*". The rules are data beside the diagram,
-not part of it (DD-089): a JSON file that says which steps are gates, which are
-high-risk, and which lanes are people, by the lanes' aliases and the steps as written in
-the diagram (`ALIAS: Name`; the shape markers may be left out). `suiren policy
-flow.policy.json flow.swim` prints for each rule whether it holds, and for one that is
-violated a way that breaks it, step by step with the lanes; it exits with 1 when a rule
-is violated, so a hotfix arrow that skips the approval fails in CI.
-
-These are the rules of `examples/ai/ai-assisted-development.swim`
-(`ai-assisted-development.policy.json` beside it):
-
-```json
-{
-  "rules": [
-    {
-      "name": "Every way to the deployment passes the release approval's yes",
-      "kind": "must-pass",
-      "to": { "steps": ["CI: Deploy"] },
-      "pass": { "steps": [{ "step": "RM: <Approve the release?>", "answer": "yes" }] }
-    },
-    {
-      "name": "Nothing is implemented before the plan is approved",
-      "kind": "must-pass",
-      "to": { "steps": ["AI: Implement with tests"] },
-      "pass": { "steps": [{ "step": "PO: <Plan approved?>", "answer": "yes" }] }
-    }
-  ]
-}
-```
-
-With a hotfix arrow added to the diagram,
-`AI: Implement with tests --hotfix--> CI: Deploy`, the first rule breaks:
-
-```
-flow.swim: 1 violated of 2 rules
-  violated: Every way to the deployment passes the release approval's yes
-    a way that does not pass:
-      Product owner: Issue written
-      AI coding agent: Draft the plan as a swimlane
-      AI coding agent: Check the diagram
-      Product owner: Plan approved? → yes
-      AI coding agent: Implement with tests → hotfix
-      CI: Deploy
-  holds: Nothing is implemented before the plan is approved
-```
-
-Two kinds of rules:
-
-- **`must-pass`**: every way from a start to a step of `to` passes a step of `pass`, or
-  takes an answer of `pass` (`{ "step": ..., "answer": "yes" }`: the decision's arrow
-  with that label). A way follows arrows with a head, as the scenarios do; parallel
-  parts are ways of their own, so a gate in one part does not cover another (put it
-  after the join). The ways begin at every start, at every step that nothing leads to
-  (a loose step too: a hotfix written as a new start is a way), and where there is
-  neither at the first step. With `from` they begin at its steps instead, along the
-  answer where one is given, and a way that comes back to a step of `from` ends there:
-  "every operation the gateway rates high passes a person's approval" is
-  `"from": { "steps": [{ "step": "GW: <Risk?>", "answer": "high" }] }`, and an
-  operation chosen again after a refusal is another one. A violation gives one shortest
-  way that does not pass.
-- **`branch-to`**: every decision among `decisions` has an arrow to a step of `to`:
-  "every decision of the agent has a way to a person" is
-  `{ "kind": "branch-to", "decisions": { "lanes": ["AG"] }, "to": { "lanes": ["U", "HA"] } }`.
-  A violation names the decisions without one.
-
-A set of steps (`to`, `pass`, `from`, `decisions`) has `steps`, `lanes` (every step of
-each), or both. A step across lanes is named with all its lanes, in any order
-(`S+L: Review` or `L+S: Review`); `L: Review` alone is an error, as in the diagram. It
-is a step of every lane it covers: `lanes: ["L"]` holds it, and the results name it with
-all its lanes. A rule may have a `name`; without one it is "rule 1", "rule 2", ...
-
-A rule that names something the diagram does not have is an error, never a rule that
-holds, so that renaming a step cannot switch a gate off: an unknown lane or step, a step
-without its lane, a lane without steps, an answer the decision does not have, an answer
-of a step that is no decision or outside `pass` and `from`, `decisions` without a
-decision, a rule of an unknown kind, a missing or unknown field. Every problem is told,
-each with its rule:
-
-```
-flow.swim: rule "Every way to the deployment passes the release approval's yes", to: no step "Deploy" in lane CI (CI)
-```
-
-Markdown files are checked block by block and `-` reads standard input, as for
-`scenarios`. A document often has more than one diagram, so the names decide which
-rules apply where (DD-103): of all the diagrams of the command (every block of every
-file given), a rule applies to those that have every lane it names, in `lanes` and as
-the lane of a step. A diagram that no rule applies to says `no rule applies`. A rule
-that no diagram has all the lanes of is an error, told for the diagrams that have the
-most of them, so a misspelt alias is still caught; and in a diagram that a rule applies
-to, a step it does not have is an error as above. `--locale ja` writes the generated
-words in Japanese ([Languages](#languages)). `--json` prints for each diagram `file` (and `line` in Markdown) and
-`results` (`[]` where no rule applies), each with `rule` (its number in the rules file,
-from 1), `name`, `kind`,
-`status` (`holds`, `violated`, or `unchecked`), and for a violation `way` (step IDs,
-`ALIAS:Name`) with `labels` (of its arrows), or `decisions`; an error is
-`{ file, line, column, error }`, or `{ file, error }` for the rules. The command exits
-with 0 when every rule holds, 1 when one is violated or unchecked or an input is wrong
-(a rules file that is not JSON or not well formed stops it before the diagrams), and 2
-on wrong usage or a file that cannot be read. The work is bounded (DD-073): the rules that a limit leaves are
-`unchecked`, never holding.
-
-In code, `checkPolicy(parse(source), rules, { maxWork, rules: [1, 3] })` returns the
-results (of the rules given by number, or of all) and throws
-a `PolicyError` (with `problems`) for rules that are wrong; `readPolicy(value)` checks
-the form of rules alone, and `policyText(parseResult, results, { locale })` gives the
-text.
 
 ### Differences between versions
 
@@ -571,7 +431,25 @@ step) says what was added, removed, and changed. Lanes are compared by alias, an
 lane whose alias alone changed (a rename of the alias, which the drawing does not show)
 by its name, where one lane on each side has that name (DD-104); steps are compared by
 lane and name, and arrows by their steps, label, and kind: a **renamed step**, or an
-arrow with another label, is one removed and one added. Changes of the title, the phases
+arrow with another label, is one removed and one added.
+
+Where both versions have [ids](#ids-of-steps), a step of the same id is the same step
+(DD-130). Renamed or put into another lane, or both, it is **one changed step**, and an
+arrow that only follows it is no change:
+
+```
+2 changes: 2 steps changed.
+flow.new.swim:12:55: changed step RC: Diagnose the fault (name: Diagnose → Diagnose the fault)
+flow.new.swim:17:13: changed step PW: Order the part (lane: PU → PW)
+```
+
+It is drawn once, with its new name in its new lane and the badge **~**; the name before
+is in the words, in the data (`oldName`; the lanes before and now are `oldLanes` and `lanes`), and in
+the accessible text. An id given by hand to another step makes that one the same step,
+and so do ids taken away and counted again after a step came between: write ids once, and keep
+them. Steps that no id matches are compared by lane and name.
+
+Changes of the title, the phases
 (and of the phase a step is in), the groups of lanes, the legend, the first line, and
 the alias of a lane are told in the summary and not drawn as changes. Without a difference the drawing is the new version's,
 byte for byte.
@@ -593,7 +471,8 @@ purchase-approval.new.swim:11:24: added step F: Second approval?
 `--json` prints the changes as data instead of the drawing: `old` and `new` (the
 names of the inputs), `same` (no lane, step, or arrow changed), `lanes`, `steps`, and
 `arrows`, each with its `change` (`added`, `removed`, `changed`) and `place`
-(`version`, `line`, `column`), and `other` (`topic`, `change`, and `name`, `old`,
+(`version`, `line`, `column`), for a changed step also `aspects` (`name`, `shape`, `lanes`, `note`,
+`link`, `mark`), and `other` (`topic`, `change`, and `name`, `old`,
 `new` where they apply). One input may be `-`, for a version from git:
 `git show HEAD~1:flow.swim | suiren diff - flow.swim > changes.svg`. The command exits
 with 0 whether or not there are differences, 1 when an input does not parse (with the
@@ -605,6 +484,41 @@ In code, `diffDiagrams(oldSource, newSource)` gives the difference as data,
 `renderDiff(oldSource, newSource, options)` the SVG, and
 `unitedDiagram(oldSource, newSource)` the parse result that is drawn: the new version
 with the removed parts where they stood, each part that differs with its `change`.
+
+### Ids of steps
+
+A step is its lane and its name, so a renamed step is a new one to `suiren diff`. In a text with a line
+`ids`, a step can have a number that stays, `S@5: Receive`, and `@5` alone stands for it
+([DSL.md](DSL.md#ids-of-steps), DD-130). `suiren ids` writes such a text from one with
+names, and back:
+
+```sh
+suiren ids flow.swim                  # prints the text, with an id beside every name
+suiren ids --short --write flow.swim  # the name at a step's first place, @5 at the others
+suiren ids --long --write flow.swim   # the id and the name at every place
+suiren ids --remove --write flow.swim # names only again
+suiren ids --remove --check *.swim    # exit 1 if a file has ids
+```
+
+- Only the references to steps and the `ids` line change. Comments, blank lines, line ends,
+  spacing, and the order of the lines stay, and there and back gives the same characters.
+  So `--short` keeps the name where a place writes the step in another way than its first
+  one (without its lane, or without its shape).
+- New numbers go on from the highest one given, which the line `ids 21` keeps. A step that
+  has a number keeps it. `--remove` drops the numbers and says how many; `--add` after it
+  counts from 1.
+- In a Markdown file every swimlane block is turned in its place. An error in one
+  file or block of the run writes no file at all (exit 1; DD-123), and `--check` still
+  tells which of the others are in another form.
+- `suiren check` notes the steps that have no id yet, and a number on the `ids` line that is
+  behind ([Checking diagrams](#checking-diagrams)).
+- One file is printed; several take `--write` or `--check`.
+- The drawing is the same with and without ids.
+
+Keep a file in names, or in the long form, where people read it: the short one needs a look at
+another line for every number. In code, `writeIds(source, form)` gives the text, the
+same one where it is in that form already; `form` is `"add"`, `"short"`, `"long"`, or
+`"remove"`.
 
 ## Diagrams in Markdown
 
@@ -641,7 +555,7 @@ lines together, with nothing else between the markers: where they stand in diffe
 items or quotes and putting them together would change how the lines after them are read,
 or where a text or another picture stands between them, the command leaves the region as
 it is, says so with its lines and what to do, and exits with 1 (also with `--check`).
-Nothing outside the regions is ever changed.
+Nothing else in the document changes, except line ends of mixed kinds.
 
 A block is found where a Markdown reader finds it (DD-107): also in a quote (`> `), in a
 list item at any depth (`- `, `10. `, nested), and in their mixes, and the link goes
@@ -653,7 +567,7 @@ block with a tab after a `>` that does not open its line (readers count its colu
 differently), or one right after a link reference definition and a line of HTML (some
 readers have it inside the HTML; a blank line before it helps), are errors with their places, in the command, the check, and the editor;
 they are never skipped. Two blocks of one name, which would write one image, are refused
-as well, in one document or in two whose images would be one file (two of one folder,
+as well, also where the names differ only in case (`A` and `a`), in one document or in two whose images would be one file (two of one folder,
 or `x/a.md y/a.md --dir ../img`), also under `--watch`: the command names both places and
 what to do (a name of its own for one of them, or another folder), writes no document at
 all, and exits with 1, as for any document that is not in order (also with `--check`).
@@ -680,6 +594,75 @@ workflow that commits updated diagrams on every push.
 
 Links between diagrams (`link` lines) cannot be clicked where GitHub shows the SVG as
 an image: add text links to the related diagrams next to it.
+
+### Where a block is drawn, and what to rely on
+
+"Refused" means that `suiren markdown` prints the place and the reason, writes nothing,
+and exits with 1, also with `--check`. "Left" means that the text stays as it is, and "error"
+that a message stands above the source. The page is what `renderMarkdown` gives; it leaves
+a block without a word, and `findSwimlaneBlocks` tells the reason of a refusal (`problem`).
+
+| Where the block stands | `suiren markdown` | In a page | What the command says |
+|---|---|---|---|
+| At the top, indented by 3 spaces at most, blank lines around it or not | drawn | drawn | |
+| In a list item at any depth, also below the item's text | drawn | drawn | |
+| In a quote, or a quote in a quote | drawn | drawn | |
+| In a quote in a list item, or a list item in a quote | drawn | drawn | |
+| Between HTML tags (`<details>`, `<td>`), after a blank line | drawn | drawn | |
+| Between HTML tags, without a blank line before it | refused | left | "it stands in an HTML block" |
+| In an HTML comment or a `<script>` | left | left | |
+| Indented by 4 spaces or more after a blank line: code | left | left | |
+| Indented by 4 spaces or more right below text | refused | left | "it goes on with the paragraph above it" |
+| In a list item numbered other than 1, right below text | refused | left | "cannot interrupt the paragraph above it" |
+| In another code block (a longer fence, or one of tildes) | left | left | |
+| In a cell of a table written with bars | left | left | |
+| In front matter (from a first line `---` to the next line `---` or `...`) | left | left | |
+| With a first word other than `swimlane` (`Swimlane`, `swim`, `swimlane{a=b}`) | left | left | |
+| With a backtick after a fence of backticks | refused | left | "may hold no backtick" |
+| With a tab in the indentation that goes on with a list item | refused | error | "A tab in the indentation" |
+| Without a closing fence | refused | drawn | "has no closing fence" |
+| Two blocks of one name | refused | drawn | "both would be written to one image" |
+| With an error in the diagram | refused | error | the error, with its line and column |
+
+The markdown-it and remark plugins draw what their host reads as a code block, so they
+also draw a block with such a tab, and one in HTML where the host shows HTML as text.
+
+Front matter begins on the document's first line, so a document that opens with a rule
+`---` and has another line `---` or `...` later loses the blocks between them: write that
+rule as `***`. The markdown-it plugin leaves a block there as the code its host shows. The
+remark plugin does so where it has the file's text, which `process` gives it; given a tree
+alone it cannot know, and draws every block that its parser found.
+
+Names that differ only in case (`A` and `a`) are one name to `suiren markdown`, since some
+file systems keep one file for both; in a page they are two. `suiren check` tells every
+block that `suiren markdown` refuses, but looks at each document by itself: two documents
+that would write one image are told by `suiren markdown` alone.
+
+What you can rely on in the images and links:
+
+- The image is `NAME.svg` in the folder of `--dir`. A name has Latin letters, digits, `_`,
+  and `-`, and begins with a letter or a digit; any other word counts as no name. The
+  number of an unnamed block is its place among the unnamed ones, so it changes when one
+  is added above: give names.
+- The link is three lines: `<!-- suiren:begin NAME -->`, `![TEXT](FOLDER/NAME.svg)`, and
+  `<!-- suiren:end -->`. The text is the title, else the first comment, else the name; marks of Markdown in it are
+  escaped, so a reader sees it as written.
+- A second run changes nothing. A document that mixes kinds of line ends is written with
+  one.
+- When a block is deleted, its three lines and its image stay; so does the old image of a
+  renamed block. Delete them by hand.
+
+In a page, a diagram is a `<div class="suiren-diagram-block">` around a
+`<div class="suiren-scroll">`, with the ids `suiren-NAME-box` (the box) and `suiren-NAME`
+(the drawing), and a later block whose name is already used in the page has `NAME-2`,
+`NAME-3`, ... in its ids. An error is a
+`<p class="suiren-error">` with the source below it. `renderMarkdown` writes line feeds as
+line ends when it draws.
+
+What may change between versions: the drawing itself (sizes, positions, the elements
+inside the SVG), inline styles, ids and classes that this guide does not name, and the
+words of the messages. After an update `--check` may therefore call images out of date:
+run the command once.
 
 ### Pages that accept HTML
 
@@ -738,8 +721,7 @@ the editor inside a diagram.
 
 suiren writes for a person in English (the default) or Japanese. The option `locale`
 (`"en"` or `"ja"`), the command line's `--locale ja` (taken by a render and by `markdown`,
-`check`, `scenarios`, `policy`, and `diff`), and in VS Code its display language choose
-the language of (DD-106):
+`check`, and `diff`), and in VS Code its display language choose the language of (DD-106):
 
 - **The drawing's generated text**: the accessible name and description, the steps'
   descriptions, and the legend and accessible text of a difference; the locale is also
@@ -753,9 +735,7 @@ the language of (DD-106):
   `checkDiagram(source, { locale: "ja" })`, `checkFixes(source, finding, { locale: "ja" })`.
 - **Markdown**: the problems of blocks that Markdown reads otherwise or that have no
   closing fence, `findSwimlaneBlocks(markdown, { locale })`.
-- **Scenarios, policy, and differences**: the generated words of `scenarioText()`, of
-  `policyText()`, and of the summary (`diffText()`), and the problems of rules:
-  `readPolicy(value, { locale })` and `checkPolicy(..., { locale })`.
+- **Differences**: the generated words of the summary (`diffText()`).
 
 ```
 flow.swim:2:1: 警告：レーン B（「空」）にステップがありません
@@ -765,9 +745,10 @@ flow.swim: 警告 1 件、備考 0 件
 Names and code from the diagram stay as written. With `--json`, `message` and the fixes'
 `title` follow the locale too, being text for a person; `severity`, `kind`, and the keys
 do not, so a program reads the same report in either language. English is the default
-and its words do not change. The help, usage errors, and the lines about files (`wrote`,
-`unchanged`, `out of date`) stay English. The VS Code extension shows its problems, quick
-fixes, preview errors, scenarios, and its own commands, settings, and notices in Japanese
+and its words do not change. The help, usage errors, the lines about files (`wrote`,
+`unchanged`, `out of date`), and layout errors (a diagram over its `limits`) stay English;
+the `details` of a layout error name the limit, for a text of your own. The VS Code extension shows its problems, quick
+fixes, preview errors, and its own commands, settings, and notices in Japanese
 when VS Code's display language is (DD-111).
 
 ## VS Code
@@ -784,12 +765,15 @@ editor. Build it with
 `npm run vscode` and install the `.vsix`, or install the `.vsix` attached to a
 [release](https://github.com/uminekokenimu/suiren/releases).
 
-Two commands of the extension do what two of the command line's do for the open `.swim`
-file: **Suiren: Show Scenarios** shows the text of `suiren scenarios` beside the editor,
-and **Suiren: Show Changes Since the Last Commit** draws `suiren diff` between the file's
-version in git HEAD (read through VS Code's Git) and the text in the editor (DD-100).
+**Suiren: Show Changes Since the Last Commit** draws `suiren diff` between the version of
+the open `.swim` file in git HEAD (read through VS Code's Git) and the text in the editor
+(DD-100).
 Go to Definition and Find All References work on steps and lanes, and the outline keeps
 what can be read while a line is half typed (DD-112).
+
+In a text with [ids of steps](#ids-of-steps), pointing at `@5` shows the step's name, lane, and
+shape, typing `@` offers the ids with their names, Go to Definition leads from an id to the
+name, and Find All References lists the ids with the names (DD-130).
 
 ## Command line
 
@@ -817,7 +801,7 @@ anything is written, and a run that fails writes nothing:
   to write are refused too, each in one line, never with a stack trace.
 - A diagram with an error stops the run: `suiren a.swim bad.swim` writes neither SVG;
   `suiren markdown a.md b.md` with a broken block in `b.md` writes no image and no
-  document. `--check` still compares every output and names those out of date.
+  document; `suiren ids --write` writes no file. `--check` still compares every output and names those out of date.
 - What is written goes into place whole: each file is written beside its place under a
   temporary name (`.suiren-<process>-<n>.tmp`; a name that is taken is passed over, and
   the file that has it is left alone), and only when all are written are they
@@ -839,7 +823,7 @@ The exit status is the same for every command:
 | Status | Meaning |
 |--------|---------|
 | `0` | Success (`diff` with or without changes) |
-| `1` | A problem found in what was read: an error in a diagram, a warning of `check` (with `--strict`, also a note), a rule violated or unchecked, an output out of date under `--check`, two blocks that would write one image |
+| `1` | A problem found in what was read: an error in a diagram, a warning of `check` (with `--strict`, also a note), an output out of date under `--check`, two blocks that would write one image |
 | `2` | The command could not do what it was asked: wrong usage, an input that is not there, is a folder, cannot be read, or is not UTF-8 text, and an output that cannot be written (nothing is drawn, checked, or written) |
 
 Text in another encoding is `2`, not `1` and not a status of its own: the command never
@@ -862,9 +846,8 @@ suiren <file.swim>... [options]          render each file to SVG
 suiren - [options]                       render standard input to standard output
 suiren markdown <file.md>... [options]   render the swimlane blocks of Markdown files
 suiren check <file.swim|file.md>...      look for likely mistakes
-suiren scenarios <file.swim|file.md>...  list the scenarios and a set that takes every answer
-suiren policy <rules.json> <file.swim|file.md>...  check rules kept beside the diagrams
 suiren diff <old.swim> <new.swim>        draw what changed between two versions
+suiren ids <file.swim|file.md>...        give the steps ids, in the text only, and take them away
 suiren guide                             print the guide for writing diagrams (docs/llms.txt)
 ```
 
@@ -872,13 +855,14 @@ suiren guide                             print the guide for writing diagrams (d
 |------|---------|
 | `--out`, `-o` | The output file (one input) or folder (several); `-` is standard output, for one drawing (DD-115) |
 | `--dir` | Markdown: the image folder next to the Markdown file (default `diagrams`), relative to each document; an absolute one is refused |
-| `--check` | Write nothing; exit 1 if an output is missing or out of date |
+| `--check` | Write nothing; exit 1 if an output is missing or out of date; `ids`: if a file is not in the form asked for |
 | `--strict` | `check`: exit 1 on notes too, not only on warnings |
-| `--json` | `check`: print the findings and their fixes as JSON; `scenarios`: the scenarios; `policy`: the results; `diff`: the changes, instead of the drawing |
-| `--cover` | `scenarios`: only the small set of scenarios that takes every answer |
+| `--json` | `check`: print the findings and their fixes as JSON; `diff`: the changes, instead of the drawing |
+| `--lane-swap` | `check`: also note the swap of two neighbouring lanes that leaves the fewest crossings; see [The order of the lanes](#the-order-of-the-lanes) |
+| `--add`, `--short`, `--long`, `--remove` | `ids`: the form of the text; one of them, `--add` without any |
+| `--write` | `ids`: write the text back to its file instead of printing it |
 | `--watch`, `-w` | Run again whenever an input file changes |
 | `--theme` | `light`, `dark`, or `auto` (the default) |
-| `--classic` | The earlier colored look |
 | `--mode` | `document`, `screen`, or `overview` |
 | `--horizontal` | Lanes as rows |
 | `--numbered` | Number the steps |
