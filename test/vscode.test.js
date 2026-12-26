@@ -70,18 +70,17 @@ describe("VS Code extension: manifest (DD-052, DD-053)", () => {
   it("contributes preview commands with a button, keys, and settings", () => {
     const c = manifest.contributes;
     const zoom = ["suiren.preview.zoomIn", "suiren.preview.zoomOut", "suiren.preview.resetZoom", "suiren.preview.zoomToFit", "suiren.preview.zoomToWidth"];
-    assert.deepStrictEqual(c.commands.map((x) => x.command), ["suiren.showPreview", "suiren.showPreviewToSide", "suiren.saveAsSvg", "suiren.saveAsPng", "suiren.showScenarios", "suiren.compareWithHead", ...zoom]);
+    assert.deepStrictEqual(c.commands.map((x) => x.command), ["suiren.showPreview", "suiren.showPreviewToSide", "suiren.saveAsSvg", "suiren.saveAsPng", "suiren.compareWithHead", ...zoom]);
     // Saving from a .swim editor or from its preview (DD-070)
     const saving = "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'";
     assert.deepStrictEqual(c.menus["editor/title"], [
       { command: "suiren.showPreviewToSide", when: "editorLangId == swimlane", group: "navigation" },
       { command: "suiren.saveAsSvg", when: saving, group: "suiren@1" },
       { command: "suiren.saveAsPng", when: saving, group: "suiren@2" },
-      // The scenarios and the changes since the last commit, from the same places (DD-100)
-      { command: "suiren.showScenarios", when: saving, group: "suiren@3" },
-      { command: "suiren.compareWithHead", when: saving, group: "suiren@4" },
+      // The changes since the last commit, from the same places (DD-100)
+      { command: "suiren.compareWithHead", when: saving, group: "suiren@3" },
     ]);
-    assert.ok(["suiren.saveAsSvg", "suiren.saveAsPng", "suiren.showScenarios", "suiren.compareWithHead"].every((command) => c.menus.commandPalette.some((m) => m.command === command && m.when === saving)));
+    assert.ok(["suiren.saveAsSvg", "suiren.saveAsPng", "suiren.compareWithHead"].every((command) => c.menus.commandPalette.some((m) => m.command === command && m.when === saving)));
     // Zoom keys only while the preview has focus, so VS Code's own zoom keeps them elsewhere (DD-056)
     const previewFocused = "activeWebviewPanelId == 'suiren.preview'";
     for (const k of c.keybindings) assert.strictEqual(k.when, k.command.startsWith("suiren.preview.") ? previewFocused : "editorLangId == swimlane", k.command);
@@ -572,7 +571,7 @@ describe("VS Code extension: its own texts in English and Japanese (DD-111)", ()
   const used = [...JSON.stringify(manifest).matchAll(/"%([^"%]+)%"/g)].map((m) => m[1]);
 
   it("names every text of the manifest by a key that both files of words have, and no other", () => {
-    assert.ok(used.length >= 28, `${used.length} keys`);
+    assert.ok(used.length >= 27, `${used.length} keys`);
     assert.deepStrictEqual(Object.keys(english).sort(), [...new Set(used)].sort());
     assert.deepStrictEqual(Object.keys(japanese).sort(), Object.keys(english).sort());
     // What a person reads is a key: the titles of commands and settings, their descriptions, and the extension's
@@ -619,7 +618,7 @@ describe("VS Code extension: completion, rename, and quick fixes (DD-070)", () =
     const { fake } = await start();
     const [swimlane, markdown] = fake.state.completionProviders;
     // While typing and after a lane's colon in .swim files; in Markdown on request
-    assert.deepStrictEqual([swimlane.selector, swimlane.triggerCharacters], [{ language: "swimlane" }, [":", "：", "+", "＋"]]);
+    assert.deepStrictEqual([swimlane.selector, swimlane.triggerCharacters], [{ language: "swimlane" }, [":", "：", "+", "＋", "@", "＠"]]);
     assert.deepStrictEqual([markdown.selector, markdown.triggerCharacters], [{ language: "markdown" }, []]);
     const doc = fake.open("/w/flow.swim", `${FLOW}S: Ship --> C`);
     const items = swimlane.provider.provideCompletionItems(doc, at(fake, 3, 13));
@@ -701,6 +700,8 @@ describe("VS Code extension: completion, rename, and quick fixes (DD-070)", () =
     // While a line is unfinished the others still lead somewhere
     fake.edit(doc, `${text}S: Bill --> `);
     assert.deepStrictEqual(where(definitions.provideDefinition(doc, at(fake, 3, 16))), ["/w/flow.swim", 3, 15, 3, 19]);
+    assert.deepStrictEqual(where(definitions.provideDefinition(doc, at(fake, 5, 4))), ["/w/flow.swim", 3, 15, 3, 19], "the line is read up to its arrow (DD-128)");
+    fake.edit(doc, `${text}S: Bill --> Q: x`);
     assert.strictEqual(definitions.provideDefinition(doc, at(fake, 5, 4)), undefined);
     // In a Markdown file, in a quoted block, with the columns of the document; outside the blocks nothing
     const md = "# Doc\n\n> ```swimlane\n> C = Customer\n> C: Pay --> C: Paid\n> C: Pay --> C: Done\n> ```\n";
@@ -709,6 +710,28 @@ describe("VS Code extension: completion, rename, and quick fixes (DD-070)", () =
     assert.deepStrictEqual(references.provideReferences(block, at(fake, 5, 5), { includeDeclaration: true }).map((l) => l.range.start.line), [4, 5]);
     assert.strictEqual(definitions.provideDefinition(block, at(fake, 0, 2)), undefined);
     assert.strictEqual(references.provideReferences(block, at(fake, 0, 2), { includeDeclaration: true }), undefined);
+  });
+
+  it("reads the ids of steps: a hover, the way to the name and back, completion, and the preview (DD-130)", async () => {
+    const { fake } = await start({ language: "en" });
+    const text = "ids 2\nS = Sales\nS@1: (Take *it*) --> S@2: Ship\n@2 --> @1\n";
+    const doc = fake.open("/w/ids.swim", text, { active: true });
+    const [{ selector, provider: hovers }] = fake.state.hoverProviders;
+    assert.deepStrictEqual(selector, [{ language: "swimlane" }, { language: "markdown" }]);
+    const hover = hovers.provideHover(doc, at(fake, 3, 8));
+    assert.strictEqual(hover.contents.value, "Take \\*it\\*\n\nlane S \\(Sales\\), start", "a name is text, not Markdown");
+    assert.deepStrictEqual([hover.range.start.line, hover.range.start.character, hover.range.end.character], [3, 7, 9]);
+    assert.strictEqual(hovers.provideHover(doc, at(fake, 3, 4)), undefined);
+    const [{ provider: definitions }] = fake.state.definitionProviders;
+    const [{ provider: references }] = fake.state.referenceProviders;
+    assert.deepStrictEqual({ ...definitions.provideDefinition(doc, at(fake, 3, 1)).range.start }, { line: 2, character: 26 });
+    assert.deepStrictEqual(references.provideReferences(doc, at(fake, 2, 27), { includeDeclaration: true }).map((l) => [l.range.start.line, l.range.start.character]), [[2, 26], [3, 0]]);
+    const typing = fake.open("/w/typing.swim", `${text}@1 --> @`);
+    const [item] = fake.state.completionProviders[0].provider.provideCompletionItems(typing, at(fake, 4, 8));
+    assert.deepStrictEqual([item.label, item.insertText, item.range.start.character, item.range.end.character], ["@1 Take *it*", "@1", 7, 8]);
+    await fake.vscode.commands.executeCommand("suiren.showPreviewToSide", doc.uri);
+    const { message: update } = await fake.state.panels[0].sent(isUpdate);
+    assert.deepStrictEqual(update.steps.lines[3], [{ id: "S:Ship", column: 0 }, { id: "S:Take *it*", column: 7 }]);
   });
 
   it("offers the check's fixes for this extension's problems, the likely one as preferred", async () => {
@@ -880,61 +903,10 @@ describe("VS Code extension: the render worker (DD-070)", () => {
   });
 });
 
-describe("VS Code extension: scenarios and the changes since the last commit (DD-100)", () => {
+describe("VS Code extension: the changes since the last commit (DD-100)", () => {
   const read = (file) => readFileSync(new URL(`../examples/diff/purchase-approval.${file}.swim`, import.meta.url), "utf8");
   const OLD = read("old");
   const NEW = read("new");
-
-  /** What `suiren scenarios` prints for a text, with the file's name in front */
-  async function cliScenarios(text, name, locale = "en") {
-    const { run } = await import("../dist/cli.js");
-    const out = [];
-    run(["scenarios", "-", "--locale", locale], { out: (l) => out.push(l), err: (l) => out.push(l), write: () => {}, stdin: () => text }, "9.9.9");
-    return `${out.join("\n").replace(/^<stdin>/, name)}\n`;
-  }
-
-  /** The editors of scenarios that the extension opened */
-  const scenarioEditors = (fake) => fake.state.visibleTextEditors.filter((e) => e.document.uri.scheme === "suiren-scenarios");
-
-  it("lists the scenarios beside the editor as `suiren scenarios` prints them, and follows the edits", async () => {
-    const { fake } = await start();
-    const doc = fake.open("/w/flows/purchase.swim", NEW, { active: true });
-    await fake.vscode.commands.executeCommand("suiren.showScenarios");
-    const [editor] = scenarioEditors(fake);
-    assert.ok(editor, "a document of the scenarios should be shown");
-    assert.strictEqual(editor.viewColumn, -2, "beside the editor");
-    assert.strictEqual(editor.document.languageId, "plaintext");
-    assert.strictEqual(editor.document.uri.path, "/w/flows/purchase.swim (scenarios)");
-    assert.strictEqual(editor.document.getText(), await cliScenarios(NEW, "purchase.swim"));
-    assert.match(editor.document.getText(), /^purchase\.swim: 3 scenarios\n[^]*Scenarios 1, 2, and 3 take every answer of every decision\.\n$/);
-    // An edit reads the list again; an error says where it is, as the command line does
-    const before = await cliScenarios(OLD, "purchase.swim");
-    fake.edit(doc, OLD);
-    await fake.until(() => editor.document.getText() === before);
-    fake.edit(doc, "A = One\nQ: x\n");
-    await fake.until(() => editor.document.getText() === "purchase.swim:2:1: Undefined lane alias 'Q' in node 'Q: x'\n");
-    // The command again shows the same document, read again
-    doc.text = NEW;
-    const reads = editor.document.reads;
-    await fake.vscode.commands.executeCommand("suiren.showScenarios", doc.uri);
-    await fake.until(() => editor.document.reads > reads);
-    assert.strictEqual(editor.document.getText(), await cliScenarios(NEW, "purchase.swim"));
-    assert.strictEqual(fake.state.documents.filter((d) => d.uri.scheme === "suiren-scenarios").length, 1);
-    assert.strictEqual(scenarioEditors(fake).at(-1).document, editor.document);
-    // Another kind of file has no scenarios
-    fake.open("/w/notes.md", DOC, { active: true });
-    await fake.vscode.commands.executeCommand("suiren.showScenarios");
-    assert.strictEqual(fake.state.messages.at(-1), "Suiren: open a .swim file to list its scenarios");
-  });
-
-  it("lists the scenarios in Japanese when VS Code speaks Japanese", async () => {
-    const { fake } = await start({ language: "ja" });
-    fake.open("/w/purchase.swim", NEW, { active: true });
-    await fake.vscode.commands.executeCommand("suiren.showScenarios");
-    const text = scenarioEditors(fake)[0].document.getText();
-    assert.strictEqual(text, await cliScenarios(NEW, "purchase.swim", "ja"));
-    assert.match(text, /^purchase\.swim: シナリオ 3 件\n/);
-  });
 
   /**
    * A fake of VS Code's Git extension (its API version 1): one repository

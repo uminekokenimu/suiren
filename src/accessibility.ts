@@ -8,77 +8,8 @@
  * Text is English by default; `locale: "ja"` writes it in Japanese.
  */
 
-import type { Change, LayoutResult, PositionedEdge, PositionedNode } from "./types.js";
-import { localeError } from "./options.js";
-
-/** Language of the generated text. */
-export type Locale = "en" | "ja";
-
-/** Generated wording in one language. */
-interface Wording {
-  readonly title: string;
-  /** A name from the diagram where it stands in a sentence: as it is in English, in 「」 in Japanese (DD-120) */
-  readonly name: (name: string) => string;
-  /** The lanes in their order, those of a group together under its name (DD-076), the steps, the arrows, and the phases */
-  readonly summary: (lanes: readonly LaneEntry[], steps: number, arrows: number, phases: readonly string[]) => string;
-  /** Kinds of steps, announced in place of a generic role */
-  readonly kind: {
-    readonly normal: string;
-    readonly decision: string;
-    readonly start: string;
-    readonly end: string;
-    readonly fork: string;
-    readonly join: string;
-    readonly bar: string;
-    readonly subprocess: string;
-    readonly datastore: string;
-    readonly document: string;
-    readonly timer: string;
-    readonly message: string;
-  };
-  /** A step's lane, with the lane's group if it has one (DD-076) */
-  readonly lane: (name: string, group?: string) => string;
-  /** The lanes a step across lanes covers, in their order */
-  readonly lanes: (names: readonly string[]) => string;
-  /** The phase of a step (DD-075) */
-  readonly phase: (name: string) => string;
-  /** The number of a step in a numbered diagram (DD-079), its first sentence */
-  readonly number: (n: number) => string;
-  /** A neighbor named with its number (DD-079) */
-  readonly numbered: (n: number, name: string) => string;
-  /** A step's note (DD-078): its paragraphs */
-  readonly note: (paragraphs: readonly string[]) => string;
-  /** A marked step (DD-080) */
-  readonly marked: string;
-  readonly from: (names: string) => string;
-  readonly to: (names: string) => string;
-  readonly first: string;
-  readonly last: string;
-  /** An arrow's label with the step it leads to */
-  readonly labeled: (name: string, label: string) => string;
-  /** An arrow's label with the step it comes from (DD-120: from which step, by which answer) */
-  readonly labeledFrom: (name: string, label: string) => string;
-  /** A loop-back arrow (DD-014) to an earlier step */
-  readonly backTo: (name: string) => string;
-  /** A loop-back arrow (DD-014) from a later step */
-  readonly backFrom: (name: string) => string;
-  readonly more: (count: number) => string;
-  /** Between the names in a list */
-  readonly separator: string;
-  /** Between the sentences of a description */
-  readonly sentences: string;
-  readonly path: (before: number, after: number) => string;
-  /** The words of the legend of a difference (DD-090) */
-  readonly change: Readonly<Record<Change, string>>;
-  /** The first sentence of the description of a step of a difference (DD-090) */
-  readonly stepChange: Readonly<Record<Change, string>>;
-  /** A neighbor reached by an added or a removed arrow (DD-090) */
-  readonly arrowChange: (name: string, change: Change) => string;
-  /** The accessible name of the drawing of a difference (DD-090) */
-  readonly changesTitle: (title: string) => string;
-  /** One sentence for a kind of change: how many lanes and steps, with their names, and how many arrows */
-  readonly changes: (change: Change, lanes: readonly string[], steps: readonly string[], arrows: number, more: (count: number) => string) => string;
-}
+import type { Change, LayoutResult, Locale, PositionedEdge, PositionedNode } from "./types.js";
+import { inLanguage } from "./options.js";
 
 /** Lanes in the summary: a lane alone, or the lanes of a group together (DD-076) */
 interface LaneEntry {
@@ -101,12 +32,15 @@ function closed(text: string, stop: string): string {
   return /[.!?。！？]$/.test(text) ? text : `${text}${stop}`;
 }
 
-const EN: Wording = {
+/** Generated wording in one language. */
+const EN = {
   title: "Swimlane diagram",
-  name: (name) => name,
+  /** A name from the diagram where it stands in a sentence: as it is in English, in 「」 in Japanese (DD-120) */
+  name: (name: string) => name,
   // Short sentences, names apart by semicolons: names hold commas, "and" and
   // parentheses, and a screen reader pauses at a semicolon (DD-045)
-  summary: (lanes, steps, arrows, phases) => {
+  /** The lanes in their order, those of a group together under its name (DD-076), the steps, the arrows, and the phases */
+  summary: (lanes: readonly LaneEntry[], steps: number, arrows: number, phases: readonly string[]) => {
     const all = lanes.flatMap((e) => e.lanes);
     return [
       all.length > 0 ? closed(`Swimlane diagram with ${plural(all.length, "lane")}: ${all.join("; ")}`, ".") : "Swimlane diagram with 0 lanes.",
@@ -115,6 +49,7 @@ const EN: Wording = {
       `${plural(steps, "step")} and ${plural(arrows, "connection")}.`,
     ].join(" ");
   },
+  /** Kinds of steps, announced in place of a generic role */
   kind: {
     normal: "step",
     decision: "decision",
@@ -129,34 +64,52 @@ const EN: Wording = {
     timer: "timer",
     message: "message",
   },
-  lane: (name, group) => closed(`Lane: ${name}`, ".") + (group === undefined ? "" : ` ${closed(`Group: ${group}`, ".")}`),
-  lanes: (names) => closed(`Across ${names.length} lanes: ${names.join("; ")}`, "."),
-  phase: (name) => closed(`Phase: ${name}`, "."),
-  number: (n) => `Step ${n}.`,
-  numbered: (n, name) => `${n}. ${name}`,
-  note: (paragraphs) => `Note: ${paragraphs.map((p) => closed(p, ".")).join(" ")}`,
+  /** A step's lane, with the lane's group if it has one (DD-076) */
+  lane: (name: string, group?: string) => closed(`Lane: ${name}`, ".") + (group === undefined ? "" : ` ${closed(`Group: ${group}`, ".")}`),
+  lanes: (names: readonly string[]) => closed(`Across ${names.length} lanes: ${names.join("; ")}`, "."),
+  phase: (name: string) => closed(`Phase: ${name}`, "."),
+  /** The number of a step in a numbered diagram (DD-079), its first sentence */
+  number: (n: number) => `Step ${n}.`,
+  /** A neighbor named with its number (DD-079) */
+  numbered: (n: number, name: string) => `${n}. ${name}`,
+  /** A step's note (DD-078): its paragraphs */
+  note: (paragraphs: readonly string[]) => `Note: ${paragraphs.map((p) => closed(p, ".")).join(" ")}`,
   marked: "Emphasized.",
-  from: (names) => closed(`Comes from: ${names}`, "."),
-  to: (names) => closed(`Goes to: ${names}`, "."),
+  from: (names: string) => closed(`Comes from: ${names}`, "."),
+  to: (names: string) => closed(`Goes to: ${names}`, "."),
   first: "First step.",
   last: "Last step.",
   // The answer after the step, so that neither bracket stands in another
-  labeled: (name, label) => `${name} if ${label}`,
-  labeledFrom: (name, label) => `${name} answered ${label}`,
-  backTo: (name) => `back to ${name}`,
-  backFrom: (name) => `${name}, looping back`,
-  more: (count) => `and ${count} more`,
+  /** An arrow's label with the step it leads to */
+  labeled: (name: string, label: string) => `${name} if ${label}`,
+  /** An arrow's label with the step it comes from (DD-120: from which step, by which answer) */
+  labeledFrom: (name: string, label: string) => `${name} answered ${label}`,
+  /** A loop-back arrow (DD-014) to an earlier step */
+  backTo: (name: string) => `back to ${name}`,
+  /** A loop-back arrow (DD-014) from a later step */
+  backFrom: (name: string) => `${name}, looping back`,
+  more: (count: number) => `and ${count} more`,
+  /** Between the names in a list */
   separator: "; ",
+  /** Between the sentences of a description */
   sentences: " ",
   // A count of zero says nothing that the first or the last step does not say already
-  path: (before, after) =>
+  path: (before: number, after: number) =>
     before + after === 0 ? "" : `Its path: ${before > 0 && after > 0 ? `${plural(before, "step")} before, ${after} after` : before > 0 ? `${plural(before, "step")} before` : `${plural(after, "step")} after`}.`,
+  /** The words of the legend of a difference (DD-090) */
   change: { added: "added", removed: "removed", changed: "changed" },
+  /** The first sentence of the description of a step of a difference (DD-090) */
   stepChange: { added: "Added.", removed: "Removed.", changed: "Changed." },
-  arrowChange: (name, change) => `${name}, by ${change === "added" ? "an added" : "a removed"} arrow`,
-  changesTitle: (title) => `Changes to ${title}`,
+  oldName: (name: string) => closed(`Name before: ${name}`, "."),
+  /** A renamed step among the changed ones, with its name before (DD-130) */
+  renamed: (name: string, oldName: string) => `${name}, before: ${oldName}`,
+  /** A neighbor reached by an added or a removed arrow (DD-090) */
+  arrowChange: (name: string, change: Change) => `${name}, by ${change === "added" ? "an added" : "a removed"} arrow`,
+  /** The accessible name of the drawing of a difference (DD-090) */
+  changesTitle: (title: string) => `Changes to ${title}`,
   // One short sentence for each part, its names apart by semicolons
-  changes: (change, lanes, steps, arrows, more) => {
+  /** One sentence for a kind of change: how many lanes and steps, with their names (as {@link Wording.name} or {@link Wording.renamed} writes them), and how many arrows */
+  changes: (change: Change, lanes: readonly string[], steps: readonly string[], arrows: number, more: (count: number) => string) => {
     const verb = change === "added" ? "Added" : change === "removed" ? "Removed" : "Changed";
     return [
       ...(lanes.length > 0 ? [closed(`${verb} ${plural(lanes.length, "lane")}: ${nameList(lanes, "; ", more)}`, ".")] : []),
@@ -165,6 +118,8 @@ const EN: Wording = {
     ].join(" ");
   },
 };
+
+type Wording = typeof EN;
 
 const JA: Wording = {
   title: "スイムレーン図",
@@ -213,13 +168,14 @@ const JA: Wording = {
     before + after === 0 ? "" : `経路：${[before > 0 ? `前に ${before} ステップ` : "", after > 0 ? `後に ${after} ステップ` : ""].filter(Boolean).join("、")}。`,
   change: { added: "追加", removed: "削除", changed: "変更" },
   stepChange: { added: "追加。", removed: "削除。", changed: "変更。" },
+  oldName: (name) => `変更前の名前「${name}」。`,
+  renamed: (name, oldName) => `「${name}」、変更前は「${oldName}」`,
   arrowChange: (name, change) => `${name}（${change === "added" ? "追加" : "削除"}された矢印）`,
   changesTitle: (title) => `「${title}」の変更点`,
   changes: (change, lanes, steps, arrows, more) => {
-    const quoted = (names: readonly string[]): string[] => names.map((n) => `「${n}」`);
     const parts = [
-      ...(lanes.length > 0 ? [`${lanes.length} レーン（${nameList(quoted(lanes), "、", more)}）`] : []),
-      ...(steps.length > 0 ? [`${steps.length} ステップ（${nameList(quoted(steps), "、", more)}）`] : []),
+      ...(lanes.length > 0 ? [`${lanes.length} レーン（${nameList(lanes, "、", more)}）`] : []),
+      ...(steps.length > 0 ? [`${steps.length} ステップ（${nameList(steps, "、", more)}）`] : []),
       ...(arrows > 0 ? [`矢印 ${arrows} 本`] : []),
     ];
     return `${change === "added" ? "追加" : change === "removed" ? "削除" : "変更"}：${parts.join("、")}。`;
@@ -229,16 +185,9 @@ const JA: Wording = {
 /** Neighbors named in a description before the rest are only counted */
 const MAX_NAMED = 12;
 
-/**
- * Returns the wording for a locale.
- *
- * @param locale - Language, "en" or "ja"
- * @throws RangeError for other values
- */
+/** The wording for a language ({@link inLanguage}) */
 function wording(locale: Locale): Wording {
-  if (locale === "en") return EN;
-  if (locale === "ja") return JA;
-  throw localeError(locale);
+  return inLanguage(EN, JA, locale);
 }
 
 /**
@@ -277,8 +226,8 @@ export function describeDiagram(layoutResult: LayoutResult, locale: Locale = "en
   );
   // The drawing of a difference (DD-090) says what was added, removed, and changed
   const changes = (["added", "removed", "changed"] as const).flatMap((change) => {
-    const lanes = layoutResult.lanes.filter((l) => l.change === change).map((l) => l.displayName);
-    const steps = layoutResult.nodes.filter((n) => n.change === change).map((n) => n.label);
+    const lanes = layoutResult.lanes.filter((l) => l.change === change).map((l) => w.name(l.displayName));
+    const steps = layoutResult.nodes.filter((n) => n.change === change).map((n) => (n.oldName === undefined ? w.name(n.label) : w.renamed(n.label, n.oldName)));
     const arrows = layoutResult.edges.filter((e) => e.change === change).length;
     return lanes.length + steps.length + arrows === 0 ? [] : [w.changes(change, lanes, steps, arrows, w.more)];
   });
@@ -368,6 +317,7 @@ export function describeSteps(
     const alias = node.id.slice(0, node.id.indexOf(":"));
     const parts = [
       ...(node.change === undefined ? [] : [w.stepChange[node.change]]),
+      ...(node.oldName === undefined ? [] : [w.oldName(node.oldName)]),
       ...(node.number === undefined ? [] : [w.number(node.number)]),
       ...(node.marked ? [w.marked] : []),
       // A step across lanes names all the lanes it covers

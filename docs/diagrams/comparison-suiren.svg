@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-comparison-suiren" class="suiren-diagram suiren-theme-auto" width="1796" height="750" viewBox="0 0 1796 750" role="img" aria-labelledby="suiren-comparison-suiren-title suiren-comparison-suiren-desc">
+  <title id="suiren-comparison-suiren-title">IT incident management</title>
+  <desc id="suiren-comparison-suiren-desc">Swimlane diagram with 6 lanes: User; Service Desk; L2 Support; Development; Change Board; Operations. 16 steps and 20 connections.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #suiren-comparison-suiren .suiren-lane { fill: #0d1117; }
+      #suiren-comparison-suiren .suiren-lane-alt { fill: #0d1117; }
+      #suiren-comparison-suiren .suiren-lane-header { fill: #0d1117; }
+      #suiren-comparison-suiren .suiren-lane-title { fill: #f0f6fc; }
+      #suiren-comparison-suiren .suiren-separator { stroke: #3d444d; }
+      #suiren-comparison-suiren .suiren-node { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-comparison-suiren .suiren-decision { fill: #151b23; }
+      #suiren-comparison-suiren .suiren-start, #suiren-comparison-suiren .suiren-end { fill: #d1d9e0; }
+      #suiren-comparison-suiren .suiren-node-shadow { fill: #3d444d; }
+      #suiren-comparison-suiren .suiren-lane-tab { fill: #d1d9e0; }
+      #suiren-comparison-suiren .suiren-parallel { fill: #d1d9e0; }
+      #suiren-comparison-suiren .suiren-node-detail { stroke: #d1d9e0; }
+      #suiren-comparison-suiren .suiren-node-cap { fill: #151b23; }
+      #suiren-comparison-suiren .suiren-node-label, #suiren-comparison-suiren .suiren-edge-label { fill: #f0f6fc; }
+      #suiren-comparison-suiren .suiren-link .suiren-node-label { fill: #4493f8; }
+      #suiren-comparison-suiren .suiren-terminal-label, #suiren-comparison-suiren .suiren-link .suiren-terminal-label { fill: #0d1117; }
+      #suiren-comparison-suiren .suiren-terminal-ring { stroke: #0d1117; }
+      #suiren-comparison-suiren .suiren-link-icon { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-comparison-suiren .suiren-edge { stroke: #9198a1; }
+      #suiren-comparison-suiren .suiren-arrowhead { fill: #9198a1; }
+      #suiren-comparison-suiren .suiren-junctions line { stroke: #9198a1; }
+      #suiren-comparison-suiren .suiren-junctions circle { fill: #9198a1; }
+      #suiren-comparison-suiren .suiren-edge-label-bg { fill: #0d1117; stroke: #3d444d; }
+    }
+    @media (forced-colors: active) {
+      #suiren-comparison-suiren .suiren-lane { fill: Canvas; }
+      #suiren-comparison-suiren .suiren-lane-alt { fill: Canvas; }
+      #suiren-comparison-suiren .suiren-lane-header { fill: Canvas; }
+      #suiren-comparison-suiren .suiren-lane-title { fill: CanvasText; }
+      #suiren-comparison-suiren .suiren-separator { stroke: CanvasText; }
+      #suiren-comparison-suiren .suiren-node { fill: Canvas; stroke: CanvasText; }
+      #suiren-comparison-suiren .suiren-decision { fill: Canvas; }
+      #suiren-comparison-suiren .suiren-start, #suiren-comparison-suiren .suiren-end { fill: CanvasText; }
+      #suiren-comparison-suiren .suiren-node-shadow { fill: none; }
+      #suiren-comparison-suiren .suiren-lane-tab { fill: CanvasText; }
+      #suiren-comparison-suiren .suiren-parallel { fill: CanvasText; }
+      #suiren-comparison-suiren .suiren-node-detail { stroke: CanvasText; }
+      #suiren-comparison-suiren .suiren-node-cap { fill: Canvas; }
+      #suiren-comparison-suiren .suiren-node-label, #suiren-comparison-suiren .suiren-edge-label { fill: CanvasText; }
+      #suiren-comparison-suiren .suiren-link .suiren-node-label { fill: LinkText; }
+      #suiren-comparison-suiren .suiren-terminal-label, #suiren-comparison-suiren .suiren-link .suiren-terminal-label { fill: Canvas; }
+      #suiren-comparison-suiren .suiren-terminal-ring { stroke: Canvas; }
+      #suiren-comparison-suiren .suiren-link-icon { fill: Canvas; stroke: CanvasText; }
+      #suiren-comparison-suiren .suiren-edge { stroke: CanvasText; }
+      #suiren-comparison-suiren .suiren-arrowhead { fill: CanvasText; }
+      #suiren-comparison-suiren .suiren-junctions line { stroke: CanvasText; }
+      #suiren-comparison-suiren .suiren-junctions circle { fill: CanvasText; }
+      #suiren-comparison-suiren .suiren-edge-label-bg { fill: Canvas; stroke: CanvasText; }
+    }
+  </style>
+  <defs>
+    <marker id="suiren-comparison-suiren-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+    <marker id="suiren-comparison-suiren-arrowhead-start" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="0" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 10 0 L 0 4 L 10 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: User -->
+  <rect class="suiren-lane" x="0" y="0" width="264" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="264" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="248" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="132" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">User</text>
+  <!-- Lane: Service Desk -->
+  <rect class="suiren-lane suiren-lane-alt" x="264" y="0" width="300" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="264" y="0" width="300" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="272" y="46" width="284" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="264" y1="50" x2="264" y2="750" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="414" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Service Desk</text>
+  <!-- Lane: L2 Support -->
+  <rect class="suiren-lane" x="564" y="0" width="374" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="564" y="0" width="374" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="572" y="46" width="358" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="564" y1="50" x2="564" y2="750" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="751" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">L2 Support</text>
+  <!-- Lane: Development -->
+  <rect class="suiren-lane suiren-lane-alt" x="938" y="0" width="222" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="938" y="0" width="222" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="946" y="46" width="206" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="938" y1="50" x2="938" y2="750" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1049" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Development</text>
+  <!-- Lane: Change Board -->
+  <rect class="suiren-lane" x="1160" y="0" width="352" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1160" y="0" width="352" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1168" y="46" width="336" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1160" y1="50" x2="1160" y2="750" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1336" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Change Board</text>
+  <!-- Lane: Operations -->
+  <rect class="suiren-lane suiren-lane-alt" x="1512" y="0" width="284" height="750" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="1512" y="0" width="284" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="1520" y="46" width="268" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="1512" y1="50" x2="1512" y2="750" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="1654" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">Operations</text>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1">
+  <path class="suiren-edge" d="M 196 100 L 358 100" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2">
+  <path class="suiren-edge" d="M 414 120 L 414 175" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n3">
+  <path class="suiren-edge" d="M 414 225 L 414 280" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="398" y="235" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="414" y="247" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">Yes</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n4">
+  <path class="suiren-edge" d="M 330 300 L 138 300 Q 132 300 132 306 L 132 475" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n5">
+  <path class="suiren-edge" d="M 514 200 L 693 200" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="524" y="192" width="26" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="537" y="204" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">No</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n5" data-to="n6">
+  <path class="suiren-edge" d="M 751 220 L 751 275" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n7">
+  <path class="suiren-edge" d="M 783 319.16 L 783 344 Q 783 350 789 350 L 1044 350 M 1054 350 L 1314 350 Q 1320 350 1320 344 L 1320 296 Q 1320 290 1326 290 L 1575 290" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="787" y="326.58" width="48" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="811" y="338.58" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">Config</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n7" data-to="n4">
+  <path class="suiren-edge" d="M 1733 300 L 1753 300 Q 1759 300 1759 306 L 1759 444 Q 1759 450 1753 450 L 138 450 Q 132 450 132 456 L 132 475" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n8">
+  <path class="suiren-edge" d="M 888 300 L 988 300" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="898" y="292" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="914" y="304" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">Bug</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n8" data-to="n9">
+  <path class="suiren-edge" d="M 1049 320 L 1049 380" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n9" data-to="n10">
+  <path class="suiren-edge" d="M 1099 400 L 1210 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n11">
+  <path class="suiren-edge" d="M 751 325 L 751 380" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="683" y="335" width="64" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="715" y="347" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">Unknown</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n11" data-to="n5">
+  <path class="suiren-edge suiren-edge-loop" d="M 719 220 L 719 256 Q 719 262 713 262 L 582 262 Q 576 262 576 268 L 576 394 Q 576 400 582 400 L 665 400" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-start="url(#suiren-comparison-suiren-arrowhead-start)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n10" data-to="n12">
+  <path class="suiren-edge" d="M 1462 400 L 1562 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1472" y="392" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1488" y="404" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">Yes</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n12" data-to="n4">
+  <path class="suiren-edge" d="M 1622 420 L 1622 444 Q 1622 450 1616 450 L 138 450 Q 132 450 132 456 L 132 475" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n10" data-to="n8">
+  <path class="suiren-edge suiren-edge-loop" d="M 1336 375 L 1336 306 Q 1336 300 1330 300 L 1325 300 M 1315 300 L 1110 300" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="1340" y="349" width="26" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="1353" y="361" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">No</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n13">
+  <path class="suiren-edge" d="M 214 500 L 351 500" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="224" y="492" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="240" y="504" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">Yes</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n13" data-to="n14">
+  <path class="suiren-edge" d="M 477 500 L 546 500 Q 552 500 552 506 L 552 694 Q 552 700 546 700 L 479 700" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n15">
+  <path class="suiren-edge" d="M 132 525 L 132 594 Q 132 600 138 600 L 344 600" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-comparison-suiren-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="119" y="535" width="26" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="132" y="547" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">No</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n15" data-to="n5">
+  <path class="suiren-edge suiren-edge-loop" d="M 719 220 L 719 256 Q 719 262 713 262 L 582 262 Q 576 262 576 268 L 576 445 M 576 455 L 576 594 Q 576 600 570 600 L 557 600 M 547 600 L 484 600" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-start="url(#suiren-comparison-suiren-arrowhead-start)" />
+  </g>
+  <g class="suiren-junctions" aria-hidden="true">
+    <circle cx="132" cy="450" r="3" fill="#59636e" />
+    <circle cx="576" cy="400" r="3" fill="#59636e" />
+    <circle cx="1622" cy="450" r="3" fill="#59636e" />
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="U:Report Issue">
+  <!-- Node: Report Issue -->
+  <rect class="suiren-node-shadow" x="68" y="80" width="128" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="68" y="80" width="128" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="132" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Report Issue</text>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="SD:Log Ticket">
+  <!-- Node: Log Ticket -->
+  <rect class="suiren-node-shadow" x="358" y="80" width="112" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="358" y="80" width="112" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="414" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Log Ticket</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="SD:Known Error?">
+  <!-- Decision: Known Error? -->
+  <polygon class="suiren-node-shadow" points="414,175 514,200 414,225 314,200" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="414,175 514,200 414,225 314,200" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="414" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Known Error?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="SD:Apply Workaround">
+  <!-- Node: Apply Workaround -->
+  <rect class="suiren-node-shadow" x="330" y="280" width="168" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="330" y="280" width="168" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="414" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Apply Workaround</text>
+  </g>
+  <g class="suiren-node-group" data-key="n4" data-id="U:Resolved?">
+  <!-- Decision: Resolved? -->
+  <polygon class="suiren-node-shadow" points="132,475 214,500 132,525 50,500" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="132,475 214,500 132,525 50,500" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="132" y="504.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Resolved?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n5" data-id="L2:Investigate">
+  <!-- Node: Investigate -->
+  <rect class="suiren-node-shadow" x="693" y="180" width="116" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="693" y="180" width="116" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="751" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Investigate</text>
+  </g>
+  <g class="suiren-node-group" data-key="n6" data-id="L2:Root Cause Found?">
+  <!-- Decision: Root Cause Found? -->
+  <polygon class="suiren-node-shadow" points="751,275 888,300 751,325 614,300" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="751,275 888,300 751,325 614,300" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="751" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Root Cause Found?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n7" data-id="OPS:Fix Configuration">
+  <!-- Node: Fix Configuration -->
+  <rect class="suiren-node-shadow" x="1575" y="280" width="158" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="1575" y="280" width="158" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1654" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Fix Configuration</text>
+  </g>
+  <g class="suiren-node-group" data-key="n8" data-id="DEV:Develop Fix">
+  <!-- Node: Develop Fix -->
+  <rect class="suiren-node-shadow" x="988" y="280" width="122" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="988" y="280" width="122" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1049" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Develop Fix</text>
+  </g>
+  <g class="suiren-node-group" data-key="n9" data-id="DEV:Test Fix">
+  <!-- Node: Test Fix -->
+  <rect class="suiren-node-shadow" x="999" y="380" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="999" y="380" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1049" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Test Fix</text>
+  </g>
+  <g class="suiren-node-group" data-key="n10" data-id="CAB:Approve Change?">
+  <!-- Decision: Approve Change? -->
+  <polygon class="suiren-node-shadow" points="1336,375 1462,400 1336,425 1210,400" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="1336,375 1462,400 1336,425 1210,400" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="1336" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Approve Change?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n11" data-id="L2:Escalate to Vendor">
+  <!-- Node: Escalate to Vendor -->
+  <rect class="suiren-node-shadow" x="665" y="380" width="172" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="665" y="380" width="172" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="751" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Escalate to Vendor</text>
+  </g>
+  <g class="suiren-node-group" data-key="n12" data-id="OPS:Deploy to Production">
+  <!-- Node: Deploy to Production -->
+  <rect class="suiren-node-shadow" x="1562" y="380" width="184" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="1562" y="380" width="184" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="1654" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Deploy to Production</text>
+  </g>
+  <g class="suiren-node-group" data-key="n13" data-id="SD:Close Ticket">
+  <!-- Node: Close Ticket -->
+  <rect class="suiren-node-shadow" x="351" y="480" width="126" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="351" y="480" width="126" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="414" y="504.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Close Ticket</text>
+  </g>
+  <g class="suiren-node-group" data-key="n14" data-id="SD:Send Survey">
+  <!-- Node: Send Survey -->
+  <rect class="suiren-node-shadow" x="349" y="680" width="130" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="349" y="680" width="130" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="414" y="704.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Send Survey</text>
+  </g>
+  <g class="suiren-node-group" data-key="n15" data-id="SD:Reopen Ticket">
+  <!-- Node: Reopen Ticket -->
+  <rect class="suiren-node-shadow" x="344" y="580" width="140" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="344" y="580" width="140" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="414" y="604.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" text-anchor="middle">Reopen Ticket</text>
+  </g>
+</svg>

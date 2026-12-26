@@ -11,6 +11,7 @@ import assert from "node:assert";
 import { parse, layout, renderLayout, render, SwimlaneProcessingError } from "../../dist/index.js";
 import { checkLayout, mutationProblems, svgProblems } from "../invariants.js";
 import { mutate, richDiagram, rng } from "../generators.js";
+import { untitledLayouts } from "../tiers.js";
 
 const SEEDS = 80;
 /**
@@ -162,9 +163,10 @@ describe(`rich random diagrams (${SEEDS} seeds after ${BASE})`, () => {
       for (const options of [...variants(seed).slice(0, 2), { mode: "screen" }]) {
         const name = `seed ${seed} ${JSON.stringify(options)}`;
         const result = layout(parsed, options);
-        const before = layout(plain, options);
-        if (result.width > before.width) wider++;
-        if (rest(result) !== rest(before)) failures.push(`${name}: the title moved something`);
+        const befores = untitledLayouts(plain, options);
+        const before = befores.find((b) => rest(b) === rest(result));
+        if (before === undefined) failures.push(`${name}: the title moved something`);
+        else if (result.width > before.width) wider++;
         for (const p of checkLayout(result)) failures.push(`${name}: ${p}`);
         for (const p of svgProblems(renderLayout(result, options), { expectLabels: labels, expectInteractive: options.interactive })) failures.push(`${name}: ${p}`);
       }

@@ -1,11 +1,10 @@
 {
   "displayName": "Suiren Swimlane Diagrams",
-  "description": "Swimlane diagrams from text: highlighting, a live preview of .swim files, completion, rename, problems with quick fixes, SVG and PNG export, scenarios, changes since the last commit, and ```swimlane blocks in the Markdown preview",
+  "description": "Swimlane diagrams from text: highlighting, a live preview of .swim files, completion, rename, problems with quick fixes, SVG and PNG export, changes since the last commit, and ```swimlane blocks in the Markdown preview",
   "command.showPreview.title": "Open Preview",
   "command.showPreviewToSide.title": "Open Preview to the Side",
   "command.saveAsSvg.title": "Save Diagram as SVG…",
   "command.saveAsPng.title": "Save Diagram as PNG…",
-  "command.showScenarios.title": "Show Scenarios",
   "command.compareWithHead.title": "Show Changes Since the Last Commit",
   "command.preview.zoomIn.title": "Zoom In",
   "command.preview.zoomOut.title": "Zoom Out",

@@ -221,7 +221,7 @@ Two versions of a diagram drawn as one picture with `suiren diff old.swim new.sw
 
 ## AI collaboration and control
 
-Processes in which people and AI agents work together (DD-054, a study): a change planned as a diagram and built by an AI coding agent under human approvals, an AI agent whose risky operations wait for a person (Japanese), and research agents with a critic. Lanes are the roles, so who decides is visible; `suiren check` and the policy checks proposed in DD-054 work on the same text.
+Processes in which people and AI agents work together (DD-054, a study): a change planned as a diagram and built by an AI coding agent under human approvals, an AI agent whose risky operations wait for a person (Japanese), and research agents with a critic. Lanes are the roles, so who decides is visible; `suiren check` works on the same text.
 
 ### AIエージェントの操作と人による承認
 

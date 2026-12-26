@@ -85,9 +85,9 @@
   <path class="suiren-edge" d="M 483 251 L 483 301" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-workflow-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n3" data-to="n2">
-  <path class="suiren-edge suiren-edge-loop" d="M 618 326 L 626 326 Q 632 326 632 320 L 632 228 Q 632 222 626 222 L 555 222" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-workflow-arrowhead)" />
-  <rect class="suiren-edge-label-bg" x="620" y="300" width="24" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
-  <text class="suiren-edge-label" x="632" y="312" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">no</text>
+  <path class="suiren-edge suiren-edge-loop" d="M 618 326 L 650 326 Q 656 326 656 320 L 656 228 Q 656 222 650 222 L 555 222" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-workflow-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="644" y="300" width="24" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="656" y="312" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">no</text>
   </g>
   <g class="suiren-edge-group" data-from="n3" data-to="n4">
   <path class="suiren-edge" d="M 483 351 L 483 406" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-workflow-arrowhead)" />
@@ -133,7 +133,7 @@
   <text class="suiren-edge-label" x="483" y="981" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328" text-anchor="middle">no</text>
   </g>
   <g class="suiren-edge-group" data-from="n13" data-to="n4">
-  <path class="suiren-edge suiren-edge-loop" d="M 549 1034 L 638 1034 Q 644 1034 644 1028 L 644 939 M 644 929 L 644 531 M 644 521 L 644 432 Q 644 426 638 426 L 564 426" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-workflow-arrowhead)" />
+  <path class="suiren-edge suiren-edge-loop" d="M 549 1034 L 650 1034 Q 656 1034 656 1028 L 656 939 M 656 929 L 656 531 M 656 521 L 656 432 Q 656 426 650 426 L 564 426" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-workflow-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n12" data-to="n14">
   <path class="suiren-edge" d="M 407 934 L 224 934" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-workflow-arrowhead)" />

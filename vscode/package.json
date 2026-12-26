@@ -2,7 +2,7 @@
   "name": "suiren-swimlane",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "uminekokenimu",
   "license": "MIT",
   "repository": {
@@ -86,11 +86,6 @@
         "category": "Suiren"
       },
       {
-        "command": "suiren.showScenarios",
-        "title": "%command.showScenarios.title%",
-        "category": "Suiren"
-      },
-      {
         "command": "suiren.compareWithHead",
         "title": "%command.compareWithHead.title%",
         "category": "Suiren"
@@ -139,14 +134,9 @@
           "group": "suiren@2"
         },
         {
-          "command": "suiren.showScenarios",
-          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'",
-          "group": "suiren@3"
-        },
-        {
           "command": "suiren.compareWithHead",
           "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'",
-          "group": "suiren@4"
+          "group": "suiren@3"
         }
       ],
       "explorer/context": [
@@ -176,10 +166,6 @@
         },
         {
           "command": "suiren.saveAsPng",
-          "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'"
-        },
-        {
-          "command": "suiren.showScenarios",
           "when": "editorLangId == swimlane || activeWebviewPanelId == 'suiren.preview'"
         },
         {

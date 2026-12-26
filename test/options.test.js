@@ -12,29 +12,24 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   checkDiagram,
+  suggestLaneSwap,
   checkFixes,
-  checkPolicy,
   locate,
-  readPolicy,
   unitedDiagram,
   diffDiagrams,
   diffText,
+  writeIds,
   findSwimlaneBlocks,
-  getTextEm,
   layout,
-  listScenarios,
   parse,
-  policyText,
   render,
   renderDiff,
   renderLayout,
   renderMarkdown,
   renderScrollable,
   renderSwimlaneHtml,
-  scenarioText,
   scrollableHtml,
   syncMarkdownImages,
-  wrapText,
 } from "../dist/index.js";
 import * as index from "../dist/index.js";
 import { markdownItSuiren } from "../dist/markdown-it.js";
@@ -118,7 +113,7 @@ describe("one rule for every option (DD-108)", () => {
     assert.match(fence(good), /suiren-theme-dark/);
   });
 
-  it("holds for the difference, the scenarios, and the policy checks", () => {
+  it("holds for the difference", () => {
     const old = "A = One\nA: X\n";
     refuses(() => renderDiff(old, SOURCE, { staircase: "yes" }), "Option 'staircase' must be true or false, got \"yes\"");
     refuses(() => renderDiff(old, SOURCE, { theme: "drak" }), `Option 'theme' must be "light", "dark", or "auto", got "drak"`);
@@ -132,19 +127,12 @@ describe("one rule for every option (DD-108)", () => {
     refuses(() => parse(SOURCE, { locale: "fr" }), fr);
     refuses(() => locate(SOURCE, { locale: "fr" }), fr);
     refuses(() => checkDiagram(SOURCE, { locale: "fr" }), fr);
-    refuses(() => readPolicy({ rules: [] }, { locale: "fr" }), fr);
-    const parsed = parse(SOURCE);
-    refuses(() => listScenarios(parsed, { maxScenarios: 0 }), "Option 'maxScenarios' must be a whole number of 1 or more, got 0");
-    refuses(() => listScenarios(parsed, { maxWork: "10" }), `Option 'maxWork' must be a whole number of 1 or more, got "10"`);
-    const listing = listScenarios(parsed);
-    refuses(() => scenarioText(parsed, listing, { locale: "fr" }), `Option 'locale' must be "en" or "ja", got "fr"`);
-    refuses(() => scenarioText(parsed, listing, { cover: "yes" }), "Option 'cover' must be true or false, got \"yes\"");
-    refuses(() => scenarioText(parsed, listing, { numbered: 1 }), "Option 'numbered' must be true or false, got 1");
-    const policy = { rules: [{ kind: "branch-to", decisions: { lanes: ["S"] }, to: { lanes: ["A"] } }] };
-    refuses(() => checkPolicy(parsed, policy, { maxWork: 1.5 }), "Option 'maxWork' must be a whole number of 1 or more, got 1.5");
-    refuses(() => checkPolicy(parsed, policy, { rules: [2] }), "Option 'rules' must be a list of whole numbers from 1 to 1, got [2]");
-    refuses(() => checkPolicy(parsed, policy, { rules: 1 }), "Option 'rules' must be a list of whole numbers from 1 to 1, got 1");
-    refuses(() => policyText(parsed, checkPolicy(parsed, policy), { locale: "fr" }), `Option 'locale' must be "en" or "ja", got "fr"`);
+    // The swap of two lanes (DD-132): a switch, or the options of its trial drawings
+    for (const call of [(o) => checkDiagram(SOURCE, o), (o) => checkFixes(SOURCE, { nodes: [] }, o)]) {
+      for (const [value, words] of [["yes", '"yes"'], [1, "1"], [["a"], '["a"]']]) refuses(() => call({ laneSwap: value }), `Option 'laneSwap' must be true, false, or an object of layout options, got ${words}`);
+      refuses(() => call({ laneSwap: { mode: "Screen" } }), `Option 'mode' must be "document", "screen", or "overview", got "Screen"`);
+    }
+    refuses(() => suggestLaneSwap(parse(SOURCE), { staircase: "yes" }), "Option 'staircase' must be true or false, got \"yes\"");
   });
 
   it("ignores a name it does not know at the top level, where one object carries other settings too", () => {
@@ -229,12 +217,12 @@ describe("null and undefined mean an option not given (DD-108)", () => {
   const source = "A = One\nB = Two\nA: Ask --> B: <Ok?> --yes--> A: Done\nB: Ok? --no--> A: Ask\n";
   const old = "A = One\nA: Ask\n";
   const page = "# Doc\n\n```swimlane\nA = One\nA: (S) --> A: ((E))\n```\n";
-  const policy = { rules: [{ kind: "branch-to", decisions: { lanes: ["B"] }, to: { lanes: ["A"] } }] };
   const parsed = parse(source);
+  /** Its second and third lanes change places with fewer crossings (DD-132) */
+  const crossed = parse("C = C\nW = W\nS = S\nC: O --> S: K --> W: P --> W: Q --> W: R --> C: E\nS: K --> C: Y --> S: B");
   const finding = checkDiagram("A = One\nA: X\nA: Y")[0];
   const LAYOUT = ["fontSize", "lanePadding", "rowHeight", "staircase", "mode", "defaultMode", "evenRows", "laneOrder", "textMetrics", "textWidthScale", "fontFamily", "wrapWidth", "uniform", "maxWidth", "packedGroups", "orientation", "limits", "numbered"];
   const DRAWING = ["fontFamily", "title", "locale", "description", "idPrefix", "theme", "colors", "darkColors", "interactive", "part"];
-  const TEXT = ["bold", "monospace", "wide", "scale"];
   const PAGE = [...LAYOUT, ...DRAWING, "maxHeight", "namePrefix", "lineAnchors", "imageDir", "onError", "name", "startLine", "anchorClass"];
   /** Every public function that takes options, as a call of its options, with the names it takes */
   const FUNCTIONS = {
@@ -265,19 +253,13 @@ describe("null and undefined mean an option not given (DD-108)", () => {
     diffDiagrams: [(o) => diffDiagrams(old, source, o), ["locale"]],
     unitedDiagram: [(o) => unitedDiagram(old, source, o), ["locale"]],
     diffText: [(o) => diffText(diffDiagrams(old, source), o), ["locale", "oldName", "newName"]],
-    listScenarios: [(o) => listScenarios(parsed, o), ["maxScenarios", "maxWork"]],
-    scenarioText: [(o) => scenarioText(parsed, listScenarios(parsed), o), ["locale", "cover", "numbered"]],
-    checkPolicy: [(o) => checkPolicy(parsed, policy, o), ["maxWork", "rules", "locale"]],
-    readPolicy: [(o) => readPolicy(policy, o), ["locale"]],
-    policyText: [(o) => policyText(parsed, checkPolicy(parsed, policy), o), ["locale"]],
+    writeIds: [(o) => writeIds(source, "short", o), ["locale"]],
     parse: [(o) => parse(source, o), ["locale"]],
     locate: [(o) => locate(source, o), ["locale"]],
-    checkDiagram: [(o) => checkDiagram("A = One\nA: X\nA: Y", o), ["locale"]],
-    checkFixes: [(o) => checkFixes("A = One\nA: X\nA: Y", finding, o), ["locale"]],
+    checkDiagram: [(o) => checkDiagram("A = One\nA: X\nA: Y", o), ["locale", "laneSwap"]],
+    checkFixes: [(o) => checkFixes("A = One\nA: X\nA: Y", finding, o), ["locale", "laneSwap"]],
+    suggestLaneSwap: [(o) => suggestLaneSwap(crossed, o), LAYOUT],
     findSwimlaneBlocks: [(o) => findSwimlaneBlocks(page, o), ["locale"]],
-    // The text measures: the argument is under the rule, the values inside are not checked (DD-108, item 11)
-    getTextEm: [(o) => getTextEm("幅 Wide text", o), TEXT],
-    wrapText: [(o) => wrapText("幅 a wide text to wrap", 3, o), TEXT],
   };
   /**
    * The exports that take no options, each with why: every other function
@@ -286,18 +268,8 @@ describe("null and undefined mean an option not given (DD-108)", () => {
    */
   const WITHOUT_OPTIONS = {
     SwimlaneProcessingError: "a class of errors",
-    PolicyError: "a class of errors",
     suggestLaneOrder: "takes a parsed diagram alone",
     lineAnchors: "takes places and a layout",
-    rowStarts: "takes extents",
-    increasingAnchors: "takes anchors and a function",
-    lineMap: "takes points",
-    positionOfLine: "takes a map and a line",
-    lineOfPosition: "takes a map and a position",
-    isFullWidth: "takes a character",
-    getTextWidth: "takes a text and a width",
-    getTextUnits: "takes a text",
-    escapeXml: "takes a text",
     applyEdits: "takes a source and edits",
   };
   /** What a call gives, as text to compare; an error by its kind and message */
@@ -349,18 +321,9 @@ describe("null and undefined mean an option not given (DD-108)", () => {
     for (const f of [findSwimlaneBlocks, renderMarkdown, syncMarkdownImages]) each(pages, f, f);
     each(["A = One\nA: X"], renderSwimlaneHtml, renderSwimlaneHtml);
     each([parsed], layout, layout);
-    each([parsed], listScenarios, listScenarios);
+    each([crossed], suggestLaneSwap, suggestLaneSwap);
     each([layout(parsed)], renderLayout, renderLayout);
     each([layout(parsed)], scrollableHtml, scrollableHtml);
-    each([policy], readPolicy, readPolicy);
-    each(["a", "b", "幅"], getTextEm, getTextEm);
-    each(["a b c", "幅 a b"], (text, i) => wrapText(text, 1, i), (text) => wrapText(text, 1));
-  });
-
-  it("gives the two text functions the number of parameters they had before they read the argument (DD-108, item 11)", () => {
-    // The options have a default, as in the functions they call: code that looks at `length` sees no change
-    assert.strictEqual(getTextEm.length, 1);
-    assert.strictEqual(wrapText.length, 2);
   });
 
   it("takes null and undefined as the value of every option, as that option not given", () => {
@@ -381,8 +344,8 @@ describe("null and undefined mean an option not given (DD-108)", () => {
       maxWidth: 300, packedGroups: "side", orientation: "horizontal", limits: { lanes: 1 }, numbered: true, title: "T",
       locale: "ja", description: "D", idPrefix: "p", theme: "dark", colors: { text: "#123456" }, darkColors: { text: "#654321" },
       interactive: true, part: "header", maxHeight: "50vh", namePrefix: "np", lineAnchors: true, onError: () => {},
-      imageDir: "img", name: "nm", startLine: 3, anchorClass: "ac", oldName: "o", newName: "n", maxScenarios: 1, maxWork: 1,
-      cover: true, rules: [1], bold: true, monospace: true, wide: true, scale: 1.5,
+      imageDir: "img", name: "nm", startLine: 3, anchorClass: "ac", oldName: "o", newName: "n", laneSwap: true,
+      bold: true, monospace: true, wide: true, scale: 1.5,
     };
     /** The same option, given in the ways an options object can hold it */
     const ways = (key, value) => {

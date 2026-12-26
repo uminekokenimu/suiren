@@ -68,7 +68,9 @@ CI; nothing is pushed to `main` directly.
 6. **A maintainer reviews and merges.**
 
 Rules: no runtime dependencies; documents and code comments in English; Japanese text
-must work everywhere.
+must work everywhere. The Japanese edition for readers (`README.ja.md`, `docs/ja/`)
+follows the English: a change of `README.md` changes `README.ja.md` too, and
+`test/readme-ja.test.js` compares their headings, commands, and links.
 
 ## The playground
 
@@ -98,7 +100,8 @@ release workflow create it from GitHub's web page (DD-098).
 1. In the pull request that ends the release: give both packages the new version
    (`npm version 0.2.0 --no-git-tag-version`, which also updates `package-lock.json`,
    and `"version"` in `vscode/package.json`), put it into every command of the documents
-   that names a release (the test names the ones left behind), and turn `## [Unreleased]` in
+   that names a release (the test names the ones left behind) and into the last section
+   of [docs/COMPARISON.md](docs/COMPARISON.md), and turn `## [Unreleased]` in
    [CHANGELOG.md](CHANGELOG.md) into `## [0.2.0] - YYYY-MM-DD` with a new empty
    `## [Unreleased]` above it and the links at the bottom updated. The fast tests fail
    while the two versions, the newest section of the changelog, and those commands differ.

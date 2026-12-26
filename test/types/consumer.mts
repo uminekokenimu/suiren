@@ -2,7 +2,7 @@
 // meets them, with markdown-it's real types and a copy of what unified and
 // vfile declare, so the plugins' structural types stay assignable to theirs.
 
-import { checkDiagram, checkFixes, checkPolicy, layout, locate, parse, readPolicy, render, type CheckOptions, type LayoutOptions, type Mode, type ParseOptions, type PolicyReadOptions, type SourceLocations } from "../../dist/index.js";
+import { checkDiagram, checkFixes, layout, locate, parse, render, suggestLaneSwap, type CheckOptions, type LaneSwap, type LayoutOptions, type Mode, type ParseOptions, type SourceLocations } from "../../dist/index.js";
 import MarkdownIt from "markdown-it";
 import { markdownItSuiren, type MarkdownItLike } from "../../dist/markdown-it.js";
 import { remarkSuiren } from "../../dist/remark.js";
@@ -40,10 +40,12 @@ const firstLine: number = places.nodes[0].line + places.lanes[0].column;
 layout(parse("A = One\nA: x"), options);
 
 // The messages in Japanese (DD-106): one option of each function
-const ja: ParseOptions & CheckOptions & PolicyReadOptions = { locale: "ja" };
+const ja: ParseOptions & CheckOptions = { locale: "ja" };
 layout(parse("A = One\nA: x", ja), options);
 locate("A = One\nA: x", ja);
 const [finding] = checkDiagram("A = One\nA: x", ja);
 const titles: string[] = checkFixes("A = One\nA: x", finding, ja).map((fix) => fix.title);
-checkPolicy(parse("A = One\nA: x"), readPolicy({ rules: [] }, ja), { maxWork: 10, locale: "ja" });
-export { like, transformer, firstLine, titles };
+const swap: LaneSwap | null = suggestLaneSwap(parse("A = One\nA: x"), options);
+const swapped: readonly string[] | undefined = swap?.order;
+checkDiagram("A = One\nA: x", { laneSwap: options });
+export { swapped, like, transformer, firstLine, titles };

@@ -36,5 +36,5 @@ jobs:
       - name: Check that the Markdown diagrams are up to date
         if: matrix.node-version == 22
         run: |
-          node dist/cli.js markdown --check examples/markdown/README.md docs/COOKBOOK.md
-          node dist/cli.js markdown --check --dir docs/diagrams CONTRIBUTING.md README.md
+          node dist/cli.js markdown --check examples/markdown/README.md docs/COOKBOOK.md docs/COMPARISON.md docs/ja/GETTING-STARTED.md
+          node dist/cli.js markdown --check --dir docs/diagrams CONTRIBUTING.md README.md README.ja.md

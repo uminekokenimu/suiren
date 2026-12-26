@@ -96,8 +96,8 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-085](decisions/DD-085-decision-with-one-way-out-and-closed-loop.md) | A Decision With One Way Out, and a Loop With No Way Out | Current |
 | [DD-086](decisions/DD-086-fixes-in-the-json-of-check.md) | The Fixes in the JSON of `suiren check` | Current |
 | [DD-087](decisions/DD-087-command-that-prints-the-guide.md) | A Command That Prints the Guide | Current |
-| [DD-088](decisions/DD-088-scenarios-of-a-diagram.md) | The Scenarios of a Diagram | Current |
-| [DD-089](decisions/DD-089-policy-checks.md) | Policy Checks on a Diagram | Current |
+| [DD-088](decisions/DD-088-scenarios-of-a-diagram.md) | The Scenarios of a Diagram | Superseded by DD-135 (removed) |
+| [DD-089](decisions/DD-089-policy-checks.md) | Policy Checks on a Diagram | Superseded by DD-135 (removed) |
 | [DD-090](decisions/DD-090-difference-between-versions.md) | The Difference Between Two Versions, as a Picture | Current |
 | [DD-091](decisions/DD-091-a-faster-routing-pass-that-draws-the-same.md) | A Faster Routing Pass That Draws the Same | Current |
 | [DD-092](decisions/DD-092-decision-with-only-lines-without-a-head.md) | A Decision Whose Only Lines Out Have No Head | Current |
@@ -108,17 +108,17 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-097](decisions/DD-097-steps-aside-taken-out.md) | What Was Left of Lines That Cross Twice: Steps Aside Taken Out, the Rest Explained | Current |
 | [DD-098](decisions/DD-098-releases-from-the-web-page.md) | Releases from GitHub's Web Page | Current |
 | [DD-099](decisions/DD-099-heavy-tier-runs-for-all-source-changes.md) | The Heavy Tier Runs for Every Source Change | Current |
-| [DD-100](decisions/DD-100-scenarios-and-changes-in-vscode.md) | Scenarios and the Changes Since the Last Commit in VS Code | Current |
+| [DD-100](decisions/DD-100-scenarios-and-changes-in-vscode.md) | Scenarios and the Changes Since the Last Commit in VS Code | Current for the changes; the scenarios removed (DD-135) |
 | [DD-101](decisions/DD-101-no-spelling-that-empties-a-phase.md) | No Spelling That Empties a Phase | Current |
 | [DD-102](decisions/DD-102-help-and-options-of-each-command.md) | The Help and the Options of Each Command | Current |
-| [DD-103](decisions/DD-103-policy-over-several-diagrams.md) | Policy Rules over Several Diagrams | Current |
+| [DD-103](decisions/DD-103-policy-over-several-diagrams.md) | Policy Rules over Several Diagrams | Superseded by DD-135 (removed) |
 | [DD-104](decisions/DD-104-lanes-matched-by-name-when-the-alias-changed.md) | Lanes Matched by Name When Only the Alias Changed | Current |
 | [DD-105](decisions/DD-105-the-package-as-others-load-it.md) | The Package as Others Load It | Current |
 | [DD-106](decisions/DD-106-messages-in-japanese.md) | Findings, Errors, and Problems of Rules in Japanese | Current |
 | [DD-107](decisions/DD-107-blocks-where-a-markdown-reader-finds-them.md) | Swimlane Blocks Where a Markdown Reader Finds Them | Current |
 | [DD-109](decisions/DD-109-repeated-answer.md) | One Answer on Two Arrows of a Decision | Current |
 | [DD-110](decisions/DD-110-seeded-cases-split-between-the-tiers.md) | Seeded Cases Split Between the Tiers | Current |
-| [DD-108](decisions/DD-108-one-rule-for-option-values.md) | One Rule for Option Values, and Bounds for Sizes | Current |
+| [DD-108](decisions/DD-108-one-rule-for-option-values.md) | One Rule for Option Values, and Bounds for Sizes | Current; item 11 (the exported text measures) superseded by DD-134 |
 | [DD-111](decisions/DD-111-the-extensions-own-texts.md) | The VS Code Extension's Own Texts in Japanese | Current |
 | [DD-114](decisions/DD-114-a-printed-scroll-box.md) | A Printed Scroll Box Shows the Whole Diagram | Current |
 | [DD-115](decisions/DD-115-standard-output-and-name-clashes.md) | Standard Output as `--out -`, and Drawings That Would Land in One File | Current |
@@ -133,3 +133,14 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-122](decisions/DD-122-a-playground-on-github-pages.md) | A Playground on GitHub Pages | Current |
 | [DD-123](decisions/DD-123-every-input-judged-before-anything-is-written.md) | Every Input Read and Judged Before Anything Is Written | Current |
 | [DD-124](decisions/DD-124-steps-across-lanes.md) | Steps Across Lanes | Current |
+| [DD-126](decisions/DD-126-overview-never-larger-than-document.md) | The Overview Mode Is Never Larger Than the Document Mode | Current |
+| [DD-127](decisions/DD-127-two-arrows-in-the-other-order.md) | Two Arrows That Cross Twice, Routed in the Other Order | Taken back by DD-136, never released |
+| [DD-128](decisions/DD-128-an-arrow-at-the-end-of-a-line.md) | An Arrow at the End of a Line Goes on With the Next | Current |
+| [DD-129](decisions/DD-129-lines-balanced-about-a-lane-boundary.md) | Lines Balanced About a Lane's Boundary | Rules current; carried out by DD-136 |
+| [DD-130](decisions/DD-130-ids-of-steps.md) | Ids of Steps: Numbers, Where a Text Asks for Them | Current |
+| [DD-131](decisions/DD-131-a-bound-on-routing-again.md) | A Bound on Routing Again | Taken back by DD-136, never released |
+| [DD-132](decisions/DD-132-a-swap-of-two-lanes.md) | A Swap of Two Neighbouring Lanes, Suggested | Current |
+| [DD-133](decisions/DD-133-separate-flows-one-below-the-other.md) | Separate Flows One Below the Other | Current |
+| [DD-134](decisions/DD-134-what-the-entrance-offers.md) | What the Entrance Offers Before 1.0 | Current |
+| [DD-135](decisions/DD-135-rules-and-scenarios-leave.md) | The Policy Checks and the Scenarios Leave | Current |
+| [DD-136](decisions/DD-136-lines-slid-not-routed-again.md) | Even Lines by Sliding the Finished Lines | Current |

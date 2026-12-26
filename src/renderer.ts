@@ -14,11 +14,15 @@ import type {
   Change,
   SpanPart,
   Rect,
+  ColorTheme,
+  Locale,
+  RendererOptions,
 } from "./types.js";
+/** The options of {@link render}, for those who import this module itself */
+export type { ColorTheme, RendererOptions } from "./types.js";
 import { commentText, escapeXml, getTextEm } from "./utils.js";
 import { CROSSING_GAP, lineMarks, tiePieces } from "./linemarks.js";
 import { accessibleTitle, changeWord, defaultTitle, describeDiagram, describeSteps, hasChanges } from "./accessibility.js";
-import type { Locale } from "./accessibility.js";
 import { checkRendererOptions, stated } from "./options.js";
 
 // Rendering constants
@@ -49,44 +53,6 @@ function textLanguage(layoutResult: LayoutResult, locale: Locale | undefined): "
   // The root says so already (DD-045)
   if (locale === "ja") return undefined;
   return KANA.test(JSON.stringify(layoutResult)) ? "ja" : undefined;
-}
-
-/**
- * Colors used in the SVG. Any CSS color value is accepted.
- */
-export interface ColorTheme {
-  /** Background of odd lanes (1st, 3rd, ...) */
-  readonly laneFill: string;
-  /** Background of even lanes (2nd, 4th, ...) */
-  readonly laneAltFill: string;
-  /** Background of the lane header band */
-  readonly headerFill: string;
-  /** Lane titles in the header band (defaults to `text` when only `text` is given) */
-  readonly headerText: string;
-  /** Lane separator lines */
-  readonly separator: string;
-  /** Fill of normal nodes */
-  readonly nodeFill: string;
-  /** Fill of decision nodes */
-  readonly decisionFill: string;
-  /** Fill of start and end nodes */
-  readonly terminalFill: string;
-  /** Label text and inner ring of start and end nodes (drawn on `terminalFill`) */
-  readonly terminalText: string;
-  /** Outline of all nodes */
-  readonly nodeStroke: string;
-  /** Edge lines and arrowheads */
-  readonly edgeStroke: string;
-  /** Node and edge label text */
-  readonly text: string;
-  /** Background behind edge labels */
-  readonly labelFill: string;
-  /** Labels of nodes that link to another diagram or page */
-  readonly link: string;
-  /** Hard shadow below nodes; "none" draws no shadow */
-  readonly shadow: string;
-  /** The tie between the boxes of a step across lanes that are not neighbours: the weakest line of the drawing (DD-124) */
-  readonly spanTie: string;
 }
 
 /**
@@ -140,50 +106,6 @@ export const DARK_COLORS: ColorTheme = {
 };
 
 /**
- * The colored look of earlier versions: alternating lane backgrounds, yellow
- * decisions, green start and end nodes, no shadows. Pair it with
- * {@link CLASSIC_DARK_COLORS} for the dark and auto themes.
- */
-export const CLASSIC_COLORS: ColorTheme = {
-  laneFill: "#ffffff",
-  laneAltFill: "#f6f8fa",
-  headerFill: "#eff2f5",
-  headerText: "#1f2328",
-  separator: "#d1d9e0",
-  nodeFill: "#ffffff",
-  decisionFill: "#fff8c5",
-  terminalFill: "#dafbe1",
-  terminalText: "#1f2328",
-  nodeStroke: "#59636e",
-  edgeStroke: "#59636e",
-  text: "#1f2328",
-  labelFill: "#ffffff",
-  link: "#0969da",
-  shadow: "none",
-  spanTie: "#a8b1bb",
-};
-
-/** Dark counterpart of {@link CLASSIC_COLORS}. */
-export const CLASSIC_DARK_COLORS: ColorTheme = {
-  laneFill: "#0d1117",
-  laneAltFill: "#151b23",
-  headerFill: "#212830",
-  headerText: "#f0f6fc",
-  separator: "#3d444d",
-  nodeFill: "#1b222c",
-  decisionFill: "#2e2715",
-  terminalFill: "#13291f",
-  terminalText: "#f0f6fc",
-  nodeStroke: "#9198a1",
-  edgeStroke: "#9198a1",
-  text: "#f0f6fc",
-  labelFill: "#0d1117",
-  link: "#4493f8",
-  shadow: "none",
-  spanTie: "#454d57",
-};
-
-/**
  * Black-and-white colors for printing and photocopies.
  */
 export const MONOCHROME_COLORS: ColorTheme = {
@@ -204,61 +126,6 @@ export const MONOCHROME_COLORS: ColorTheme = {
   shadow: "#000000",
   spanTie: "#000000",
 };
-
-/**
- * Options that change how the SVG is written (not its geometry).
- */
-export interface RendererOptions {
-  /** CSS font-family list for all text (default: GitHub's Markdown font stack plus Japanese fonts) */
-  readonly fontFamily?: string;
-  /** Accessible name of the diagram, written as `<title>` (default "Swimlane diagram") */
-  readonly title?: string;
-  /**
-   * Language of the generated text (default title and description, and the
-   * descriptions of steps in interactive diagrams): "en" (default) or "ja".
-   * When given, it is also written as the diagram's `lang` (DD-045).
-   */
-  readonly locale?: Locale;
-  /** Accessible description, written as `<desc>` (default: generated summary) */
-  readonly description?: string;
-  /**
-   * Prefix for element IDs, so several diagrams can be inlined in one page.
-   * Defaults to a hash of the diagram content.
-   */
-  readonly idPrefix?: string;
-  /**
-   * Color scheme: "light" (default), "dark", or "auto". "auto" follows the
-   * reader: it draws the light colors and embeds a style that switches to
-   * the dark colors when the viewer prefers a dark color scheme, and to the
-   * system's colors when the viewer has forced colors on (DD-073). The
-   * style is scoped to this diagram's ID, so it never affects the rest of
-   * the page.
-   */
-  readonly theme?: "light" | "dark" | "auto";
-  /** Light (or only) colors; missing entries come from the theme's palette */
-  readonly colors?: Partial<ColorTheme>;
-  /** Dark colors for theme "dark" or "auto"; missing entries come from {@link DARK_COLORS} */
-  readonly darkColors?: Partial<ColorTheme>;
-  /**
-   * Adds highlighting with CSS only, also in a standalone SVG file
-   * (DD-027, DD-031): pointing at a step thickens its own arrows and fades
-   * the others; focusing a step (Tab, click, or tap) traces its whole path,
-   * every step before and after it, and fades the rest; pointing at an
-   * arrow thickens it. Nodes become focusable (`tabindex="0"`). For screen
-   * readers (DD-045) the diagram becomes a figure whose steps each have a
-   * name, a kind, and a description of the steps before and after them and
-   * of their traced path. Default false.
-   */
-  readonly interactive?: boolean;
-  /**
-   * Which part to draw (DD-037): "all" (default); "header", only the lane
-   * header band; "body", everything below it; "title", only the band of the
-   * visible title (DD-081), which "header" and "body" leave out. Used by
-   * renderScrollable to keep the lane names in view while scrolling, and
-   * to let the title scroll away.
-   */
-  readonly part?: "all" | "header" | "body" | "title";
-}
 
 /**
  * The font-family attribute of a text, and its `lang` when the language of
@@ -1417,84 +1284,6 @@ function outline(node: PositionedNode): string {
 }
 
 /**
- * Renders the hard shadow of a shape: the same geometry, offset down and to
- * the right and filled flat. Returns an empty string when shadows are off.
- *
- * @param tag - SVG element name of the shape
- * @param geometry - Geometry attributes of the shape
- * @param ctx - Rendering context
- * @param node - The step: a removed one (DD-090) casts no shadow
- */
-function renderShadow(tag: string, geometry: string, ctx: Context, node: PositionedNode): string {
-  if (ctx.colors.shadow === "none" || node.change === "removed") return "";
-  return `  <${tag} class="suiren-node-shadow" ${geometry} transform="translate(${SHADOW_OFFSET} ${SHADOW_OFFSET})" fill="${ctx.colors.shadow}" />\n`;
-}
-
-/**
- * Renders a normal node (rectangle).
- *
- * @param node - Positioned node data
- * @param ctx - Rendering context
- */
-function renderNormalNode(node: PositionedNode, ctx: Context): string {
-  const x = node.x - node.width / 2;
-  const y = node.y - node.height / 2;
-  const geometry = `x="${x}" y="${y}" width="${node.width}" height="${node.height}" rx="${NODE_CORNER_RADIUS}"`;
-
-  return `  <!-- Node: ${commentText(node.label)} -->
-${renderShadow("rect", geometry, ctx, node)}  <rect class="suiren-node${marked(node)}" ${geometry} fill="${ctx.colors.nodeFill}" stroke="${ctx.colors.nodeStroke}" ${outline(node)} />
-${renderNodeText(node, ctx)}`;
-}
-
-/**
- * Renders a decision node (diamond/rhombus).
- *
- * @param node - Positioned node data
- * @param ctx - Rendering context
- */
-function renderDecisionNode(node: PositionedNode, ctx: Context): string {
-  // The layout already sizes decision nodes to the full diamond
-  const hw = node.width / 2; // Half width
-  const hh = node.height / 2; // Half height
-  const points = [
-    `${node.x},${node.y - hh}`, // Top
-    `${node.x + hw},${node.y}`, // Right
-    `${node.x},${node.y + hh}`, // Bottom
-    `${node.x - hw},${node.y}`, // Left
-  ].join(" ");
-
-  return `  <!-- Decision: ${commentText(node.label)} -->
-${renderShadow("polygon", `points="${points}"`, ctx, node)}  <polygon class="suiren-node suiren-decision${marked(node)}" points="${points}" fill="${ctx.colors.decisionFill}" stroke="${ctx.colors.nodeStroke}" ${outline(node)} stroke-linejoin="round" />
-${renderNodeText(node, ctx)}`;
-}
-
-/**
- * Renders a start node (pill) or an end node (pill with a double outline).
- *
- * @param node - Positioned node data
- * @param ctx - Rendering context
- */
-function renderTerminalNode(node: PositionedNode, ctx: Context): string {
-  const x = node.x - node.width / 2;
-  const y = node.y - node.height / 2;
-  const r = node.height / 2;
-  const stroke = `stroke="${ctx.colors.nodeStroke}" ${outline(node)}`;
-  const geometry = `x="${x}" y="${y}" width="${node.width}" height="${node.height}" rx="${r}"`;
-  // A removed one is hollow (DD-090), its ring in the ink of outlines and dashed like them
-  const removed = node.change === "removed";
-  const outer = `  <rect class="suiren-node suiren-${node.type}${marked(node)}" ${geometry} fill="${removed ? ctx.colors.nodeFill : ctx.colors.terminalFill}" ${stroke} />`;
-  // The end node has a light ring inside its dark fill, like a target
-  const inset = 3.5;
-  const inner =
-    node.type === "end"
-      ? `\n  <rect class="suiren-terminal-ring${removed ? " suiren-removed" : ""}" x="${x + inset}" y="${y + inset}" width="${node.width - 2 * inset}" height="${node.height - 2 * inset}" rx="${r - inset}" fill="none" stroke="${removed ? ctx.colors.nodeStroke : ctx.colors.terminalText}" stroke-width="${NODE_STROKE_WIDTH}"${removed ? ` stroke-dasharray="${REMOVED_DASH}"` : ""} />`
-      : "";
-  return `  <!-- ${node.type === "end" ? "End" : "Start"}: ${commentText(node.label)} -->
-${renderShadow("rect", geometry, ctx, node)}${outer}${inner}
-${renderNodeText(node, ctx)}`;
-}
-
-/**
  * Renders a fork/join bar. Its name identifies it and is shown only as a
  * tooltip.
  *
@@ -1536,96 +1325,119 @@ function renderParallelNode(node: PositionedNode, ctx: Context): string {
 ${rects}`;
 }
 
-/**
- * Renders a subprocess (rectangle with double vertical sides).
- *
- * @param node - Positioned node data
- * @param ctx - Rendering context
- */
-function renderSubprocessNode(node: PositionedNode, ctx: Context): string {
-  const x = node.x - node.width / 2;
-  const y = node.y - node.height / 2;
-  const side = Math.min(8 * (ctx.fontSize / 14), node.width / 4);
-  const stroke = `stroke="${ctx.colors.nodeStroke}" stroke-width="${NODE_STROKE_WIDTH}"`;
-  const geometry = `x="${x}" y="${y}" width="${node.width}" height="${node.height}" rx="2"`;
-  return `  <!-- Subprocess: ${commentText(node.label)} -->
-${renderShadow("rect", geometry, ctx, node)}  <rect class="suiren-node suiren-subprocess${marked(node)}" ${geometry} fill="${ctx.colors.nodeFill}" stroke="${ctx.colors.nodeStroke}" ${outline(node)} />
-  <line class="suiren-node-detail" x1="${x + side}" y1="${y}" x2="${x + side}" y2="${y + node.height}" ${stroke} />
-  <line class="suiren-node-detail" x1="${x + node.width - side}" y1="${y}" x2="${x + node.width - side}" y2="${y + node.height}" ${stroke} />
-${renderNodeText(node, ctx)}`;
+/** What a shape has of its own; {@link renderShape} draws the rest, which is the same for all of them */
+interface ShapeLook {
+  /** The word of the comment before the shape */
+  readonly word: string;
+  /** Class of the outline beside "suiren-node" */
+  readonly cls?: string;
+  /** SVG element of the outline and of its shadow, and its geometry attributes */
+  readonly tag: string;
+  readonly geometry: string;
+  readonly fill: string;
+  /** Whether the outline's corners are drawn round */
+  readonly roundJoin?: true;
+  /** Elements over the outline */
+  readonly details?: readonly string[];
+  /** How far the text stands from the middle */
+  readonly textX?: number;
+  readonly textY?: number;
 }
 
 /**
- * Renders a timer or a message (DD-048): a box with round corners and, at
- * its left, a clock or an envelope; the text moves right to make room.
+ * The look of a step's shape: a rectangle for a normal step, a diamond for a
+ * decision, a pill for a start and an end (the end with a ring inside), a
+ * rectangle with double sides for a subprocess, a cylinder for a data store,
+ * a sheet with a wavy bottom edge for a document, and for a timer or a
+ * message (DD-048) a box with round corners and, at its left, a clock or an
+ * envelope, with the text moved right to make room.
  *
- * @param node - Positioned node data
+ * @param node - Positioned node data, of any type but "parallel"
  * @param ctx - Rendering context
  */
-function renderEventNode(node: PositionedNode, ctx: Context): string {
+function shapeLook(node: PositionedNode, ctx: Context): ShapeLook {
+  const { width: w, height: h, type } = node;
+  const x = node.x - w / 2;
+  const y = node.y - h / 2;
   const scale = ctx.fontSize / 14;
-  const x = node.x - node.width / 2;
-  const y = node.y - node.height / 2;
-  const stroke = `stroke="${ctx.colors.nodeStroke}" ${outline(node)}`;
-  const geometry = `x="${x}" y="${y}" width="${node.width}" height="${node.height}" rx="${Math.round(10 * scale)}"`;
-  const room = Math.round(24 * scale);
-  const cx = x + room / 2 + 6 * scale;
-  const cy = node.y;
-  const detail = `fill="none" stroke="${ctx.colors.nodeStroke}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"`;
-  const icon =
-    node.type === "timer"
-      ? `  <circle class="suiren-node-detail" cx="${cx}" cy="${cy}" r="${7 * scale}" ${detail} />
-  <path class="suiren-node-detail" d="M ${cx} ${cy - 4.5 * scale} L ${cx} ${cy} L ${cx + 3.5 * scale} ${cy + 2 * scale}" ${detail} />`
-      : `  <rect class="suiren-node-detail" x="${cx - 7 * scale}" y="${cy - 5 * scale}" width="${14 * scale}" height="${10 * scale}" rx="1" ${detail} />
-  <path class="suiren-node-detail" d="M ${cx - 7 * scale} ${cy - 5 * scale} L ${cx} ${cy + 1 * scale} L ${cx + 7 * scale} ${cy - 5 * scale}" ${detail} />`;
-  const text = renderNodeText({ ...node, x: node.x + room / 2 }, ctx);
-  return `  <!-- ${node.type === "timer" ? "Timer" : "Message"}: ${commentText(node.label)} -->
-${renderShadow("rect", geometry, ctx, node)}  <rect class="suiren-node suiren-${node.type}${marked(node)}" ${geometry} fill="${ctx.colors.nodeFill}" ${stroke} />
-${icon}
-${text}`;
+  const { nodeFill, nodeStroke } = ctx.colors;
+  const box = (rx: number): string => `x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"`;
+  const thin = `stroke="${nodeStroke}" stroke-width="${NODE_STROKE_WIDTH}"`;
+  switch (type) {
+    case "decision": {
+      // The layout already sizes decision nodes to the full diamond: top, right, bottom, left
+      const points = `${node.x},${node.y - h / 2} ${node.x + w / 2},${node.y} ${node.x},${node.y + h / 2} ${node.x - w / 2},${node.y}`;
+      return { word: "Decision", cls: "suiren-decision", tag: "polygon", geometry: `points="${points}"`, fill: ctx.colors.decisionFill, roundJoin: true };
+    }
+    case "start":
+    case "end": {
+      const r = h / 2;
+      // A removed one is hollow (DD-090), its ring in the ink of outlines and dashed like them
+      const removed = node.change === "removed";
+      // The end node has a light ring inside its dark fill, like a target
+      const inset = 3.5;
+      const ring = `  <rect class="suiren-terminal-ring${removed ? " suiren-removed" : ""}" x="${x + inset}" y="${y + inset}" width="${w - 2 * inset}" height="${h - 2 * inset}" rx="${r - inset}" fill="none" stroke="${removed ? nodeStroke : ctx.colors.terminalText}" stroke-width="${NODE_STROKE_WIDTH}"${removed ? ` stroke-dasharray="${REMOVED_DASH}"` : ""} />`;
+      return { word: type === "end" ? "End" : "Start", cls: `suiren-${type}`, tag: "rect", geometry: box(r), fill: removed ? nodeFill : ctx.colors.terminalFill, details: type === "end" ? [ring] : [] };
+    }
+    case "subprocess": {
+      const side = Math.min(8 * scale, w / 4);
+      const details = [x + side, x + w - side].map((at) => `  <line class="suiren-node-detail" x1="${at}" y1="${y}" x2="${at}" y2="${y + h}" ${thin} />`);
+      return { word: "Subprocess", cls: "suiren-subprocess", tag: "rect", geometry: box(2), fill: nodeFill, details };
+    }
+    case "datastore": {
+      const rx = w / 2;
+      const ry = Math.min(6 * scale, h / 4);
+      const d = `M ${x} ${y + ry} L ${x} ${y + h - ry} A ${rx} ${ry} 0 0 0 ${x + w} ${y + h - ry} L ${x + w} ${y + ry} A ${rx} ${ry} 0 0 0 ${x} ${y + ry} Z`;
+      const cap = `  <ellipse class="suiren-node-detail suiren-node-cap" cx="${node.x}" cy="${y + ry}" rx="${rx}" ry="${ry}" fill="${nodeFill}" ${thin} />`;
+      return { word: "Data store", cls: "suiren-datastore", tag: "path", geometry: `d="${d}"`, fill: nodeFill, details: [cap], textY: ry / 2 };
+    }
+    case "document": {
+      const a = Math.min(5 * scale, h / 6);
+      const bottom = y + h - a;
+      const d = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${bottom} C ${x + w * 0.75} ${bottom - 2 * a} ${x + w * 0.25} ${bottom + 2 * a} ${x} ${bottom} Z`;
+      return { word: "Document", cls: "suiren-document", tag: "path", geometry: `d="${d}"`, fill: nodeFill, roundJoin: true, textY: -a / 2 };
+    }
+    case "timer":
+    case "message": {
+      const room = Math.round(24 * scale);
+      const cx = x + room / 2 + 6 * scale;
+      const cy = node.y;
+      const icon =
+        type === "timer"
+          ? [`circle class="suiren-node-detail" cx="${cx}" cy="${cy}" r="${7 * scale}"`, `path class="suiren-node-detail" d="M ${cx} ${cy - 4.5 * scale} L ${cx} ${cy} L ${cx + 3.5 * scale} ${cy + 2 * scale}"`]
+          : [
+              `rect class="suiren-node-detail" x="${cx - 7 * scale}" y="${cy - 5 * scale}" width="${14 * scale}" height="${10 * scale}" rx="1"`,
+              `path class="suiren-node-detail" d="M ${cx - 7 * scale} ${cy - 5 * scale} L ${cx} ${cy + 1 * scale} L ${cx + 7 * scale} ${cy - 5 * scale}"`,
+            ];
+      const details = icon.map((part) => `  <${part} fill="none" stroke="${nodeStroke}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />`);
+      return { word: type === "timer" ? "Timer" : "Message", cls: `suiren-${type}`, tag: "rect", geometry: box(Math.round(10 * scale)), fill: nodeFill, details, textX: room / 2 };
+    }
+    default:
+      return { word: "Node", tag: "rect", geometry: box(NODE_CORNER_RADIUS), fill: nodeFill };
+  }
 }
 
 /**
- * Renders a data store (cylinder).
+ * Renders the shape and text of a node: a comment with its name, the hard
+ * shadow (the same geometry, offset down and to the right and filled flat),
+ * the outline, what the shape has over it, and the text.
  *
  * @param node - Positioned node data
  * @param ctx - Rendering context
  */
-function renderDatastoreNode(node: PositionedNode, ctx: Context): string {
-  const x = node.x - node.width / 2;
-  const y = node.y - node.height / 2;
-  const w = node.width;
-  const h = node.height;
-  const rx = w / 2;
-  const ry = Math.min(6 * (ctx.fontSize / 14), h / 4);
-  const stroke = `stroke="${ctx.colors.nodeStroke}" stroke-width="${NODE_STROKE_WIDTH}"`;
-  const body = `M ${x} ${y + ry} L ${x} ${y + h - ry} A ${rx} ${ry} 0 0 0 ${x + w} ${y + h - ry} L ${x + w} ${y + ry}`;
-  const d = `${body} A ${rx} ${ry} 0 0 0 ${x} ${y + ry} Z`;
-  return `  <!-- Data store: ${commentText(node.label)} -->
-${renderShadow("path", `d="${d}"`, ctx, node)}  <path class="suiren-node suiren-datastore${marked(node)}" d="${d}" fill="${ctx.colors.nodeFill}" stroke="${ctx.colors.nodeStroke}" ${outline(node)} />
-  <ellipse class="suiren-node-detail suiren-node-cap" cx="${node.x}" cy="${y + ry}" rx="${rx}" ry="${ry}" fill="${ctx.colors.nodeFill}" ${stroke} />
-${renderNodeText(node, ctx, ry / 2)}`;
-}
-
-/**
- * Renders a document (rectangle with a wavy bottom edge).
- *
- * @param node - Positioned node data
- * @param ctx - Rendering context
- */
-function renderDocumentNode(node: PositionedNode, ctx: Context): string {
-  const x = node.x - node.width / 2;
-  const y = node.y - node.height / 2;
-  const w = node.width;
-  const h = node.height;
-  const a = Math.min(5 * (ctx.fontSize / 14), h / 6);
-  const bottom = y + h - a;
-  const d =
-    `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${bottom} ` +
-    `C ${x + w * 0.75} ${bottom - 2 * a} ${x + w * 0.25} ${bottom + 2 * a} ${x} ${bottom} Z`;
-  return `  <!-- Document: ${commentText(node.label)} -->
-${renderShadow("path", `d="${d}"`, ctx, node)}  <path class="suiren-node suiren-document${marked(node)}" d="${d}" fill="${ctx.colors.nodeFill}" stroke="${ctx.colors.nodeStroke}" ${outline(node)} stroke-linejoin="round" />
-${renderNodeText(node, ctx, -a / 2)}`;
+function renderShape(node: PositionedNode, ctx: Context): string {
+  if (node.type === "parallel") return renderParallelNode(node, ctx);
+  const { word, cls, tag, geometry, fill, roundJoin, details = [], textX = 0, textY = 0 } = shapeLook(node, ctx);
+  const { shadow, nodeStroke } = ctx.colors;
+  // A removed step (DD-090) casts no shadow
+  const casts = shadow !== "none" && node.change !== "removed";
+  return [
+    `  <!-- ${word}: ${commentText(node.label)} -->`,
+    ...(casts ? [`  <${tag} class="suiren-node-shadow" ${geometry} transform="translate(${SHADOW_OFFSET} ${SHADOW_OFFSET})" fill="${shadow}" />`] : []),
+    `  <${tag} class="suiren-node${cls ? ` ${cls}` : ""}${marked(node)}" ${geometry} fill="${fill}" stroke="${nodeStroke}" ${outline(node)}${roundJoin ? ` stroke-linejoin="round"` : ""} />`,
+    ...details,
+    renderNodeText({ ...node, x: node.x + textX }, ctx, textY),
+  ].join("\n");
 }
 
 /**
@@ -1759,35 +1571,6 @@ function renderLinkIcon(node: PositionedNode, ctx: Context): string {
   const stroke = `stroke="${ctx.colors.nodeStroke}" stroke-width="1.25"`;
   return `  <circle class="suiren-link-icon" cx="${cx}" cy="${cy}" r="${r}" fill="${ctx.colors.nodeFill}" ${stroke} />
   <path class="suiren-node-detail" d="M ${cx - a} ${cy + a} L ${cx + a} ${cy - a} M ${cx - a * 0.2} ${cy - a} L ${cx + a} ${cy - a} L ${cx + a} ${cy + a * 0.2}" fill="none" ${stroke} stroke-linecap="round" stroke-linejoin="round" />`;
-}
-
-/**
- * Renders the shape and text of a node based on its type.
- *
- * @param node - Positioned node data
- * @param ctx - Rendering context
- */
-function renderShape(node: PositionedNode, ctx: Context): string {
-  switch (node.type) {
-    case "decision":
-      return renderDecisionNode(node, ctx);
-    case "start":
-    case "end":
-      return renderTerminalNode(node, ctx);
-    case "parallel":
-      return renderParallelNode(node, ctx);
-    case "subprocess":
-      return renderSubprocessNode(node, ctx);
-    case "datastore":
-      return renderDatastoreNode(node, ctx);
-    case "document":
-      return renderDocumentNode(node, ctx);
-    case "timer":
-    case "message":
-      return renderEventNode(node, ctx);
-    default:
-      return renderNormalNode(node, ctx);
-  }
 }
 
 /** Dash pattern of edges that loop back to an earlier step */

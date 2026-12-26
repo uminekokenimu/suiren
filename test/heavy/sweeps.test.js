@@ -1,7 +1,7 @@
 /**
  * The properties of test/sweeps.js over many seeds (the fast tier runs a few):
- * the check, the scenarios, the policy, the difference of two versions, the
- * columns of Markdown, and the command line. A failure names its seed.
+ * the check, the difference of two versions, the columns of Markdown, and
+ * the command line. A failure names its seed.
  */
 
 import { describe, it, before, after } from "node:test";
@@ -9,16 +9,13 @@ import assert from "node:assert";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkProblems, cliProblems, crossingLoopProblems, diffProblems, markdownBlockProblems, markdownProblems, markdownRegionProblems, policyProblems, scenarioProblems } from "../sweeps.js";
+import { checkProblems, cliProblems, diffProblems, markdownBlockProblems, markdownProblems, markdownRegionProblems } from "../sweeps.js";
 
 const seeds = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const sweep = (property, list) => list.flatMap((seed) => property(seed));
 
 describe("properties over random diagrams (heavy tier)", () => {
   it("the check, 60 seeds, each with four damaged copies", () => assert.deepStrictEqual(sweep(checkProblems, seeds(1, 60)), []));
-  it("the scenarios, 200 seeds and a damaged copy of each", () => assert.deepStrictEqual(sweep(scenarioProblems, [...seeds(1, 200), 210]), []));
-  it("the scenarios of loops that cross, 900 seeds: no course runs into itself (DD-088)", () => assert.deepStrictEqual(sweep(crossingLoopProblems, seeds(1, 900)), []));
-  it("the policy, 3,000 small diagrams", () => assert.deepStrictEqual(sweep(policyProblems, seeds(1, 3000)), []));
   it("the difference, 300 seeds", () => assert.deepStrictEqual(sweep(diffProblems, seeds(1, 300)), []));
   it("the difference drawn, 60 seeds in both orientations", () => assert.deepStrictEqual(sweep((seed) => diffProblems(seed, { drawn: true }), seeds(1, 60)), []));
   it("Markdown, 3,000 documents", () => assert.deepStrictEqual(sweep(markdownProblems, seeds(1, 3000)), []));

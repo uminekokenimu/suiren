@@ -8,7 +8,7 @@ import assert from "node:assert";
 import { layout, render, renderDiff, renderLayout, unitedDiagram } from "../../dist/index.js";
 import { checkLayout, svgProblems } from "../invariants.js";
 import { richDiagram } from "../generators.js";
-import { damaged, NEW, samples } from "../diffpairs.js";
+import { damaged, NEW, renameProblems, samples } from "../diffpairs.js";
 
 describe("the difference of two versions (heavy tier)", () => {
   it("holds every layout invariant for random pairs, in both directions and orientations (seeds 7 to 24)", () => {
@@ -31,6 +31,10 @@ describe("the difference of two versions (heavy tier)", () => {
       }
     }
     assert.ok(checked >= 60, `${checked} layouts checked`);
+  });
+
+  it("finds one change for any one step renamed in a diagram with ids (seeds 9 to 120)", () => {
+    for (let seed = 9; seed <= 120; seed++) assert.deepStrictEqual(renameProblems(richDiagram(seed, { phases: seed % 2 === 0, records: seed % 4 === 0, notes: seed % 3 === 0, marks: seed % 5 === 0, groups: seed % 6 === 0 }).source, seed), [], `seed ${seed}`);
   });
 
   it("is the new version's drawing, byte for byte, without a difference, under every option set", () => {

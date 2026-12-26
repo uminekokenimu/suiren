@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" id="suiren-1p9gq8x" class="suiren-diagram suiren-theme-light" width="1358" height="629" viewBox="0 -49 1358 629" role="img" aria-labelledby="suiren-1p9gq8x-title suiren-1p9gq8x-desc" data-orientation="horizontal">
-  <title id="suiren-1p9gq8x-title">経費精算</title>
-  <desc id="suiren-1p9gq8x-desc">Swimlane diagram with 4 lanes: 申請者; 上長; 経理部; 財務部. Group 申請部門: 申請者; 上長. Group 管理部門: 経理部; 財務部. 12 steps and 13 connections.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-cwzsct" class="suiren-diagram suiren-theme-light" width="1358" height="629" viewBox="0 -49 1358 629" role="img" aria-labelledby="suiren-cwzsct-title suiren-cwzsct-desc" data-orientation="horizontal">
+  <title id="suiren-cwzsct-title">経費精算</title>
+  <desc id="suiren-cwzsct-desc">Swimlane diagram with 4 lanes: 申請者; 上長; 経理部; 財務部. Group 申請部門: 申請者; 上長. Group 管理部門: 経理部; 財務部. 12 steps and 13 connections.</desc>
   <defs>
-    <marker id="suiren-1p9gq8x-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+    <marker id="suiren-cwzsct-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
       <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
     </marker>
   </defs>
@@ -42,51 +42,51 @@
     <text class="suiren-group-title" x="40" y="439.9" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">管理部門</text>
   </g>
   <g class="suiren-edge-group" data-from="n0" data-to="n1">
-  <path class="suiren-edge" d="M 389 70 L 439 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 389 70 L 439 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n1" data-to="n2">
-  <path class="suiren-edge" d="M 563 70 L 645 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 563 70 L 645 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n2" data-to="n3">
-  <path class="suiren-edge" d="M 700 90 L 700 190" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 700 90 L 700 190" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n3" data-to="n4">
-  <path class="suiren-edge" d="M 787 215 L 806 215 Q 812 215 812 209 L 812 76 Q 812 70 818 70 L 851 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 787 215 L 806 215 Q 812 215 812 209 L 812 76 Q 812 70 818 70 L 851 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="790" y="189" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="812" y="201" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">差戻し</text>
   </g>
   <g class="suiren-edge-group" data-from="n4" data-to="n3">
-  <path class="suiren-edge suiren-edge-loop" d="M 881 50 L 881 43 Q 881 37 875 37 L 594 37 Q 588 37 588 43 L 588 65 M 588 75 L 588 209 Q 588 215 594 215 L 613 215" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge suiren-edge-loop" d="M 881 50 L 881 43 Q 881 37 875 37 L 594 37 Q 588 37 588 43 L 588 65 M 588 75 L 588 209 Q 588 215 594 215 L 613 215" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n3" data-to="n5">
-  <path class="suiren-edge" d="M 700 240 L 700 340" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 700 240 L 700 340" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="684" y="250" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="700" y="262" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">承認</text>
   </g>
   <g class="suiren-edge-group" data-from="n5" data-to="n6">
-  <path class="suiren-edge" d="M 752.2 355 L 794 355 Q 800 355 800 349 L 800 231 Q 800 225 806 225 L 837 225" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 752.2 355 L 794 355 Q 800 355 800 349 L 800 231 Q 800 225 806 225 L 837 225" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="778" y="329" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="800" y="341" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">規程外</text>
   </g>
   <g class="suiren-edge-group" data-from="n6" data-to="n5">
-  <path class="suiren-edge suiren-edge-loop" d="M 989 215 L 1008 215 Q 1014 215 1014 221 L 1014 360 M 1014 370 L 1014 410 Q 1014 416 1008 416 L 918 416 M 908 416 L 706 416 Q 700 416 700 410 L 700 390" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge suiren-edge-loop" d="M 989 215 L 1008 215 Q 1014 215 1014 221 L 1014 360 M 1014 370 L 1014 422 Q 1014 428 1008 428 L 918 428 M 908 428 L 706 428 Q 700 428 700 422 L 700 390" fill="none" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n5" data-to="n7">
-  <path class="suiren-edge" d="M 787 365 L 863 365" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 787 365 L 863 365" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   <rect class="suiren-edge-label-bg" x="805" y="357" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
   <text class="suiren-edge-label" x="821" y="369" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">はい</text>
   </g>
   <g class="suiren-edge-group" data-from="n7" data-to="n8">
-  <path class="suiren-edge" d="M 963 365 L 1039 365" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 963 365 L 1039 365" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n7" data-to="n9">
-  <path class="suiren-edge" d="M 913 385 L 913 490" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 913 385 L 913 490" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n9" data-to="n10">
-  <path class="suiren-edge" d="M 982 510 L 1051 510" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 982 510 L 1051 510" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n10" data-to="n11">
-  <path class="suiren-edge" d="M 1151 510 L 1182 510 Q 1188 510 1188 504 L 1188 76 Q 1188 70 1194 70 L 1213 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-1p9gq8x-arrowhead)" />
+  <path class="suiren-edge" d="M 1151 510 L 1182 510 Q 1188 510 1188 504 L 1188 76 Q 1188 70 1194 70 L 1213 70" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cwzsct-arrowhead)" />
   </g>
   <g class="suiren-node-group" data-key="n0" data-id="E:出張・立替発生">
   <!-- Start: 出張・立替発生 -->

@@ -50,6 +50,19 @@ export interface LineMap {
   readonly points: readonly LinePoint[];
 }
 
+/** A place where a step is written, by its name or by its id alone (DD-130) */
+export interface StepPlace {
+  readonly id: string;
+  readonly line: number;
+  readonly column: number;
+}
+
+/** Every place a step is written, in source order: the names and the ids alone of `locate(source)` */
+export function stepPlaces({ mentions, idMentions = [] }: SourceLocations): readonly StepPlace[] {
+  if (idMentions.length === 0) return mentions;
+  return [...mentions, ...idMentions].sort((a, b) => a.line - b.line || a.column - b.column);
+}
+
 /**
  * The anchors of a laid-out diagram: one per line that writes a step, at
  * the first step written on it (also when it was written before: a line
@@ -65,7 +78,7 @@ export function lineAnchors(places: SourceLocations, result: LayoutResult): Line
   const byId = new Map(result.nodes.map((n, i) => [n.id, { node: n, rowTop: tops[i] }]));
   const anchors: LineAnchor[] = [];
   const seen = new Set<number>();
-  for (const place of places.mentions) {
+  for (const place of stepPlaces(places)) {
     const drawn = byId.get(place.id);
     if (!drawn || seen.has(place.line)) continue;
     seen.add(place.line);
@@ -82,13 +95,16 @@ export function lineAnchors(places: SourceLocations, result: LayoutResult): Line
  * next to it, and so starts higher), so anchors placed by rows keep both in
  * order, and a line scrolled to shows its whole row.
  *
+ * An extent whose center is no finite number (one without an end) is in no
+ * row: it is skipped, and its start is `NaN`, which {@link lineMap} drops.
+ *
  * @param extents - Where the steps start and end along the axis
- * @returns The start of each step's row, in the same order
+ * @returns The start of each step's row, in the same order; `NaN` for an extent that is in no row
  */
 export function rowStarts(extents: readonly Extent[]): number[] {
   const center = (e: Extent): number => (e.start + e.end) / 2;
-  const order = extents.map((_, i) => i).sort((a, b) => center(extents[a]) - center(extents[b]));
-  const starts: number[] = new Array<number>(extents.length);
+  const order = extents.map((_, i) => i).filter((i) => Number.isFinite(center(extents[i]))).sort((a, b) => center(extents[a]) - center(extents[b]));
+  const starts: number[] = new Array<number>(extents.length).fill(NaN);
   for (let i = 0; i < order.length; ) {
     // A row: the steps centered within one unit of its first one
     let j = i;
@@ -103,7 +119,8 @@ export function rowStarts(extents: readonly Extent[]): number[] {
 /**
  * The longest run of anchors, in their given order, whose positions never
  * decrease (equal positions are kept). Of runs as long, the one whose
- * positions stay lowest.
+ * positions stay lowest. An anchor whose position is no finite number (as
+ * {@link rowStarts} gives for a step in no row) is left out.
  *
  * @param anchors - Anchors in source order
  * @param position - The position of an anchor along the scroll axis
@@ -116,6 +133,7 @@ export function increasingAnchors<T>(anchors: readonly T[], position: (anchor: T
   const previous: number[] = [];
   anchors.forEach((anchor, i) => {
     const p = position(anchor);
+    if (!Number.isFinite(p)) return;
     let lo = 0;
     let hi = tails.length;
     while (lo < hi) {

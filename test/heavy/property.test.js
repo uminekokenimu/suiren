@@ -11,7 +11,7 @@ import { parse, layout, SwimlaneProcessingError } from "../../dist/index.js";
 import { checkLayout } from "../invariants.js";
 import { randomDiagram, richDiagram } from "../generators.js";
 import { wrapProblems } from "../generators.js";
-import { connectorTagCase, farSpansCase, fixesShowTogether, groupsCase, spansCase, heavySeeds, hostileCase, lineEndCase, mutationFailures, notesCase, phasesCase, richCase, SEEDS, titleCase, titleShapes } from "../tiers.js";
+import { connectorTagCase, drawsTheSmaller, farSpansCase, fixesShowTogether, groupsCase, spansCase, heavySeeds, hostileCase, lineEndCase, mutationFailures, notesCase, overviewSizeCase, phasesCase, richCase, SEEDS, titleCase, titleShapes } from "../tiers.js";
 
 describe("random diagrams (400 seeds)", () => {
   it("lay out without breaking invariants", () => {
@@ -71,7 +71,7 @@ describe("seeds that broke an invariant before (DD-058, DD-061, DD-063)", () => 
 });
 
 describe("the seeds and samples that the fast tier leaves out (DD-110)", () => {
-  const cases = { rich: richCase, phases: phasesCase, groups: groupsCase, notes: notesCase, title: titleCase, hostile: hostileCase, lineEnds: lineEndCase, connectorTags: connectorTagCase, spans: spansCase, farSpans: farSpansCase };
+  const cases = { rich: richCase, phases: phasesCase, groups: groupsCase, notes: notesCase, title: titleCase, hostile: hostileCase, lineEnds: lineEndCase, connectorTags: connectorTagCase, overviewSize: overviewSizeCase, spans: spansCase, farSpans: farSpansCase };
   for (const [name, check] of Object.entries(cases)) {
     it(`${name}: ${heavySeeds(name).join(", ")}`, () => heavySeeds(name).forEach((seed) => check(seed)));
   }
@@ -85,6 +85,19 @@ describe("the seeds and samples that the fast tier leaves out (DD-110)", () => {
   for (const name of ["fixHostile", "fixPhases", "fixGroups", "fixNotations"]) {
     it(`${name}: all ${SEEDS[name].length} seeds, the fast ones too`, () => fixesShowTogether(name, SEEDS[name]));
   }
+});
+
+describe("the overview mode draws the smaller of two layouts (DD-126)", () => {
+  it("in random diagrams under several options", () => {
+    let document = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const { source } = richDiagram(seed, { nodes: 8 + (seed % 25), lanes: 2 + (seed % 5), phases: seed % 3 === 0, groups: seed % 4 === 0 });
+      for (const options of [{}, { orientation: "horizontal" }, { maxWidth: 700 }, { laneOrder: "auto", uniform: true }]) if (drawsTheSmaller(source, options, `seed ${seed}`)) document++;
+    }
+    // Both routed, the first with more work than a label is worth (DD-066): the second still gets its passes
+    drawsTheSmaller(richDiagram(172, { nodes: 26, lanes: 4 }).source, {}, "seed 172");
+    assert.ok(document > 20 && document < 200, `${document} of 240 drawn as in document mode`);
+  });
 });
 
 describe("Every wrapped name gives itself back, whatever its characters (DD-119)", () => {

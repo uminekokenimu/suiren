@@ -411,7 +411,7 @@ function spanParts(
  */
 export function positionNodes(
   nodes: readonly Node[],
-  ranks: Map<string, number>,
+  ranks: ReadonlyMap<string, number>,
   positionedLanes: PositionedLane[],
   m: Metrics,
   packs: ReadonlyMap<string, PackSlot> = new Map()
@@ -502,7 +502,7 @@ export function positionNodes(
 export function stretchBars(
   nodes: PositionedNode[],
   edges: ParseResult["edges"],
-  ranks: Map<string, number>,
+  ranks: ReadonlyMap<string, number>,
   lanes: readonly PositionedLane[],
   laneOf: Map<string, string>,
   packed: ReadonlySet<string> = new Set()
@@ -587,6 +587,7 @@ function placeTracks(lo: number, hi: number, around?: number): Track[] {
     return tracks.map((position) => ({
       position,
       preference: Math.round(Math.abs(position - around) / TRACK_PITCH) - 1,
+      boundary: around,
     }));
   }
   const center = (min + max) / 2;
@@ -682,7 +683,7 @@ export function gutterTracks(
  */
 export function corridorTracks(
   nodes: readonly PositionedNode[],
-  ranks: Map<string, number>,
+  ranks: ReadonlyMap<string, number>,
   maxRank: number,
   m: Metrics
 ): Track[] {

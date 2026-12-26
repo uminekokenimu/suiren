@@ -1,6 +1,6 @@
 # DD-088: The Scenarios of a Diagram
 
-**Status**: Current. Option A4 of DD-054 (2026-11-24); loops that cross amended
+**Status**: Superseded by DD-135: the scenarios were removed in 0.3.0. Option A4 of DD-054 (2026-11-24); loops that cross amended
 2026-12-25 (the section at the end). The
 meaning in outline: one answer at every decision, parallel work along every other arrow,
 a way back at most once, lines without a head no ways; with a covering set, a core

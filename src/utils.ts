@@ -46,37 +46,6 @@ export function isFullWidth(char: string): boolean {
   );
 }
 
-/**
- * Calculates the display width of text in abstract units.
- * Half-width characters = 1 unit, full-width (CJK) characters = 2 units.
- *
- * @param text - Text to measure
- * @param unitWidth - Width in pixels per unit (default: 10)
- * @returns Width in pixels
- */
-export function getTextWidth(text: string, unitWidth: number = 10): number {
-  let units = 0;
-  for (const char of text) {
-    units += isFullWidth(char) ? 2 : 1;
-  }
-  return units * unitWidth;
-}
-
-/**
- * Calculates the unit count of text (for layout calculations).
- * Half-width characters = 1 unit, full-width (CJK) characters = 2 units.
- *
- * @param text - Text to measure
- * @returns Number of units
- */
-export function getTextUnits(text: string): number {
-  let units = 0;
-  for (const char of text) {
-    units += isFullWidth(char) ? 2 : 1;
-  }
-  return units;
-}
-
 /** Margin for proportional fonts that run wider than Helvetica */
 const PROPORTIONAL_SAFETY = 1.1;
 /** Margin for wide fonts that differ a little from Verdana and DejaVu Sans */

@@ -4,6 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
+import MarkdownIt from "markdown-it";
 import { findSwimlaneBlocks, renderMarkdown, renderSwimlaneHtml, syncMarkdownImages } from "../dist/index.js";
 
 const DOC = `# Title
@@ -94,6 +95,21 @@ describe("renderMarkdown", () => {
     assert.ok(html.includes("```swimlane\nA = L\nB: X --> A: Y\n```"));
   });
 
+  it("shows the source below an error as written, also where a tab stands before the fence", () => {
+    const below = (markdown) => renderMarkdown(markdown).split("</p>\n\n")[1];
+    assert.strictEqual(below("-\t```swimlane\n    A = One\n    Q: x\n    ```\n"), "    ```swimlane\n    A = One\n    Q: x\n    ```\n");
+    assert.strictEqual(below("- a\n\n\t```swimlane\n\tA = One\n\tQ: x\n\t```\n"), "    ```swimlane\n\tA = One\n\tQ: x\n\t```\n");
+    assert.strictEqual(below("-\t~~~~swimlane 受注\n    A = 受付\n    Q: 依頼\n    ~~~~\n"), "    ~~~~swimlane 受注\n    A = 受付\n    Q: 依頼\n    ~~~~\n");
+  });
+
+  it("shows the source below an error as one fenced block, also where a tab follows the marks of quotes", () => {
+    // The source's lines keep their own marks, so a space of a tab may stay before their text
+    const fences = (markdown) =>
+      new MarkdownIt({ html: true }).parse(renderMarkdown(markdown), {}).filter((t) => t.type === "fence").map((t) => t.content.replace(/^ +/gm, ""));
+    assert.deepStrictEqual(fences(">>\t```swimlane\n>>\tA = One\n>>\tQ: x\n>>\t```\n\nAfter\n"), ["A = One\nQ: x\n"]);
+    assert.deepStrictEqual(fences("> >\t>\t```swimlane\n> >\t>\tA = 受付\n> >\t>\tQ: 依頼\n> >\t>\t```\n\nあと\n"), ["A = 受付\nQ: 依頼\n"]);
+  });
+
   it("returns documents without diagrams unchanged", () => {
     assert.strictEqual(renderMarkdown("# Just text\r\n"), "# Just text\r\n");
   });
@@ -162,6 +178,23 @@ describe("syncMarkdownImages", () => {
   it("escapes brackets in alt text", () => {
     const { markdown } = syncMarkdownImages("```swimlane a\n# Step [1]\nA = L\n```");
     assert.ok(markdown.includes("![Step \\[1\\]](diagrams/a.svg)"));
+  });
+
+  it("keeps the marks of Markdown in a title as text of the alt text", () => {
+    const titles = [
+      "a *b* c", "**急ぎ**", "受注 *至急*", "_a_", "_受注_", "a_ b", "run `npm`", "~~old~~ new", "a <b> c", "<https://example.com>",
+      "&lt; &amp; &#38; &#x26;", "Step [1] \\ 2", "a_b", "R&D", "受注_出荷", "v2_1 & R&D;",
+    ];
+    const unescape = (text) => text.replace(/&(lt|gt|quot|amp);/g, (_, n) => ({ lt: "<", gt: ">", quot: '"', amp: "&" })[n]);
+    for (const title of titles) {
+      const { markdown } = syncMarkdownImages(`\`\`\`swimlane a\ntitle ${title}\nA = L\n\`\`\``);
+      const alt = /<img [^>]*alt="([^"]*)"/.exec(new MarkdownIt().render(markdown));
+      assert.strictEqual(alt && unescape(alt[1]), title, markdown);
+      assert.strictEqual(syncMarkdownImages(markdown).markdown, markdown);
+    }
+    for (const title of ["a_b", "R&D", "受注_出荷"]) {
+      assert.ok(syncMarkdownImages(`\`\`\`swimlane a\ntitle ${title}\nA = L\n\`\`\``).markdown.includes(`![${title}](`), title);
+    }
   });
 
   it("takes the alt text and the diagram's title from a title line, over the first comment and the options (DD-081)", () => {

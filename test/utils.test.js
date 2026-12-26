@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { applyEdits, isFullWidth, getTextWidth, getTextUnits, escapeXml, commentText, getTextEm, sourceLines } from "../dist/utils.js";
+import { applyEdits, isFullWidth, escapeXml, commentText, getTextEm, sourceLines } from "../dist/utils.js";
 
 describe("isFullWidth", () => {
   it("returns false for ASCII characters", () => {
@@ -35,39 +35,6 @@ describe("isFullWidth", () => {
 
   it("handles empty string", () => {
     assert.strictEqual(isFullWidth(""), false);
-  });
-});
-
-describe("getTextUnits", () => {
-  it("counts ASCII characters as 1 unit each", () => {
-    assert.strictEqual(getTextUnits("Hello"), 5);
-    assert.strictEqual(getTextUnits("Test123"), 7);
-  });
-
-  it("counts CJK characters as 2 units each", () => {
-    assert.strictEqual(getTextUnits("日本語"), 6);
-    assert.strictEqual(getTextUnits("中文"), 4);
-  });
-
-  it("handles mixed ASCII and CJK", () => {
-    assert.strictEqual(getTextUnits("Hello日本語"), 11); // 5 + 6
-    assert.strictEqual(getTextUnits("Test中文Test"), 12); // 4 + 4 + 4
-  });
-
-  it("handles empty string", () => {
-    assert.strictEqual(getTextUnits(""), 0);
-  });
-});
-
-describe("getTextWidth", () => {
-  it("calculates width with default unit width", () => {
-    assert.strictEqual(getTextWidth("Hi", 10), 20); // 2 units * 10
-    assert.strictEqual(getTextWidth("日本", 10), 40); // 4 units * 10
-  });
-
-  it("calculates width with custom unit width", () => {
-    assert.strictEqual(getTextWidth("Hi", 5), 10);
-    assert.strictEqual(getTextWidth("日本", 5), 20);
   });
 });
 

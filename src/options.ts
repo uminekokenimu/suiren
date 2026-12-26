@@ -11,7 +11,7 @@
  */
 
 import type { LayoutLimits, LayoutOptions } from "./metrics.js";
-import type { ColorTheme, RendererOptions } from "./renderer.js";
+import type { ColorTheme, Locale, RendererOptions } from "./types.js";
 
 /** The bounds of a numeric option: from `min` (or above `above`) to `max` */
 export interface NumberBounds {
@@ -119,8 +119,10 @@ const OPTION_NAMES: readonly string[] = [
   "title", "locale", "description", "idPrefix", "theme", "colors", "darkColors", "interactive", "part",
   // Scroll box, Markdown, plugins
   "maxHeight", "namePrefix", "lineAnchors", "onError", "imageDir", "name", "startLine", "anchorClass",
-  // Difference, scenarios, policy checks
-  "oldName", "newName", "maxScenarios", "maxWork", "cover", "rules",
+  // Difference
+  "oldName", "newName",
+  // Check
+  "laneSwap",
 ];
 
 /** suiren's own objects inside the options, and the names of their entries */
@@ -141,8 +143,8 @@ function statedInner(value: object, names: readonly string[]): Record<string, un
 }
 
 /**
- * The options argument of a public function under one rule (DD-108, items
- * 8 and 11): `undefined`, `null`, and a number are no options, and give
+ * The options argument of a public function under one rule (DD-108, item
+ * 8): `undefined`, `null`, and a number are no options, and give
  * `undefined`. A number is the index that `Array.prototype.map` passes, so
  * that `sources.map(render)` draws every source, as it did before the
  * checks. Any other value that is not an options object (a text, a switch,
@@ -153,7 +155,7 @@ function statedInner(value: object, names: readonly string[]): Record<string, un
  * @returns The options object, or `undefined` for no options
  * @throws RangeError for an options argument that is neither an object nor a number
  */
-export function optionsArgument<T extends object>(options: T | null | undefined): T | undefined {
+function optionsArgument<T extends object>(options: T | null | undefined): T | undefined {
   const given: unknown = options;
   if (given == null || typeof given === "number") return undefined;
   if (typeof given !== "object" || Array.isArray(given)) throw optionError("options", "an object", given);
@@ -202,13 +204,23 @@ export function optionError(name: string, allowed: string, value: unknown): Rang
 }
 
 /**
- * The error of a language that suiren does not write (DD-106), for the
- * modules that choose their words by it.
+ * The words of a module in a language (DD-106). In each module the English
+ * table is written with the types of its parameters, and the Japanese one
+ * is declared as `typeof` it: a derived type instead of an interface, so
+ * that a text stands twice and not a third time, and an entry that is
+ * missing or wrong in Japanese is still a compile error. An English entry
+ * that names its own table, or gives one of two literal texts, states its
+ * return type `: string`.
  *
- * @param value - The locale given
+ * Words chosen after the locale has been checked do not come through here:
+ * they take English for anything but "ja".
+ *
+ * @throws RangeError for a language other than "en" and "ja"
  */
-export function localeError(value: unknown): RangeError {
-  return optionError("locale", choiceWords(LOCALES), value);
+export function inLanguage<Words>(en: Words, ja: Words, locale: Locale): Words {
+  if (locale === "en") return en;
+  if (locale === "ja") return ja;
+  throw optionError("locale", choiceWords(LOCALES), locale);
 }
 
 /** A list of choices in words: `"a", "b", or "c"` */
@@ -249,24 +261,6 @@ export function checkNumber(name: string, value: unknown, bounds: NumberBounds):
     (bounds.above === undefined || value > bounds.above) &&
     (bounds.max === undefined || value <= bounds.max);
   if (!ok) throw optionError(name, boundsWords(bounds), value);
-}
-
-/**
- * Checks an option that is a list of numbers, each inside the bounds.
- *
- * @throws RangeError for a value that is no list, or a member outside the bounds
- */
-export function checkNumbers(name: string, value: unknown, bounds: NumberBounds): void {
-  if (value == null) return;
-  const ok = Array.isArray(value) && value.every((n) => {
-    try {
-      checkNumber(name, n, bounds);
-      return n != null;
-    } catch {
-      return false;
-    }
-  });
-  if (!ok) throw optionError(name, `a list of ${boundsWords(bounds).replace(/^an? /, "").replace("number", "numbers")}`, value);
 }
 
 /**
@@ -330,6 +324,23 @@ export function checkLayoutOptions(options: LayoutOptions): void {
   if (checkObject("limits", given.limits, LIMIT_KEYS)) {
     for (const key of LIMIT_KEYS) checkNumber(`limits.${key}`, given.limits[key], LIMIT_BOUNDS);
   }
+}
+
+/**
+ * Reads the option `laneSwap` of the check (DD-132): `true` for trial
+ * drawings with the defaults, or the layout options to draw them with.
+ *
+ * @param value - The option as given
+ * @returns The layout options of the trials, or `null` when no swap is asked for
+ * @throws RangeError for any other value, and for a wrong layout option
+ */
+export function laneSwapOptions(value: unknown): LayoutOptions | null {
+  if (value == null || value === false) return null;
+  if (value === true) return {};
+  if (typeof value !== "object" || Array.isArray(value)) throw optionError("laneSwap", "true, false, or an object of layout options", value);
+  const options = stated<LayoutOptions>(value);
+  checkLayoutOptions(options);
+  return options;
 }
 
 /**

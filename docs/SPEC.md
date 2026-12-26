@@ -7,9 +7,10 @@ It runs in Node.js and browsers and has no runtime dependencies.
 
 ## Why
 
-- Mermaid draws swimlanes since 11.16 (each lane a subgraph of a flowchart), but in 13.0.0
-  has no headings over lanes, steps across lanes, or phases, and nothing that reads the
-  flow: scenarios, checks, differences. Nomnoml and Flowchart.js have no swimlanes;
+- Mermaid 13.0.0 draws swimlanes (each lane a subgraph of a flowchart), but has no
+  headings over lanes, steps across lanes, or phases, and no comparison of two versions;
+  it warns about its notation, not about likely mistakes in the flow. It is ahead in other
+  places: [COMPARISON.md](COMPARISON.md). Nomnoml and Flowchart.js have no swimlanes;
   PlantUML has them but needs Java.
 - Process diagrams belong next to the documents and code they describe: plain text in
   Git, reviewed in diffs, shown in Markdown.
@@ -31,8 +32,8 @@ It runs in Node.js and browsers and has no runtime dependencies.
 
 ## Scope
 
-suiren covers what happens before a run: it draws a process, checks it, compares
-versions, counts its ways, and checks rules on it. Watching or stopping a running agent
+suiren covers what happens before a run: it draws a process, checks its text, and
+compares versions. Watching or stopping a running agent
 belongs to another tool, which may use suiren's parser and functions (DD-096).
 
 | Area | What exists |
@@ -41,7 +42,7 @@ belongs to another tool, which may use suiren's parser and functions (DD-096).
 | Layout | Vertical or horizontal lanes, lane-aware rows, same-row handoffs, line-side kits, packed sibling grids (stacked or side by side), wrapped labels, uniform mode, width fitting, lane order suggestion |
 | Routing | Orthogonal A* routing with merges, bundles, crossing gaps, and label placement |
 | Output | Accessible SVG; light, dark, and auto themes; links; CSS hover and path tracing; click events in the browser; scroll boxes with sticky lane names |
-| Analysis | Likely mistakes with their fixes (`check`, also as JSON), the difference between two versions drawn as one picture (`diff`), scenarios and a set that takes every answer (`scenarios`), rules beside a diagram (`policy`) |
+| Analysis | Likely mistakes with their fixes (`check`, also as JSON), the difference between two versions drawn as one picture (`diff`) |
 | Integration | Markdown code blocks (inline SVG or image sync), CLI with `--check`, PNG via headless Chromium, browser editor example |
 
 Open work: [TODO.md](TODO.md).

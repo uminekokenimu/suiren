@@ -1,6 +1,6 @@
 # DD-089: Policy Checks on a Diagram
 
-**Status**: Current. Option B2 of DD-054 (finding 4; 2026-11-24):
+**Status**: Superseded by DD-135: the policy checks were removed in 0.3.0. Option B2 of DD-054 (finding 4; 2026-11-24):
 rules as data beside the diagram, a witness for a violation, names that are not there as
 errors, a core module on the parse result with bounded work, a command with text in two
 languages and JSON, and rules for the two samples of DD-054.

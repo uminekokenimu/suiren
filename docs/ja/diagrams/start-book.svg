@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="suiren-start-book" class="suiren-diagram suiren-theme-auto" width="696" height="450" viewBox="0 0 696 450" role="img" aria-labelledby="suiren-start-book-title suiren-start-book-desc">
+  <title id="suiren-start-book-title">図書館で本を予約して借りる</title>
+  <desc id="suiren-start-book-desc">Swimlane diagram with 3 lanes: 利用者; 窓口; 書庫. 7 steps and 7 connections.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #suiren-start-book .suiren-lane { fill: #0d1117; }
+      #suiren-start-book .suiren-lane-alt { fill: #0d1117; }
+      #suiren-start-book .suiren-lane-header { fill: #0d1117; }
+      #suiren-start-book .suiren-lane-title { fill: #f0f6fc; }
+      #suiren-start-book .suiren-separator { stroke: #3d444d; }
+      #suiren-start-book .suiren-node { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-start-book .suiren-decision { fill: #151b23; }
+      #suiren-start-book .suiren-start, #suiren-start-book .suiren-end { fill: #d1d9e0; }
+      #suiren-start-book .suiren-node-shadow { fill: #3d444d; }
+      #suiren-start-book .suiren-lane-tab { fill: #d1d9e0; }
+      #suiren-start-book .suiren-parallel { fill: #d1d9e0; }
+      #suiren-start-book .suiren-node-detail { stroke: #d1d9e0; }
+      #suiren-start-book .suiren-node-cap { fill: #151b23; }
+      #suiren-start-book .suiren-node-label, #suiren-start-book .suiren-edge-label { fill: #f0f6fc; }
+      #suiren-start-book .suiren-link .suiren-node-label { fill: #4493f8; }
+      #suiren-start-book .suiren-terminal-label, #suiren-start-book .suiren-link .suiren-terminal-label { fill: #0d1117; }
+      #suiren-start-book .suiren-terminal-ring { stroke: #0d1117; }
+      #suiren-start-book .suiren-link-icon { fill: #151b23; stroke: #d1d9e0; }
+      #suiren-start-book .suiren-edge { stroke: #9198a1; }
+      #suiren-start-book .suiren-arrowhead { fill: #9198a1; }
+      #suiren-start-book .suiren-junctions line { stroke: #9198a1; }
+      #suiren-start-book .suiren-junctions circle { fill: #9198a1; }
+      #suiren-start-book .suiren-edge-label-bg { fill: #0d1117; stroke: #3d444d; }
+    }
+    @media (forced-colors: active) {
+      #suiren-start-book .suiren-lane { fill: Canvas; }
+      #suiren-start-book .suiren-lane-alt { fill: Canvas; }
+      #suiren-start-book .suiren-lane-header { fill: Canvas; }
+      #suiren-start-book .suiren-lane-title { fill: CanvasText; }
+      #suiren-start-book .suiren-separator { stroke: CanvasText; }
+      #suiren-start-book .suiren-node { fill: Canvas; stroke: CanvasText; }
+      #suiren-start-book .suiren-decision { fill: Canvas; }
+      #suiren-start-book .suiren-start, #suiren-start-book .suiren-end { fill: CanvasText; }
+      #suiren-start-book .suiren-node-shadow { fill: none; }
+      #suiren-start-book .suiren-lane-tab { fill: CanvasText; }
+      #suiren-start-book .suiren-parallel { fill: CanvasText; }
+      #suiren-start-book .suiren-node-detail { stroke: CanvasText; }
+      #suiren-start-book .suiren-node-cap { fill: Canvas; }
+      #suiren-start-book .suiren-node-label, #suiren-start-book .suiren-edge-label { fill: CanvasText; }
+      #suiren-start-book .suiren-link .suiren-node-label { fill: LinkText; }
+      #suiren-start-book .suiren-terminal-label, #suiren-start-book .suiren-link .suiren-terminal-label { fill: Canvas; }
+      #suiren-start-book .suiren-terminal-ring { stroke: Canvas; }
+      #suiren-start-book .suiren-link-icon { fill: Canvas; stroke: CanvasText; }
+      #suiren-start-book .suiren-edge { stroke: CanvasText; }
+      #suiren-start-book .suiren-arrowhead { fill: CanvasText; }
+      #suiren-start-book .suiren-junctions line { stroke: CanvasText; }
+      #suiren-start-book .suiren-junctions circle { fill: CanvasText; }
+      #suiren-start-book .suiren-edge-label-bg { fill: Canvas; stroke: CanvasText; }
+    }
+  </style>
+  <defs>
+    <marker id="suiren-start-book-arrowhead" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto">
+      <path class="suiren-arrowhead" d="M 0 0 L 10 4 L 0 8 z" fill="#59636e" />
+    </marker>
+  </defs>
+  <!-- Lane: 利用者 -->
+  <rect class="suiren-lane" x="0" y="0" width="220" height="450" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="0" y="0" width="220" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="8" y="46" width="204" height="4" fill="#1f2328" />
+  <text class="suiren-lane-title" x="110" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">利用者</text>
+  <!-- Lane: 窓口 -->
+  <rect class="suiren-lane suiren-lane-alt" x="220" y="0" width="252" height="450" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="220" y="0" width="252" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="228" y="46" width="236" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="220" y1="50" x2="220" y2="450" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="346" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">窓口</text>
+  <!-- Lane: 書庫 -->
+  <rect class="suiren-lane" x="472" y="0" width="224" height="450" fill="#ffffff" />
+  <rect class="suiren-lane-header" x="472" y="0" width="224" height="50" fill="#ffffff" />
+  <rect class="suiren-lane-tab" x="480" y="46" width="208" height="4" fill="#1f2328" />
+  <line class="suiren-separator" x1="472" y1="50" x2="472" y2="450" stroke="#d1d9e0" stroke-width="1" stroke-dasharray="2 4" />
+  <text class="suiren-lane-title" x="584" y="36.2" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle">書庫</text>
+  <g class="suiren-edge-group" data-from="n0" data-to="n1">
+  <path class="suiren-edge" d="M 170 100 L 270 100" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-start-book-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n1" data-to="n2">
+  <path class="suiren-edge" d="M 346 120 L 346 175" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-start-book-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n3">
+  <path class="suiren-edge" d="M 409 200 L 522 200" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-start-book-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="419" y="192" width="44" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="441" y="204" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">いいえ</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n3" data-to="n4">
+  <path class="suiren-edge" d="M 552 220 L 552 394 Q 552 400 546 400 L 396 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-start-book-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n4" data-to="n5">
+  <path class="suiren-edge" d="M 296 400 L 170 400" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-start-book-arrowhead)" />
+  </g>
+  <g class="suiren-edge-group" data-from="n2" data-to="n6">
+  <path class="suiren-edge" d="M 346 225 L 346 280" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-start-book-arrowhead)" />
+  <rect class="suiren-edge-label-bg" x="330" y="235" width="32" height="16" rx="8" fill="#ffffff" stroke="#d1d9e0" stroke-width="1" />
+  <text class="suiren-edge-label" x="346" y="247" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="12" fill="#1f2328" text-anchor="middle">はい</text>
+  </g>
+  <g class="suiren-edge-group" data-from="n6" data-to="n4">
+  <path class="suiren-edge" d="M 346 320 L 346 380" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-start-book-arrowhead)" />
+  </g>
+  <g class="suiren-node-group" data-key="n0" data-id="U:本の予約">
+  <!-- Start: 本の予約 -->
+  <rect class="suiren-node-shadow" x="50" y="80" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-start" x="50" y="80" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="110" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-anchor="middle">本の予約</text>
+  </g>
+  <g class="suiren-node-group" data-key="n1" data-id="D:予約を受け付ける">
+  <!-- Node: 予約を受け付ける -->
+  <rect class="suiren-node-shadow" x="270" y="80" width="152" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="270" y="80" width="152" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="346" y="104.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">予約を受け付ける</text>
+  </g>
+  <g class="suiren-node-group" data-key="n2" data-id="D:貸出中?">
+  <!-- Decision: 貸出中? -->
+  <polygon class="suiren-node-shadow" points="346,175 409,200 346,225 283,200" transform="translate(3 3)" fill="#d1d9e0" />
+  <polygon class="suiren-node suiren-decision" points="346,175 409,200 346,225 283,200" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" stroke-linejoin="round" />
+  <text class="suiren-node-label" x="346" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">貸出中?</text>
+  </g>
+  <g class="suiren-node-group" data-key="n3" data-id="S:本を取り出す">
+  <!-- Node: 本を取り出す -->
+  <rect class="suiren-node-shadow" x="522" y="180" width="124" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="522" y="180" width="124" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="584" y="204.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">本を取り出す</text>
+  </g>
+  <g class="suiren-node-group" data-key="n4" data-id="D:本を渡す">
+  <!-- Node: 本を渡す -->
+  <rect class="suiren-node-shadow" x="296" y="380" width="100" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="296" y="380" width="100" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="346" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">本を渡す</text>
+  </g>
+  <g class="suiren-node-group" data-key="n5" data-id="U:受け取り">
+  <!-- End: 受け取り -->
+  <rect class="suiren-node-shadow" x="50" y="380" width="120" height="40" rx="20" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node suiren-end" x="50" y="380" width="120" height="40" rx="20" fill="#1f2328" stroke="#1f2328" stroke-width="1.5" />
+  <rect class="suiren-terminal-ring" x="53.5" y="383.5" width="113" height="33" rx="16.5" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <text class="suiren-node-label suiren-terminal-label" x="110" y="404.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#ffffff" text-anchor="middle">受け取り</text>
+  </g>
+  <g class="suiren-node-group" data-key="n6" data-id="D:返却を待つ">
+  <!-- Node: 返却を待つ -->
+  <rect class="suiren-node-shadow" x="291" y="280" width="110" height="40" rx="3" transform="translate(3 3)" fill="#d1d9e0" />
+  <rect class="suiren-node" x="291" y="280" width="110" height="40" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.5" />
+  <text class="suiren-node-label" x="346" y="304.67" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, &#39;Noto Sans&#39;, &#39;Hiragino Sans&#39;, &#39;Noto Sans JP&#39;, &#39;Noto Sans CJK JP&#39;, &#39;Yu Gothic UI&#39;, Meiryo, Helvetica, Arial, sans-serif" lang="ja" font-size="14" fill="#1f2328" text-anchor="middle">返却を待つ</text>
+  </g>
+</svg>

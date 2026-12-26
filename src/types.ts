@@ -95,8 +95,15 @@ export interface Node {
   readonly notes?: readonly string[];
   /** Set by a `mark` line (DD-080): drawn with a thick outline and a bold name */
   readonly marked?: true;
+  /**
+   * The step's id (DD-130), where the text writes one ("SM@5: Name" below
+   * an `ids` line). Never drawn, and not the number of `swimlane numbered`
+   */
+  readonly idNumber?: number;
   /** How the node differs from an earlier version; set only in the united diagram of a difference (DD-090) */
   readonly change?: Change;
+  /** The name before, of a step that its id shows to be the same one (DD-130); set only in the united diagram of a difference */
+  readonly oldName?: string;
 }
 
 /**
@@ -207,6 +214,17 @@ export interface NodeMention extends SourceLocation {
   readonly nameEndColumn: number;
   /** Whether the reference names its lane ("ALIAS: Name"); false where the lane is carried over (DD-047) */
   readonly laneWritten: boolean;
+  /** The step's id, where this reference has it before the name (DD-130) */
+  readonly idNumber?: number;
+}
+
+/** A place where a step is written by its id alone, "@5" (DD-130): from `column` up to `endColumn`. */
+export interface IdMention extends SourceLocation {
+  /** The node's ID, "ALIAS:Name" */
+  readonly id: string;
+  readonly idNumber: number;
+  /** 1-indexed column after the number */
+  readonly endColumn: number;
 }
 
 /**
@@ -224,8 +242,12 @@ export interface SourceLocations {
    * the line of the arrow
    */
   readonly edges: readonly SourceLocation[];
-  /** Every place a node is written, in source order (DD-055) */
+  /** Every place a node is written with its name, in source order (DD-055) */
   readonly mentions: readonly NodeMention[];
+  /** Every place a node is written by its id alone, in source order (DD-130); absent without an `ids` line */
+  readonly idMentions?: readonly IdMention[];
+  /** The `ids` line (DD-130) and the number on it, the highest id given so far; absent without the line */
+  readonly ids?: SourceLocation & { readonly endColumn: number; readonly highest?: number };
   /** Every `phase` line, in source order, with the phase's name (DD-075): a phase may be written on several lines */
   readonly phases: readonly (SourceLocation & { readonly name: string })[];
   /**
@@ -360,6 +382,8 @@ export interface PositionedNode {
    * shadow, and its text struck through. Removed nodes have no number
    */
   readonly change?: Change;
+  /** The name before, of a renamed node of a difference (DD-130): told in the accessible text, not drawn */
+  readonly oldName?: string;
 }
 
 /**
@@ -552,4 +576,104 @@ export class SwimlaneProcessingError extends Error {
       details: this.details,
     };
   }
+}
+
+// ============================================================================
+// Options of the SVG and its text
+// ============================================================================
+
+/** Language of the generated text. */
+export type Locale = "en" | "ja";
+
+/**
+ * Colors used in the SVG. Any CSS color value is accepted.
+ */
+export interface ColorTheme {
+  /** Background of odd lanes (1st, 3rd, ...) */
+  readonly laneFill: string;
+  /** Background of even lanes (2nd, 4th, ...) */
+  readonly laneAltFill: string;
+  /** Background of the lane header band */
+  readonly headerFill: string;
+  /** Lane titles in the header band (defaults to `text` when only `text` is given) */
+  readonly headerText: string;
+  /** Lane separator lines */
+  readonly separator: string;
+  /** Fill of normal nodes */
+  readonly nodeFill: string;
+  /** Fill of decision nodes */
+  readonly decisionFill: string;
+  /** Fill of start and end nodes */
+  readonly terminalFill: string;
+  /** Label text and inner ring of start and end nodes (drawn on `terminalFill`) */
+  readonly terminalText: string;
+  /** Outline of all nodes */
+  readonly nodeStroke: string;
+  /** Edge lines and arrowheads */
+  readonly edgeStroke: string;
+  /** Node and edge label text */
+  readonly text: string;
+  /** Background behind edge labels */
+  readonly labelFill: string;
+  /** Labels of nodes that link to another diagram or page */
+  readonly link: string;
+  /** Hard shadow below nodes; "none" draws no shadow */
+  readonly shadow: string;
+  /** The tie between the boxes of a step across lanes that are not neighbours: the weakest line of the drawing (DD-124) */
+  readonly spanTie: string;
+}
+
+/**
+ * Options that change how the SVG is written (not its geometry).
+ */
+export interface RendererOptions {
+  /** CSS font-family list for all text (default: GitHub's Markdown font stack plus Japanese fonts) */
+  readonly fontFamily?: string;
+  /** Accessible name of the diagram, written as `<title>` (default "Swimlane diagram") */
+  readonly title?: string;
+  /**
+   * Language of the generated text (default title and description, and the
+   * descriptions of steps in interactive diagrams): "en" (default) or "ja".
+   * When given, it is also written as the diagram's `lang` (DD-045).
+   */
+  readonly locale?: Locale;
+  /** Accessible description, written as `<desc>` (default: generated summary) */
+  readonly description?: string;
+  /**
+   * Prefix for element IDs, so several diagrams can be inlined in one page.
+   * Defaults to a hash of the diagram content.
+   */
+  readonly idPrefix?: string;
+  /**
+   * Color scheme: "light" (default), "dark", or "auto". "auto" follows the
+   * reader: it draws the light colors and embeds a style that switches to
+   * the dark colors when the viewer prefers a dark color scheme, and to the
+   * system's colors when the viewer has forced colors on (DD-073). The
+   * style is scoped to this diagram's ID, so it never affects the rest of
+   * the page.
+   */
+  readonly theme?: "light" | "dark" | "auto";
+  /** Light (or only) colors; missing entries come from the theme's palette */
+  readonly colors?: Partial<ColorTheme>;
+  /** Dark colors for theme "dark" or "auto"; missing entries come from `DARK_COLORS` */
+  readonly darkColors?: Partial<ColorTheme>;
+  /**
+   * Adds highlighting with CSS only, also in a standalone SVG file
+   * (DD-027, DD-031): pointing at a step thickens its own arrows and fades
+   * the others; focusing a step (Tab, click, or tap) traces its whole path,
+   * every step before and after it, and fades the rest; pointing at an
+   * arrow thickens it. Nodes become focusable (`tabindex="0"`). For screen
+   * readers (DD-045) the diagram becomes a figure whose steps each have a
+   * name, a kind, and a description of the steps before and after them and
+   * of their traced path. Default false.
+   */
+  readonly interactive?: boolean;
+  /**
+   * Which part to draw (DD-037): "all" (default); "header", only the lane
+   * header band; "body", everything below it; "title", only the band of the
+   * visible title (DD-081), which "header" and "body" leave out. Used by
+   * renderScrollable to keep the lane names in view while scrolling, and
+   * to let the title scroll away.
+   */
+  readonly part?: "all" | "header" | "body" | "title";
 }

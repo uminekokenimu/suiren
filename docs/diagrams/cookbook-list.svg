@@ -85,7 +85,7 @@
   <path class="suiren-edge" d="M 246 120 L 246 184 Q 246 190 252 190 L 264 190" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n5" data-to="n2">
-  <path class="suiren-edge" d="M 364 210 L 386 210 Q 392 210 392 216 L 392 304 Q 392 310 398 310 L 510 310 Q 516 310 516 316 L 516 496" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
+  <path class="suiren-edge" d="M 364 210 L 410 210 Q 416 210 416 216 L 416 304 Q 416 310 422 310 L 510 310 Q 516 310 516 316 L 516 496" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
   </g>
   <g class="suiren-edge-group" data-from="n0" data-to="n6">
   <path class="suiren-edge" d="M 154 100 L 43 100 Q 37 100 37 106 L 37 284 Q 37 290 43 290 L 54 290" fill="none" stroke="#59636e" stroke-width="1.5" marker-end="url(#suiren-cookbook-list-arrowhead)" />
@@ -110,7 +110,7 @@
     <circle cx="198" cy="410" r="3" fill="#59636e" />
     <circle cx="516" cy="410" r="3" fill="#59636e" />
     <circle cx="246" cy="190" r="3" fill="#59636e" />
-    <circle cx="392" cy="310" r="3" fill="#59636e" />
+    <circle cx="416" cy="310" r="3" fill="#59636e" />
     <circle cx="37" cy="290" r="3" fill="#59636e" />
     <circle cx="198" cy="310" r="3" fill="#59636e" />
   </g>

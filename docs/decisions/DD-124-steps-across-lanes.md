@@ -1,6 +1,6 @@
 # DD-124: Steps Across Lanes
 
-**Status**: Current (2026-12-20)
+**Status**: Current (2026-12-20); the scenarios and policies it names left with DD-135
 
 **Context**: Work that several actors do together (a joint review, a meeting) and a
 system that several departments share in a system map had no form: a step stood in one

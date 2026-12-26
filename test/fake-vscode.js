@@ -3,10 +3,9 @@
  * the extension can run in Node tests and in the visual check (DD-052,
  * DD-053). It records what the extension does: diagnostics, webview panels
  * and their messages, registered commands and providers, executed commands,
- * selections, save dialogs, and written files. Content providers give the
- * documents of their schemes, and `state.extensions` holds the extensions
- * that `vscode.extensions.getExtension` finds (such as a fake of VS Code's
- * Git, DD-100).
+ * selections, save dialogs, and written files. `state.extensions` holds the
+ * extensions that `vscode.extensions.getExtension` finds (such as a fake of
+ * VS Code's Git, DD-100).
  */
 
 import Module, { createRequire } from "node:module";
@@ -35,6 +34,7 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
     renameProviders: [],
     definitionProviders: [],
     referenceProviders: [],
+    hoverProviders: [],
     codeActionProviders: [],
     /** What showSaveDialog answers: a Uri, or undefined for a cancelled dialog */
     saveTo: undefined,
@@ -47,8 +47,6 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
     visibleTextEditors: [],
     activeTextEditor: undefined,
     messages: [],
-    /** Text document content providers by scheme */
-    contentProviders: new Map(),
     /** Other extensions by id: `{ isActive, exports, activate() }` */
     extensions: {},
     listeners,
@@ -60,9 +58,6 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
       this.path = path;
       this.fragment = fragment;
       this.query = query;
-    }
-    static from({ scheme, path = "", query = "", fragment = "" }) {
-      return new Uri(scheme, path, fragment, query);
     }
     static parse(text) {
       const m = /^([a-z][a-z0-9+.-]*):(?:\/\/)?([^#]*)(?:#(.*))?$/i.exec(text);
@@ -128,6 +123,22 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
       this.range = range;
     }
   }
+  class MarkdownString {
+    constructor(value = "") {
+      this.value = value;
+    }
+    // As VS Code: Markdown's own characters are escaped, and a line end begins a new line
+    appendText(text) {
+      this.value += text.replace(/[\\`*_{}[\]()#+\-!~]/g, "\\$&").replace(/\n/g, "\n\n");
+      return this;
+    }
+  }
+  class Hover {
+    constructor(contents, range) {
+      this.contents = contents;
+      this.range = range;
+    }
+  }
   class CodeAction {
     constructor(title, kind) {
       this.title = title;
@@ -148,21 +159,6 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
       let text = source;
       for (const e of [...this.edits].sort((a, b) => offset(b.range.start) - offset(a.range.start))) text = text.slice(0, offset(e.range.start)) + e.text + text.slice(offset(e.range.end));
       return text;
-    }
-  }
-  class EventEmitter {
-    constructor() {
-      this.listeners = [];
-      this.event = (listener) => {
-        this.listeners.push(listener);
-        return { dispose: () => this.listeners.splice(this.listeners.indexOf(listener) >>> 0, 1) };
-      };
-    }
-    fire(value) {
-      for (const l of [...this.listeners]) l(value);
-    }
-    dispose() {
-      this.listeners = [];
     }
   }
   const event = (list) => (listener) => {
@@ -210,8 +206,9 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
     CompletionItem,
     CodeAction,
     Location,
+    MarkdownString,
+    Hover,
     WorkspaceEdit,
-    EventEmitter,
     CompletionItemKind: { Class: 6, Module: 8, Keyword: 13, Event: 22, Operator: 23 },
     CodeActionKind: { QuickFix: { value: "quickfix" } },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
@@ -242,32 +239,8 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
       async openTextDocument(uri) {
         const found = state.documents.find((d) => d.uri.toString() === uri.toString());
         if (found) return found;
-        const provider = state.contentProviders.get(uri.scheme);
-        if (provider) {
-          // A provided document: read-only, plain text, read again when its provider says it changed
-          const doc = document(uri.path, await provider.provideTextDocumentContent(uri), "plaintext");
-          doc.uri = uri;
-          doc.reads = 1;
-          return doc;
-        }
         if (!(uri.path in state.files)) throw new Error(`no file ${uri.path}`);
         return document(uri.path, state.files[uri.path]);
-      },
-      registerTextDocumentContentProvider(scheme, provider) {
-        state.contentProviders.set(scheme, provider);
-        const listening = provider.onDidChange?.(async (uri) => {
-          const doc = state.documents.find((d) => d.uri.toString() === uri.toString());
-          if (!doc) return;
-          doc.text = await provider.provideTextDocumentContent(uri);
-          doc.reads++;
-          for (const l of listeners.change) l({ document: doc, contentChanges: [] });
-        });
-        return {
-          dispose() {
-            listening?.dispose();
-            if (state.contentProviders.get(scheme) === provider) state.contentProviders.delete(scheme);
-          },
-        };
       },
       fs: {
         async stat(uri) {
@@ -416,6 +389,10 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
       },
       registerReferenceProvider(selector, provider) {
         state.referenceProviders.push({ selector, provider });
+        return { dispose() {} };
+      },
+      registerHoverProvider(selector, provider) {
+        state.hoverProviders.push({ selector, provider });
         return { dispose() {} };
       },
       registerCodeActionsProvider(selector, provider, metadata) {

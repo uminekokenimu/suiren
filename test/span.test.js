@@ -385,7 +385,6 @@ describe("a step across lanes: rows and grids", () => {
     const index = await import("../dist/index.js");
     const parsed = parse(JOINT);
     index.checkDiagram(JOINT);
-    index.listScenarios(parsed);
     index.suggestLaneOrder(parsed);
     index.diffText(index.diffDiagrams(JOINT, JOINT.replace("Book invoice", "Book the invoice")));
     index.renderDiff(JOINT, JOINT.replaceAll("C+S+G: Joint review", "S+G: Joint review"));
@@ -586,9 +585,6 @@ describe("a step across lanes that are not neighbours: the other modules", () =>
     const index = await import("../dist/index.js");
     const svg = render(FAR, { interactive: true });
     assert.match(svg, /<desc id="[^"]*-step\d+">Across 2 lanes: Sales; Finance\./);
-    const text = index.scenarioText(parse(FAR), index.listScenarios(parse(FAR)));
-    assert.match(text, /Sales \+ Finance: Agree on terms/);
-    assert.doesNotMatch(text, /Legal \+|\+ Legal/);
     assert.deepStrictEqual(index.checkDiagram(FAR).filter((f) => /Legal/.test(f.message ?? "")), []);
   });
 

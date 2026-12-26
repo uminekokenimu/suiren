@@ -1,8 +1,10 @@
 /**
  * Cases that the fast tier runs on a few seeds or samples and the heavy tier
  * on the rest (DD-110): rich random diagrams (DD-057, DD-058, DD-075 to
- * DD-081), line ends (DD-073), connector tags in the samples (DD-049), and the
- * fixes of the findings of random diagrams (DD-070, DD-083).
+ * DD-081), line ends (DD-073), connector tags in the samples (DD-049), the size
+ * of the samples in the overview mode (DD-126), and the
+ * fixes of the findings of random diagrams (DD-070, DD-083), and the swaps of
+ * two lanes in the samples (DD-132).
  * Each is a function that asserts, or returns the problems of, one seed or
  * sample. The fast tests (property, limits, modes) run those in `FAST`, and
  * test/heavy/property.test.js the others of `SEEDS`, so that the two tiers
@@ -11,7 +13,7 @@
 
 import assert from "node:assert";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { applyEdits, checkDiagram, checkFixes, layout, locate, parse, render, renderLayout } from "../dist/index.js";
+import { applyEdits, checkDiagram, checkFixes, layout, locate, parse, render, renderLayout, suggestLaneSwap } from "../dist/index.js";
 import { checkLayout, mutationProblems, svgProblems } from "./invariants.js";
 import { mutate, richDiagram, rng } from "./generators.js";
 
@@ -49,6 +51,7 @@ export const SEEDS = {
   hostile: upTo(12),
   lineEnds: upTo(60),
   connectorTags: samples(),
+  overviewSize: samples(),
   fixHostile: upTo(40),
   fixPhases: upTo(60),
   fixGroups: upTo(60),
@@ -83,6 +86,9 @@ export const FAST = {
   // The samples with the most connectors that lay out quickly (drive-unit has
   // ten times as many and takes a second and a half)
   connectorTags: ["business/incident.swim", "business/moving-in.swim", "business/order-to-cash.swim", "business/ringi.swim", "screen/iot-firmware-rollout.swim"],
+  // Larger by its own layout vertically (ci-cd-pipeline, agent-guardrails), horizontally
+  // (procure-to-pay, whose two layouts are both routed), and never (incident)
+  overviewSize: ["ai/agent-guardrails.swim", "business/incident.swim", "business/procure-to-pay.swim", "technical/ci-cd-pipeline.swim"],
   // Both parities (hostile names on the odd seeds) and a multiple of three (phases)
   fixHostile: [1, 2, 3, 4, 5, 6],
   fixPhases: [1, 2, 3, 4, 5, 6],
@@ -163,6 +169,18 @@ export function notesCase(seed) {
 /** A layout without what the title adds */
 const rest = ({ title, offsetY, width, ...r }) => r;
 
+/**
+ * What a diagram may look like with a title (DD-081): as it does without one.
+ * In the overview mode the title counts in the choice between two layouts
+ * (DD-126), so either of them.
+ */
+export function untitledLayouts(plain, options) {
+  const before = layout(plain, options);
+  if (before.mode !== "overview") return [before];
+  const two = [{ packedGroups: "side", wrapWidth: 120, ...options, mode: "document" }, { ...options, mode: "document" }];
+  return [before, ...two.map((o) => ({ ...layout(plain, o), mode: "overview" }))];
+}
+
 /** A title (DD-081): its band above everything, nothing else moved, the SVG named by it */
 export function titleCase(seed) {
   const more = { phases: seed % 2 === 0, groups: seed % 3 === 0, hostile: seed % 2 === 1 };
@@ -171,7 +189,8 @@ export function titleCase(seed) {
   const parsed = parse(source);
   for (const options of [{}, { orientation: "horizontal", interactive: true, theme: "auto" }, { mode: "screen" }, { maxWidth: 400, laneOrder: "auto" }]) {
     const result = layout(parsed, options);
-    const before = layout(parse(plain.source), options);
+    const befores = untitledLayouts(parse(plain.source), options);
+    const before = befores.find((b) => JSON.stringify(rest(b)) === JSON.stringify(rest(result))) ?? befores[0];
     assert.deepStrictEqual(checkLayout(result), [], `${JSON.stringify(options)}:\n${source}`);
     assert.deepStrictEqual(rest(result), rest(before), `${JSON.stringify(options)}`);
     assert.ok(result.width >= before.width && result.offsetY === (before.offsetY ?? 0) - result.title.size);
@@ -319,6 +338,43 @@ export function connectorTagCase(sample) {
   return tags;
 }
 
+/** The area of a layout: everything drawn but the legend below it */
+const area = (r) => (r.width - r.offsetX) * (r.height - (r.offsetY ?? 0));
+
+/**
+ * The overview mode draws the smaller of two layouts (DD-126): its own, as
+ * its options make it when they are given one by one, and document mode's.
+ * Of two that fit a width asked for differently, the one that fits.
+ *
+ * @param {string} source - Diagram source
+ * @param {object} [options] - Layout options for both
+ * @returns {boolean} Whether document mode's was drawn
+ */
+export function drawsTheSmaller(source, options = {}, name = source) {
+  const parsed = parse(source);
+  const own = layout(parsed, { packedGroups: "side", wrapWidth: 120, ...options, mode: "document" });
+  const asked = layout(parsed, { ...options, mode: "document" });
+  const { mode, ...drawn } = layout(parsed, { ...options, mode: "overview" });
+  assert.strictEqual(mode, "overview");
+  const fits = (r) => options.maxWidth === undefined || r.width - r.offsetX <= options.maxWidth;
+  const ownDrawn = fits(own) === fits(asked) ? area(own) <= area(asked) : fits(own);
+  assert.deepStrictEqual(drawn, ownDrawn ? own : asked, `${name} ${JSON.stringify(options)}`);
+  return !ownDrawn;
+}
+
+/** A sample in the overview mode, in both orientations (DD-126), as a picture too, with its legend */
+export function overviewSizeCase(sample) {
+  const source = readFileSync(new URL(`../examples/${sample}`, import.meta.url), "utf8");
+  for (const orientation of ["vertical", "horizontal"]) {
+    drawsTheSmaller(source, { orientation }, sample);
+    const picture = (mode) => {
+      const [, w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(renderLayout(layout(parse(source), { mode, orientation }))).map(Number);
+      return w * h;
+    };
+    assert.ok(picture("overview") <= picture("document"), `${sample} ${orientation}`);
+  }
+}
+
 /** Every fix of every finding parses, resolves its finding, and adds no warning (DD-070) */
 export function soundFixes(source, name) {
   const findings = checkDiagram(source);
@@ -434,5 +490,45 @@ export function fixesShowTogether(name, seeds) {
     }
     // Each line read as something else is found every time (DD-084): the lane, two labels, the step named like a lane
     assert.deepStrictEqual(misread, { "looks-like-arrow": seeds.length, "looks-like-step": 2 * seeds.length, "looks-like-lane": seeds.length });
+  }
+}
+
+/** The points where the lines of two arrows cross in a drawing, found pair by pair */
+function crossingPoints({ edges }) {
+  const pieces = edges.filter((e) => !e.connector).map((e) => [e.from, ...e.waypoints, e.to]).map((points) => points.slice(1).map((b, i) => [points[i], b]));
+  const inside = (v, a, b) => v > Math.min(a, b) + 1 && v < Math.max(a, b) - 1;
+  const at = new Set();
+  pieces.forEach((one, i) => pieces.forEach((other, k) => {
+    if (i === k) return;
+    for (const [a, b] of one) {
+      for (const [c, d] of other) if (a.y === b.y && c.x === d.x && inside(c.x, a.x, b.x) && inside(a.y, c.y, d.y)) at.add(`${c.x},${a.y}`);
+    }
+  }));
+  return at.size;
+}
+
+/**
+ * Applies the fix of the check's note `lane-swap` until none is left
+ * (DD-132): every text parses to the order told, and its drawing has the
+ * crossings told, fewer each time.
+ *
+ * @returns How many swaps were made
+ */
+export function keepsSwapPromises(source, name) {
+  let crossings = crossingPoints(layout(parse(source)));
+  for (let swaps = 0; ; swaps++) {
+    const swap = suggestLaneSwap(parse(source));
+    const [finding] = checkDiagram(source, { laneSwap: true }).filter((f) => f.kind === "lane-swap");
+    assert.strictEqual(finding === undefined, swap === null, name);
+    if (!swap) return swaps;
+    assert.strictEqual(swap.crossings.before, crossings, name);
+    assert.ok(swap.crossings.after < crossings, name);
+    const [fix] = checkFixes(source, finding);
+    assert.ok(fix, `${name}: a fix`);
+    source = applyEdits(source, fix.edits);
+    const after = parse(source);
+    assert.deepStrictEqual(after.lanes.map((l) => l.alias), swap.order, name);
+    crossings = crossingPoints(layout(after));
+    assert.strictEqual(crossings, swap.crossings.after, name);
   }
 }

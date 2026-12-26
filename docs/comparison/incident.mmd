@@ -1,0 +1,41 @@
+%% IT incident management
+swimlane
+  subgraph U [User]
+    report[Report Issue]
+    resolved{Resolved?}
+  end
+  subgraph SD [Service Desk]
+    log[Log Ticket]
+    known{Known Error?}
+    workaround[Apply Workaround]
+    close[Close Ticket]
+    survey[Send Survey]
+    reopen[Reopen Ticket]
+  end
+  subgraph L2 [L2 Support]
+    investigate[Investigate]
+    cause{Root Cause Found?}
+    escalate[Escalate to Vendor]
+  end
+  subgraph DEV [Development]
+    develop[Develop Fix]
+    test[Test Fix]
+  end
+  subgraph CAB [Change Board]
+    approve{Approve Change?}
+  end
+  subgraph OPS [Operations]
+    config[Fix Configuration]
+    deploy[Deploy to Production]
+  end
+
+  report --> log --> known
+  known -- Yes --> workaround --> resolved
+  known -- No --> investigate --> cause
+  cause -- Config --> config --> resolved
+  cause -- Bug --> develop --> test --> approve
+  cause -- Unknown --> escalate --> investigate
+  approve -- Yes --> deploy --> resolved
+  approve -- No --> develop
+  resolved -- Yes --> close --> survey
+  resolved -- No --> reopen --> investigate

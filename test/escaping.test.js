@@ -41,7 +41,7 @@
  * needs no element (none exists for HTML or SVG); a link target that a browser
  * opens although its scheme is not one the check names (such as `//host/path`,
  * which the language accepts as a relative path); the plain texts (the text of a
- * difference, error messages in a terminal, the scenarios, the rules), which are
+ * difference, error messages in a terminal), which are
  * not markup and which their readers must escape themselves (the VS Code preview
  * puts an error into `textContent`; a test below reads that line of the script).
  * Where an output differs from a harmless one only in a way that is no markup (a

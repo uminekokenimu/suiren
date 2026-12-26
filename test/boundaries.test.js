@@ -42,12 +42,32 @@ describe("module boundaries", () => {
   }
 });
 
+describe("the imports of all modules", () => {
+  it("run in no circle, type-only imports included", () => {
+    const imports = new Map(
+      readdirSync(src)
+        .filter((file) => file.endsWith(".ts"))
+        .map((file) => [file, [...readFileSync(new URL(file, src), "utf8").matchAll(/^(?:import|export|\})[^;]*?from "\.\/([a-z-]+)\.js";/gms)].map((m) => `${m[1]}.ts`)])
+    );
+    // Take away every module that imports nothing that is left; a circle is what stays
+    for (let taken = true; taken; ) {
+      taken = false;
+      for (const [file, others] of imports) {
+        if (others.some((other) => imports.has(other))) continue;
+        imports.delete(file);
+        taken = true;
+      }
+    }
+    assert.deepStrictEqual([...imports.keys()], [], "these modules import each other in a circle, or import one that does");
+  });
+});
+
 describe("the layout and the router in parts (DD-071)", () => {
   /** The modules a file imports, type-only imports included: the order is about reading, not about running */
   const importsOf = (file) => [...readFileSync(new URL(file, src), "utf8").matchAll(/^(?:import|export)[^;]*?from "\.\/([a-z-]+)\.js";/gms)].map((m) => `${m[1]}.ts`);
   const chains = [
-    ["metrics.ts", "packing.ts", "ranks.ts", "placement.ts", "layout.ts"],
-    ["routegrid.ts", "routesearch.ts", "routemend.ts", "router.ts"],
+    ["metrics.ts", "packing.ts", "flows.ts", "ranks.ts", "placement.ts", "layout.ts"],
+    ["routegrid.ts", "routequeue.ts", "routesearch.ts", "routecommit.ts", "routemend.ts", "router.ts"],
   ];
 
   for (const chain of chains) {
@@ -62,7 +82,7 @@ describe("the layout and the router in parts (DD-071)", () => {
   }
 
   it("keeps the router apart from the layout's stages: it gets positions and gives routes", () => {
-    for (const file of ["routegrid.ts", "routesearch.ts", "routemend.ts", "router.ts"]) {
+    for (const file of ["routegrid.ts", "routequeue.ts", "routesearch.ts", "routecommit.ts", "routemend.ts", "routeslide.ts", "router.ts"]) {
       const stages = importsOf(file).filter((other) => chains[0].includes(other) || other === "labels.ts");
       assert.deepStrictEqual(stages, [], `${file} imports ${stages.join(", ")}`);
     }
@@ -83,32 +103,12 @@ describe("the layout and the router in parts (DD-071)", () => {
   });
 });
 
-describe("the analyses of a parsed diagram (DD-088)", () => {
-  /** The modules a file imports, type-only imports included */
-  const importsOf = (file) => [...readFileSync(new URL(file, src), "utf8").matchAll(/^(?:import|export)[^;]*?from "\.\/([a-z-]+)\.js";/gms)].map((m) => `${m[1]}.ts`);
-
-  it("read the parse result: the scenarios use no stage of the layout but the numbers of the steps, no router, and no renderer", () => {
-    assert.deepStrictEqual(importsOf("scenarios.ts").sort(), ["accessibility.ts", "metrics.ts", "options.ts", "types.ts"]);
-    assert.match(readFileSync(new URL("scenarios.ts", src), "utf8"), /^import \{ stepNumbers \} from "\.\/metrics\.js";$/m);
-    assert.match(readFileSync(new URL("scenarios.ts", src), "utf8"), /^import type \{ Locale \} from "\.\/accessibility\.js";$/m);
-  });
-
-  it("read the parse result: the policy checks read a way as the scenarios do, and a step's name as the parser does (DD-089)", () => {
-    assert.deepStrictEqual(importsOf("policy.ts").sort(), ["accessibility.ts", "options.ts", "parser.ts", "scenarios.ts", "types.ts"]);
-    const text = readFileSync(new URL("policy.ts", src), "utf8");
-    assert.match(text, /^import \{ waysOut \} from "\.\/scenarios\.js";$/m);
-    assert.match(text, /^import \{ parseNodeLabel \} from "\.\/parser\.js";$/m);
-    assert.match(text, /^import type \{ Locale \} from "\.\/accessibility\.js";$/m);
-  });
-});
-
 describe("the difference of two versions (DD-090)", () => {
   /** The modules a file imports, type-only imports included */
   const importsOf = (file) => [...readFileSync(new URL(file, src), "utf8").matchAll(/^(?:import|export)[^;]*?from "\.\/([a-z-]+)\.js";/gms)].map((m) => `${m[1]}.ts`);
 
   it("reads both versions with the parser and draws their union with the layout and the renderer, which know nothing of it", () => {
-    assert.deepStrictEqual([...new Set(importsOf("diff.ts"))].sort(), ["accessibility.ts", "layout.ts", "options.ts", "parser.ts", "renderer.ts", "types.ts"]);
-    assert.match(readFileSync(new URL("diff.ts", src), "utf8"), /^import type \{ Locale \} from "\.\/accessibility\.js";$/m);
+    assert.deepStrictEqual([...new Set(importsOf("diff.ts"))].sort(), ["layout.ts", "options.ts", "parser.ts", "renderer.ts", "types.ts"]);
     for (const file of readdirSync(src).filter((f) => f.endsWith(".ts") && !["diff.ts", "index.ts", "cli.ts"].includes(f))) {
       assert.ok(!importsOf(file).includes("diff.ts"), `${file} imports diff.ts`);
     }
@@ -132,7 +132,7 @@ describe("the repository's root", () => {
     // Files that .gitattributes keeps out of the archive (export-ignore) are known where they exist (a folder is no root file)
     const attributes = existsSync(new URL(".gitattributes", root)) ? readFileSync(new URL(".gitattributes", root), "utf8") : "";
     const kept = [...attributes.matchAll(/^\/?([^\s/#]+)\s.*\bexport-ignore\b/gm)].map((m) => m[1]).filter((file) => existsSync(new URL(file, root)) && statSync(new URL(file, root)).isFile());
-    const known = [...new Set([".gitattributes", ".gitignore", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "README.md", "SECURITY.md", "package-lock.json", "package.json", "tsconfig.json", ...kept])].sort();
+    const known = [...new Set([".gitattributes", ".gitignore", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "README.ja.md", "README.md", "SECURITY.md", "package-lock.json", "package.json", "tsconfig.json", ...kept])].sort();
     // Every known file must be there, .gitattributes where it is committed
     assert.deepStrictEqual(tracked.sort(), known.filter((file) => file !== ".gitattributes" || tracked.includes(file)));
   });

@@ -27,6 +27,8 @@ export interface Track {
   readonly position: number;
   /** 0 for the most preferred track of its gutter or corridor, growing outward */
   readonly preference: number;
+  /** For a track in the gap between two lanes: where the boundary between them is, about which the tracks stand (DD-129) */
+  readonly boundary?: number;
 }
 
 /** Input of the router. */

@@ -39,6 +39,11 @@ not the file.
    now `fixesOf(source)(finding)`. The command asks for it only when a diagram has a
    finding, so a clean diagram costs nothing more. Each fix is still parsed after its
    edits, as `checkFixes` promises a fix that parses (see the alternatives).
+   Since 2026-12-26 (after release 0.2.2) `fixesOf` is gone: each rule of the check hands
+   what it found to the maker of its fix (`findingsWithFixes` in `check.ts`, internal), and
+   the command takes the findings with their fixes from one reading. `checkFixes` takes a
+   plain finding, also one read back from JSON: it runs the rules again and picks the same
+   finding by kind, place, and steps. The findings and fixes are the same as before.
 
 The guide (`docs/llms.txt`) follows: the finding it shows carries its fix as the
 command prints it (the test compares the two and applies the fix), a bullet names the

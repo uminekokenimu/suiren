@@ -20,7 +20,8 @@ which what was added stands out and what was removed is still there, visibly gon
    shape, note, link, or emphasis is **changed** (`aspects`: `shape`, `note`, `link`,
    `mark`, and `oldType` for a shape), and so is a lane with another name (`oldName`).
    A relabeled arrow, an arrow of another kind, and a **renamed step** are one removed
-   and one added: renames are not guessed. Comments, spacing, and the order of lines
+   and one added: renames are not guessed. In two texts with ids nothing needs guessing, and
+   a renamed step is one change (DD-130). Comments, spacing, and the order of lines
    are no change. The title, the phases (and the phase a step is in, `step-phase`), the
    groups of lanes, the legend, and the first line (orientation, mode, numbered) are
    told in `other` and in the summary, and not drawn as changes. Each lane, step, and

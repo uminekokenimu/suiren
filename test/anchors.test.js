@@ -6,7 +6,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { increasingAnchors, layout, lineAnchors, lineMap, lineOfPosition, locate, parse, positionOfLine, renderMarkdown, renderSwimlaneHtml, rowStarts } from "../dist/index.js";
+import { layout, lineAnchors, locate, parse, renderMarkdown, renderSwimlaneHtml } from "../dist/index.js";
+import { increasingAnchors, lineMap, lineOfPosition, positionOfLine, rowStarts } from "../dist/anchors.js";
 import { remarkSuiren } from "../dist/remark.js";
 
 const SOURCE = "C = Customer\nS = Sales\nC: (Order) --> S: <Ok?> --yes--> S: Ship\nS: <Ok?> --no--> C: ((Cancel))\nS: Ship --> C: ((Received))";
@@ -48,6 +49,17 @@ describe("rowStarts", () => {
     const rows = rowStarts(shapes);
     assert.strictEqual(increasingAnchors(shapes, (e) => rows[shapes.indexOf(e)]).length, 2);
   });
+
+  it("skips an extent without a finite center, and gives the others their rows", () => {
+    for (const broken of [{ start: 90 }, { end: 100 }, { start: 90, end: NaN }, { start: 90, end: Infinity }, {}]) {
+      const starts = rowStarts([{ start: 80, end: 120 }, broken, { start: 75, end: 125 }, { start: 300, end: 340 }]);
+      assert.deepStrictEqual(starts, [75, NaN, 75, 300]);
+      assert.deepStrictEqual(rowStarts([broken]), [NaN]);
+      // The map drops the place that has no position
+      const points = starts.map((position, i) => ({ line: i + 1, position }));
+      assert.deepStrictEqual(lineMap(points, { line: 9, position: 500 }).points.map((p) => p.line), [0, 1, 3, 4, 9]);
+    }
+  });
 });
 
 describe("increasingAnchors", () => {
@@ -65,6 +77,13 @@ describe("increasingAnchors", () => {
     const greedy = [];
     for (const p of [0, 900, 100, 200, 300, 400, 950]) if (!greedy.length || p >= greedy.at(-1)) greedy.push(p);
     assert.deepStrictEqual(greedy, [0, 900, 950]);
+  });
+
+  it("leaves out positions that are no finite numbers", () => {
+    assert.deepStrictEqual(increasingAnchors([100, NaN], y), [100]);
+    assert.deepStrictEqual(increasingAnchors([NaN, 10, NaN, 20, NaN, 30], y), [10, 20, 30]);
+    assert.deepStrictEqual(increasingAnchors([-Infinity, 10, Infinity, 20], y), [10, 20]);
+    assert.deepStrictEqual(increasingAnchors([NaN, Infinity], y), []);
   });
 
   it("keeps the anchors' order and objects; of runs as long, the one that stays lowest", () => {

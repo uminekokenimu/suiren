@@ -75,10 +75,10 @@ export function drawnRoute(grid: Grid, result: SearchResult): Point[] {
 }
 
 /** Lines closer than this run close beside each other (as tools/readability.mjs counts them) */
-const CLOSE_RUN_GAP = 16;
+export const CLOSE_RUN_GAP = 16;
 
 /** Lines that run close for this long in opposite directions run against each other */
-const CLOSE_RUN_LENGTH = 40;
+export const CLOSE_RUN_LENGTH = 40;
 
 /** A climb against the flow from this many pixels up (as tools/readability.mjs counts `climbs`) */
 const CLIMB = 12;

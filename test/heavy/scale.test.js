@@ -41,6 +41,14 @@ describe("scale", () => {
     assert.ok(svg === readFileSync(new URL("machine.svg", large), "utf8"), 'examples/large/machine.svg is stale: run "npm run examples:large"');
   });
 
+  it("routes the overview mode of the machine once (DD-126)", () => {
+    const parsed = parse(machineSource(1000));
+    const overview = layoutWithEffort(parsed, { mode: "overview" });
+    const own = layoutWithEffort(parsed, { packedGroups: "side", wrapWidth: 120 });
+    assert.deepStrictEqual([overview.effort, overview.result.width, overview.result.height], [own.effort, own.result.width, own.result.height]);
+    assert.ok(overview.result.width * overview.result.height < 120_000_000);
+  });
+
   it("does not route a dense diagram with conflicts twice for them (DD-095)", () => {
     // A hundred steps in four lanes: two passes, each with conflicts of its density;
     // 6,316,891 steps before DD-095, 6,760,411 with its second searches, and 9.6

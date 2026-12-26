@@ -545,7 +545,9 @@ describe("definition and references (DD-112)", () => {
   it("reads around an unfinished line, and finds nothing on it or outside the blocks", () => {
     const typing = TEXT.replace("mark S: Ship\n", "S: Ship --> \nmark S: Ship\n");
     assert.deepStrictEqual(swim.definitionAt(typing, "swimlane", 7, 9), span(4, 19, 23));
-    assert.strictEqual(swim.definitionAt(typing, "swimlane", 6, 4), null);
+    // An arrow whose step is not written yet is cut off, and the line is read up to it (DD-128)
+    assert.deepStrictEqual(swim.definitionAt(typing, "swimlane", 6, 4), span(4, 19, 23));
+    assert.strictEqual(swim.definitionAt(typing.replace("S: Ship --> \n", "S: Ship --> Q: x\n"), "swimlane", 6, 4), null);
     assert.strictEqual(swim.definitionAt("Q: x", "swimlane", 1, 4), null);
     const md = "Text\n\n```swimlane\nC = Customer\nC: Pay --> C: Done\n```\n";
     assert.deepStrictEqual(swim.definitionAt(md, "markdown", 5, 12), span(4, 1, 2));
@@ -883,17 +885,9 @@ describe("draw and the render queue (DD-070)", () => {
   });
 });
 
-describe("scenarios and the changes since the last commit (DD-100)", () => {
+describe("the changes since the last commit (DD-100)", () => {
   const OLD = "swimlane\nA = Clerk\nB = Boss\nA: (Ask) --> B: <OK?> --yes--> A: ((Done))\nB: <OK?> --no--> A: ((Stopped))\n";
   const NEW = OLD.replace("Ask", "Ask again");
-
-  it("gives the text of `suiren scenarios`, or the error where it is", () => {
-    assert.match(swim.scenariosOf(OLD, { name: "x.swim" }), /^x\.swim: 2 scenarios\n\nScenario 1: OK\?: yes\n {2}Clerk: Ask\n[^]*Scenarios 1 and 2 take every answer of every decision\.\n$/);
-    assert.match(swim.scenariosOf(OLD, { name: "x.swim", locale: "ja" }), /^x\.swim: シナリオ 2 件\n/);
-    assert.strictEqual(swim.scenariosOf("A = One\nQ: x"), "diagram:2:1: Undefined lane alias 'Q' in node 'Q: x'\n");
-    assert.strictEqual(swim.scenariosOf("A = One\nQ: x", { locale: "ja" }), "diagram:2:1: ステップ「Q: x」のレーンの別名「Q」は定義されていません\n");
-    assert.deepStrictEqual(swim.draw({ kind: "scenarios", text: OLD, options: { name: "x.swim" } }), { text: swim.scenariosOf(OLD, { name: "x.swim" }) });
-  });
 
   it("gives the drawing and the words of `suiren diff`, or the error with its version", () => {
     const changes = swim.changesOf(OLD, NEW, { oldName: "HEAD", newName: "x.swim", theme: "dark", interactive: true, lineAnchors: true });
@@ -928,5 +922,113 @@ describe("diagnosticsFor: blocks in quotes and list items (DD-107)", () => {
     ]);
     const [fix] = swim.quickFixes(text, "markdown", [{ line: 5, column: 3, code: "looks-like-arrow" }]);
     assert.deepStrictEqual(fix.edits, [{ line: 5, column: 8, endLine: 5, endColumn: 10, text: "-->" }]);
+  });
+});
+
+describe("a text with ids in the editor's helpers (DD-130)", () => {
+  const IDS = "ids 5\nC = Customer\nS = Sales\nL = Legal\nC@1: (Order) --> S@2: <Ok?>\n@2 --yes--> S@3: Ship --> @1\nS+L@5: [[Meet]] --> @3 # @2\nnote @3 = Fast\n";
+  const at = (fn, marked, ...rest) => {
+    const { text, line, column } = cursor(marked);
+    return fn(text, "swimlane", line, column, ...rest);
+  };
+  /** The text with a cursor before the nth place of something written in it */
+  const put = (needle, nth = 0, shift = 0) => {
+    let i = -1;
+    for (let k = 0; k <= nth; k++) i = IDS.indexOf(needle, i + 1);
+    assert.ok(i >= 0, needle);
+    return `${IDS.slice(0, i + shift)}|${IDS.slice(i + shift)}`;
+  };
+  const span = (s) => s && [s.line, s.column, s.endColumn];
+
+  it("keeps the preview in step on lines that have only ids, and leads a click to the name", () => {
+    const steps = swim.previewSteps(IDS);
+    assert.deepStrictEqual(steps.lines[5], [{ id: "S:Ok?", column: 0 }, { id: "S:Ship", column: 12 }, { id: "C:Order", column: 26 }]);
+    assert.deepStrictEqual(steps.lines[7], [{ id: "S:Ship", column: 5 }]);
+    assert.deepStrictEqual(steps.anchors.map((a) => [a.line, a.id]), [[4, "C:Order"], [5, "S:Ok?"], [6, "S:Meet"], [7, "S:Ship"]]);
+    // The id stands before the place that has the name
+    const early = "ids\nA = One\nA@1: a --> @2\n@2 --> A@2: b\n";
+    assert.deepStrictEqual(swim.previewSteps(early).lines[2], [{ id: "A:a", column: 0 }, { id: "A:b", column: 11 }]);
+    assert.deepStrictEqual(span({ ...swim.nodeLocation(early, "A:b") }), [4, 13, 14]);
+  });
+
+  it("tells what an id stands for: name, lanes, and the shape of a step that is not plain", () => {
+    const hover = (marked, locale) => at(swim.hoverAt, marked, locale);
+    assert.deepStrictEqual(hover(put("@2", 1, 1)), { name: "Ok?", detail: "lane S (Sales), decision", line: 6, column: 1, endLine: 6, endColumn: 3 });
+    assert.strictEqual(hover(put("@3", 1)).detail, "lane S (Sales)");
+    assert.strictEqual(hover(put("@3", 2, 2)).name, "Ship", "on a note's line, right behind the id");
+    assert.deepStrictEqual([hover(put("@5", 0, 1)).name, hover(put("@5", 0, 1)).detail], ["Meet", "lane S (Sales) + L (Legal), subprocess"]);
+    assert.deepStrictEqual(span(hover(put("@5", 0, 1))), [7, 4, 6], "the id before a name too");
+    assert.strictEqual(hover(put("@2", 1, 1), "ja").detail, "レーン S (Sales)、分岐");
+    assert.strictEqual(hover(put("@2", 2, 1)), null, "a comment");
+    assert.strictEqual(hover(put("Ship")), null, "a name says itself what it is");
+    assert.strictEqual(at(swim.hoverAt, "A = One\nA: a --> S@|5: b"), null, "a name in a text without ids");
+    // While another line is unfinished, and in a block of a Markdown file
+    assert.strictEqual(hover(`${put("@2", 1, 1)}S: `).name, "Ok?");
+    const md = `> \`\`\`swimlane\n${IDS.trimEnd().split("\n").map((l) => `> ${l}`).join("\n")}\n> \`\`\`\n`;
+    assert.deepStrictEqual(span(swim.hoverAt(md, "markdown", 7, 4)), [7, 3, 5]);
+    assert.strictEqual(swim.hoverAt("# @5\n", "markdown", 1, 4), null);
+  });
+
+  it("goes from an id to the name, and finds the ids from the name", () => {
+    assert.deepStrictEqual(span(at(swim.definitionAt, put("@2", 1, 1))), [5, 24, 27]);
+    assert.deepStrictEqual(span(at(swim.definitionAt, put("@3", 0, 1))), [6, 18, 22], "from the id beside the name");
+    const ship = [[6, 18, 22], [7, 21, 23], [8, 6, 8]];
+    assert.deepStrictEqual(at(swim.referencesAt, put("Ship")).map(span), ship);
+    assert.deepStrictEqual(at(swim.referencesAt, put("@3", 1)).map(span), ship);
+    assert.deepStrictEqual(at(swim.referencesAt, put("@3", 1), false).map(span), ship.slice(1));
+    // The name may come after the id
+    assert.deepStrictEqual(span(at(swim.definitionAt, "ids\nA = One\nA@1: a --> @|2\n@2 --> A@2: b\n")), [4, 13, 14]);
+    assert.deepStrictEqual(span(at(swim.definitionAt, put("S@2"))), [3, 1, 2], "the lane before an id");
+  });
+
+  it("renames by the name alone: the ids stay, and nothing is renamed from one", () => {
+    const { text, line, column } = cursor(put("Ship"));
+    const { edits } = swim.renameEdits(text, "swimlane", line, column, "Send");
+    assert.deepStrictEqual(edits.map(span), [[6, 18, 22]]);
+    const lane = cursor(put("S@2"));
+    assert.strictEqual(swim.renameEdits(lane.text, "swimlane", lane.line, lane.column, "Sa").edits.length, 4);
+    assert.ok("error" in at(swim.renameTarget, put("@3", 1, 1)));
+  });
+
+  const offered = (marked) => at(swim.completions, marked).map((i) => [i.label, i.insertText]);
+  const ALL = [["@1 Order", "@1"], ["@2 Ok?", "@2"], ["@3 Ship", "@3"], ["@5 Meet", "@5"]];
+
+  it("offers the ids with their names after '@'", () => {
+    const [first, second] = at(swim.completions, `${IDS}@1 --> @|`);
+    assert.deepStrictEqual([first.kind, first.column, first.detail, first.filterText, first.more], ["step", 8, "lane C (Customer), start", "@1 Order", false]);
+    assert.ok(first.sortText < second.sortText);
+    for (const start of ["@|", "@1 --> @|", "@1 --> @2|", "@1 --> @or|", "S: x --> @|", "note @|", "mark @|", "link @|", "@1 -->\n  @|", "@1 --> {\n  @|"]) assert.deepStrictEqual(offered(IDS + start), ALL, start);
+    assert.deepStrictEqual(at(swim.completions, `${IDS}@1 --> ＠|`)[0].filterText, "＠1 Order", "typed in full width, it is still found");
+    assert.deepStrictEqual(offered(`${IDS}S@|`), [], "after a lane an id needs a name");
+    assert.deepStrictEqual(offered(`${IDS}# @|`), []);
+    assert.deepStrictEqual(offered("A = One\nA: a --> @|").filter(([label]) => label.startsWith("@")), [], "a text without ids");
+  });
+
+  it("knows the ids whose names are on the line being typed, whatever leans on them", () => {
+    assert.deepStrictEqual(offered("ids\nS = Sales\nS@1: One --yes--> S@2: Two --> @|"), [["@1 One", "@1"], ["@2 Two", "@2"]]);
+    // More lines use the step than the lines that are given up one by one
+    const uses = Array.from({ length: 20 }, (_, i) => `@1 --> S@${i + 2}: Step ${i + 2}`).join("\n");
+    assert.strictEqual(offered(`ids\nS = Sales\nS@1: One --> @|\n${uses}\n`).length, 21);
+    assert.strictEqual(swim.outline(`ids\nS = Sales\nS@1: One --> Q: x\n${uses}\n`)[0].steps.length, 21);
+    // A chain, where each line has the name of the step that the next one begins with
+    const chain = Array.from({ length: 20 }, (_, i) => `@${i + 1} --> S@${i + 2}: Step ${i + 2}`).join("\n");
+    const [lane] = swim.outline(`ids\nS = Sales\n  S@1: One ->\n${chain}\n`);
+    assert.deepStrictEqual([lane.steps.length, lane.steps[0].name, lane.steps[0].line], [21, "One ->", 3]);
+    const broken = swim.outline(`ids\nS = Sales\n  S@1: One --> Q: x --> S@2: Two\n@1 --> @2\n`)[0].steps;
+    assert.deepStrictEqual(broken.map((s) => [s.name, s.line, s.nameColumn]), [["One", 3, 8], ["Two", 3, 30]]);
+  });
+
+  it("carries the lane of an id over, and offers behind an id what may have it", () => {
+    const names = (marked) => offered(marked).map(([, insert]) => insert);
+    assert.deepStrictEqual(names(`${IDS}@1 --> |`), ["C: ", "S: ", "L: ", "Order"]);
+    assert.deepStrictEqual(names(`${IDS}S@3: Ship --> |`), ["C: ", "S: ", "L: ", "Ok?", "Ship"]);
+    assert.deepStrictEqual(names(`${IDS}C: x --> @3 -->\n  |`), ["C: ", "S: ", "L: ", "Ok?", "Ship"]);
+    // The step with this id, or one that has none yet
+    const more = `${IDS}S: Bill --> S: Pack\n`;
+    assert.deepStrictEqual(names(`${more}S@3:|`), [" Ship", " Bill", " Pack"]);
+    assert.deepStrictEqual(names(`${more}S@8: B|`), ["Bill", "Pack"]);
+    assert.deepStrictEqual(names(`${more}S: Bill --> @8: |`), ["Bill", "Pack"]);
+    assert.deepStrictEqual(names("ids\nS = Sales\nS@1: On|\n@1 --> S@2: Two"), [], "the name being typed is not offered");
+    assert.deepStrictEqual(offered("ids |\nS = Sales"), []);
   });
 });

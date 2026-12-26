@@ -3,10 +3,9 @@
  * Converts text-based DSL to structured graph data.
  */
 
-import type { ArrowHeads, Lane, LaneGroup, LegendEntry, LineStyle, Mode, Node, Edge, ParseResult, Phase, NodeMention, NodeType, Orientation, SourceLocations } from "./types.js";
-import type { Locale } from "./accessibility.js";
+import type { ArrowHeads, Lane, LaneGroup, LegendEntry, LineStyle, Mode, Node, Edge, ParseResult, Phase, NodeMention, NodeType, Orientation, SourceLocations, Locale } from "./types.js";
 import { SwimlaneProcessingError } from "./types.js";
-import { localeError, stated } from "./options.js";
+import { inLanguage, stated } from "./options.js";
 import { sourceLines } from "./utils.js";
 
 /** Options of {@link parse} and {@link locate}. */
@@ -22,126 +21,111 @@ type HeaderWay = "rows" | "columns" | null;
 /** The other notations whose first line gets a hint (DD-083) */
 type OtherNotation = "flowchart" | "sequence" | "state" | "plantuml";
 
+/** What stands after a line that ends with an arrow where the next step should (DD-128) */
+type AfterArrow = { readonly kind: "blank" } | { readonly kind: "end" } | { readonly kind: "other"; readonly text: string };
+
 /**
  * The messages of the parser in one language (DD-106): every error and
  * every hint has a text in each, so that no message is added in one alone
  */
-interface ParseWording {
-  readonly listBraceEnd: string;
-  readonly listBraceStart: string;
-  readonly missingNode: string;
-  readonly invalidReference: (text: string, wideAlias: boolean) => string;
-  readonly undefinedLane: (alias: string, text: string) => string;
-  readonly twoShapes: (step: string, first: NodeType, second: NodeType) => string;
-  readonly arrowAfterList: string;
-  readonly emptyList: string;
-  readonly headerTwice: (what: HeaderWord) => string;
-  readonly nestedList: string;
-  readonly onlyStepsInList: string;
-  readonly listLane: string;
-  readonly legendArrow: (token: string) => string;
-  readonly titleText: string;
-  readonly titleTwice: (line: number) => string;
-  readonly phaseName: string;
-  readonly groupLane: (alias: string) => string;
-  readonly groupTwice: (alias: string) => string;
-  readonly groupOther: (alias: string, group: string) => string;
-  readonly groupGap: (group: string, between: string, before: string, after: string) => string;
-  readonly groupAliases: string;
-  readonly noteEquals: string;
-  readonly noteText: string;
-  readonly noteAlone: string;
-  readonly markAlone: string;
-  readonly linkTarget: (target: string) => string;
-  readonly linkTwice: (step: string, link: string) => string;
-  readonly duplicateLane: (alias: string, arrow: string | undefined) => string;
-  readonly closeWithoutList: string;
-  readonly twoPhases: (step: string, first: string, second: string) => string;
-  readonly laneAlias: (alias: string, name: string) => string;
-  readonly invalidSyntax: (line: string, hint: string | null) => string;
-  readonly listNotClosed: string;
-  readonly noLanes: string;
-  readonly barText: (step: string, note: boolean) => string;
-  /** A step written across lanes with a lane twice */
-  readonly spanTwice: (alias: string) => string;
-  /** A step across lanes in a shape that cannot lie across lanes */
-  readonly spanShape: (step: string, shape: NodeType) => string;
-  /** A step across lanes written elsewhere with only some of its lanes, or with another set that shares a lane */
-  readonly spanLanes: (step: string, first: string, firstLine: number, here: string) => string;
-  /** The hints of {@link syntaxHint}, without their parentheses */
-  readonly hint: {
-    readonly fence: string;
-    readonly headerPlace: string;
-    readonly headerWords: (words: readonly string[], way: HeaderWay) => string;
-    readonly otherHeader: (notation: OtherNotation) => string;
-    readonly lane: (alias: string, name: string) => string;
-    readonly end: string;
-    readonly comment: string;
-    readonly arrow: string;
-  };
-}
-
-const EN: ParseWording = {
+const EN = {
   listBraceEnd: "A list's '{' must end its line",
   listBraceStart: "A list's '}' must start its line",
   missingNode: "Missing node before or after an arrow",
-  invalidReference: (text, wideAlias) => `Invalid node reference '${text}' (expected 'LANE: Node Name'${wideAlias ? ", the lane's alias in half-width letters" : ""})`,
-  undefinedLane: (alias, text) => `Undefined lane alias '${alias}' in node '${text}'`,
-  twoShapes: (step, first, second) => `Node '${step}' is used as both ${first} and ${second}`,
+  arrowFirst: "Missing node before an arrow: no line begins with an arrow (to go on with the line above, put the arrow at the end of that line)",
+  /** An arrow at the end of a line without a step after it on the next (DD-128) */
+  arrowLast: (arrow: string, then: AfterArrow) =>
+    `Missing node after '${arrow}': a line that ends with an arrow goes on with the next line, ${
+      then.kind === "end" ? "and the text ends here" : then.kind === "blank" ? "and that line is blank" : `and the next line begins with no step: '${then.text}'`
+    } (write the next step there: LANE: Node Name)`,
+  /** The same on a member of a list, which is one line */
+  arrowLastInList: (arrow: string) =>
+    `Missing node after '${arrow}': a member of a list does not go on with the next line, which is a member of its own (write the member's steps on one line; an arrow out of every member stands after '}')`,
+  invalidReference: (text: string, wideAlias: boolean, hint: string | null) =>
+    `Invalid node reference '${text}' (${hint ?? `expected 'LANE: Node Name'${wideAlias ? ", the lane's alias in half-width letters" : ""}`})`,
+  undefinedLane: (alias: string, text: string) => `Undefined lane alias '${alias}' in node '${text}'`,
+  twoShapes: (step: string, first: NodeType, second: NodeType) => `Node '${step}' is used as both ${first} and ${second}`,
   arrowAfterList: "Expected an arrow after '}'",
   emptyList: "Empty list: write one step per line between '{' and '}'",
-  headerTwice: (what) => `The first line names ${what === "orientation" ? "the orientation" : what === "numbered" ? "'numbered'" : "the mode"} twice`,
+  headerTwice: (what: HeaderWord) => `The first line names ${what === "orientation" ? "the orientation" : what === "numbered" ? "'numbered'" : "the mode"} twice`,
   nestedList: "Lists cannot be nested",
   onlyStepsInList: "Only steps can be listed between '{' and '}'",
   listLane: "The first member of a list that no step leads into must name its lane (LANE: Node Name)",
-  legendArrow: (token) => `Invalid legend arrow '${token}' (use -->, ..>, ==>, ---, or one of them with < in front)`,
+  legendArrow: (token: string) => `Invalid legend arrow '${token}' (use -->, ..>, ==>, ---, or one of them with < in front)`,
   titleText: "Expected the text of the title after 'title' (title Text)",
-  titleTwice: (line) => `A diagram has one title; it is written on line ${line} already`,
+  titleTwice: (line: number) => `A diagram has one title; it is written on line ${line} already`,
   phaseName: "Expected a name after 'phase' (phase Name)",
-  groupLane: (alias) => `Undefined lane alias '${alias}' in a group (define the lane above the group line)`,
-  groupTwice: (alias) => `Lane '${alias}' is written twice in the group`,
-  groupOther: (alias, group) => `Lane '${alias}' is in the group '${group}' already; a lane can be in one group`,
-  groupGap: (group, between, before, after) =>
+  groupLane: (alias: string) => `Undefined lane alias '${alias}' in a group (define the lane above the group line)`,
+  groupTwice: (alias: string) => `Lane '${alias}' is written twice in the group`,
+  groupOther: (alias: string, group: string) => `Lane '${alias}' is in the group '${group}' already; a lane can be in one group`,
+  groupGap: (group: string, between: string, before: string, after: string) =>
     `The lanes of group '${group}' are not next to each other: '${between}' stands between '${before}' and '${after}' (define the lanes of a group in a row)`,
   groupAliases: "Expected the aliases of lanes, separated by commas, after 'group' (group A, B = Name)",
   noteEquals: "Expected '=' and the text of the note after the step (note LANE: Step = Text)",
   noteText: "Expected the text of the note after '=' (note LANE: Step = Text)",
   noteAlone: "Expected a step and its note after 'note' (note LANE: Step = Text)",
   markAlone: "Expected a step after 'mark' (mark LANE: Step)",
-  linkTarget: (target) => `Unsupported link target '${target}' (use a relative path, http(s), or mailto)`,
-  linkTwice: (step, link) => `Node '${step}' already links to '${link}'`,
-  duplicateLane: (alias, arrow) =>
+  linkTarget: (target: string) => `Unsupported link target '${target}' (use a relative path, http(s), or mailto)`,
+  linkTwice: (step: string, link: string) => `Node '${step}' already links to '${link}'`,
+  duplicateLane: (alias: string, arrow: string | undefined) =>
     `Duplicate lane alias '${alias}'${arrow ? ` ('=${arrow}' is no arrow; an arrow is '-->' between two steps, each with its lane: '${alias}: Order --> S: Receive')` : ""}`,
   closeWithoutList: "'}' without an open list",
-  twoPhases: (step, first, second) => `Node '${step}' stands alone under two phases ('${first}' and '${second}'); it can belong to one`,
-  laneAlias: (alias, name) =>
+  twoPhases: (step: string, first: string, second: string) => `Node '${step}' stands alone under two phases ('${first}' and '${second}'); it can belong to one`,
+  laneAlias: (alias: string, name: string) =>
     `Invalid lane alias '${alias}': an alias takes half-width letters, digits, and '_' and starts with no digit (write 'S = ${name}' and then 'S: Node Name')`,
-  invalidSyntax: (line, hint) => `Invalid syntax: '${line}'${hint ? ` (${hint})` : ""}`,
+  invalidSyntax: (line: string, hint: string | null) => `Invalid syntax: '${line}'${hint ? ` (${hint})` : ""}`,
   listNotClosed: "List is not closed: end it with a line starting with '}'",
   noLanes: "No lane definitions found",
-  barText: (step, note) => `Node '${step}' is a fork/join bar, which ${note ? "shows no note" : "cannot be marked"}`,
-  spanTwice: (alias) => `Lane '${alias}' is written twice in the lanes of the step`,
-  spanShape: (step, shape) =>
+  barText: (step: string, note: boolean) => `Node '${step}' is a fork/join bar, which ${note ? "shows no note" : "cannot be marked"}`,
+  spanTwice: (alias: string) => `Lane '${alias}' is written twice in the lanes of the step`,
+  /** A step across lanes in a shape that cannot lie across lanes */
+  spanShape: (step: string, shape: NodeType) =>
     `Node '${step}' is a ${shape} and cannot lie across lanes (a step across lanes is a plain step, a subprocess, a data store or a document)`,
-  spanLanes: (step, first, firstLine, here) =>
+  /** A step across lanes written elsewhere with only some of its lanes, or with another set that shares a lane */
+  spanLanes: (step: string, first: string, firstLine: number, here: string) =>
     `Step '${step}' is written across '${first}' on line ${firstLine} and with '${here}' here; write all its lanes here too ('${first}: ${step}'), or give one of the two steps another name`,
+  /** An `ids` line with something else than one number behind the word (DD-130) */
+  idsNumber: (text: string) => `Invalid line 'ids ${text}': write 'ids' alone, or 'ids 21' with the highest id given so far (1 to 6 half-width digits, no leading zero)`,
+  idsTwice: (line: number) => `The 'ids' line is written on line ${line} already`,
+  idsPlace: "The 'ids' line must stand before the first step",
+  /** "@" with no number of an id behind it: a word, a leading zero, a space */
+  idNumber: (text: string) =>
+    `Invalid id in '${text}': an id is a number of 1 to 6 half-width digits without a leading zero, with no space around '@', and with ': Node Name' or nothing behind it ('LANE@5: Node Name', '@5: Node Name', '@5'); words are not allowed`,
+  /** An id that no place gives a name; `range` the lowest and the highest id in use, or null */
+  idUnknown: (id: number, range: readonly [number, number] | null) =>
+    `No step has the id @${id}. ${range ? `Ids in use: ${range[0] === range[1] ? `@${range[0]}` : `@${range[0]} to @${range[1]}`}. ` : ""}Write its name here: 'LANE@${id}: Node Name'`,
+  idTwoSteps: (id: number, first: string, firstLine: number, here: string, line: number) =>
+    `The id @${id} is '${first}' on line ${firstLine} and '${here}' on line ${line}: a step that was renamed has its new name in both places, and another step has another id`,
+  idTwoIds: (step: string, first: number, firstLine: number, here: number, line: number) =>
+    `Step '${step}' has the id @${first} on line ${firstLine} and the id @${here} on line ${line}; a step has one id`,
+  /** "SM: @5" or "SM: @pay": a name that begins with "@" */
+  idAsName: (text: string, lane: string, name: string, id: number | null) =>
+    `'${text}' is a name that begins with '@'${id === null ? "; an id is a number" : `; write '@${id}' alone for the step with that id`}. A step with this name has an id before the colon: '${lane}@7: ${name}'`,
+  /** "SM@5": lanes and an id without a name */
+  idNoName: (text: string, id: number) => `'${text}' has a lane and an id but no name: write '@${id}' alone, or '${text}: Node Name'`,
+  /** "@5: Name" where no lane is carried over */
+  idNoLane: (text: string, id: number, name: string) => `'${text}' has no lane: no step with a lane stands before it to take the lane from (write 'LANE@${id}: ${name}')`,
+  /** The hints of {@link syntaxHint}, without their parentheses */
   hint: {
     fence: "a code fence belongs to Markdown; a .swim file holds the diagram alone, without the fence",
     headerPlace: "'swimlane' and its words stand on the first line, with only comments before it",
-    headerWords: (words, way) =>
+    headerWords: (words: readonly string[], way: HeaderWay) =>
       `the first line takes ${words.join(", ")} after 'swimlane'${
         way === "rows" ? "; for lanes as rows write 'swimlane horizontal'" : way === "columns" ? "; lanes as columns, with the flow downward, are the default: 'swimlane' alone" : ""
       }`,
-    otherHeader: (notation) =>
+    otherHeader: (notation: OtherNotation) =>
       `this is the first line of ${
         { flowchart: "a Mermaid flowchart", sequence: "a Mermaid sequence diagram", state: "a Mermaid state diagram", plantuml: "PlantUML" }[notation]
       }; a suiren diagram begins with 'swimlane' or with its lanes, 'S = Sales'`,
-    lane: (alias, name) => `a lane is defined as '${alias} = ${name}', and its steps are written '${alias}: Step'`,
+    lane: (alias: string, name: string) => `a lane is defined as '${alias} = ${name}', and its steps are written '${alias}: Step'`,
     end: "'end' closes a subgraph of Mermaid; a lane is defined as 'S = Sales' and needs no end",
     comment: "a comment begins with '#'",
     arrow: "an arrow is '-->' between two steps, each with its lane: 'C: Order --> S: Receive'",
+    ids: "'@5' is the id of a step, and ids are read below a line 'ids', which stands before the first step",
   },
 };
+
+type ParseWording = typeof EN;
 
 /** The shapes as the Japanese messages name them */
 const SHAPE_JA: Readonly<Record<NodeType, string>> = {
@@ -161,7 +145,14 @@ const JA: ParseWording = {
   listBraceEnd: "リストの「{」は行の末尾に書いてください",
   listBraceStart: "リストの「}」は行の先頭に書いてください",
   missingNode: "矢印の前か後ろにステップがありません",
-  invalidReference: (text, wideAlias) => `ステップの書き方が正しくありません：「${text}」（「別名: ステップ名」と書きます${wideAlias ? "。レーンの別名は半角英字で書きます" : ""}）`,
+  arrowFirst: "矢印の前にステップがありません。行を矢印で始めることはできません（上の行の続きを書くには、矢印を上の行の末尾に書きます）",
+  arrowLast: (arrow, then) =>
+    `「${arrow}」の後にステップがありません。矢印で終わる行は次の行に続きますが、${
+      then.kind === "end" ? "ここで文が終わっています" : then.kind === "blank" ? "次の行が空です" : `次の行「${then.text}」はステップで始まっていません`
+    }（次のステップを「別名: ステップ名」と書いてください）`,
+  arrowLastInList: (arrow) =>
+    `「${arrow}」の後にステップがありません。リストの項目は次の行に続きません。次の行は別の項目です（項目の中のステップは 1 行に書き、すべての項目から出る矢印は「}」の後に書きます）`,
+  invalidReference: (text, wideAlias, hint) => `ステップの書き方が正しくありません：「${text}」（${hint ?? `「別名: ステップ名」と書きます${wideAlias ? "。レーンの別名は半角英字で書きます" : ""}`}）`,
   undefinedLane: (alias, text) => `ステップ「${text}」のレーンの別名「${alias}」は定義されていません`,
   twoShapes: (step, first, second) => `ステップ「${step}」が${SHAPE_JA[first]}と${SHAPE_JA[second]}の両方の形で書かれています`,
   arrowAfterList: "「}」の後には矢印を書いてください",
@@ -201,6 +192,20 @@ const JA: ParseWording = {
     `ステップ「${step}」は${SHAPE_JA[shape]}なので、複数のレーンにまたがれません（またがれるのは普通のステップ、サブプロセス、データストア、帳票です）`,
   spanLanes: (step, first, firstLine, here) =>
     `ステップ「${step}」は ${firstLine} 行目で「${first}」にまたがって書かれていますが、ここでは「${here}」と書かれています。ここにも「${first}: ${step}」とすべてのレーンを書くか、2 つのステップの一方に別の名前を付けてください`,
+  idsNumber: (text) => `「ids ${text}」の書き方が正しくありません。「ids」だけを書くか、これまでに付けた最大の id を添えて「ids 21」のように書いてください（半角数字 1〜6 桁、先頭に 0 は付けません）`,
+  idsTwice: (line) => `「ids」の行はすでに ${line} 行目に書かれています`,
+  idsPlace: "「ids」の行は最初のステップより前に書いてください",
+  idNumber: (text) =>
+    `「${text}」の id が正しくありません。id は半角数字 1〜6 桁で、先頭に 0 は付けません。「@」の前後に空白は入れず、後ろには「: ステップ名」だけを書けます（「別名@5: ステップ名」「@5: ステップ名」「@5」）。言葉は使えません`,
+  idUnknown: (id, range) =>
+    `id が @${id} のステップはありません。${range ? `使われている id は ${range[0] === range[1] ? `@${range[0]}` : `@${range[0]}〜@${range[1]}`} です。` : ""}ここに名前を書いてください（「別名@${id}: ステップ名」）`,
+  idTwoSteps: (id, first, firstLine, here, line) =>
+    `id @${id} が ${firstLine} 行目では「${first}」、${line} 行目では「${here}」です。名前を変えたのなら両方を新しい名前にし、別のステップなら別の id を付けてください`,
+  idTwoIds: (step, first, firstLine, here, line) => `ステップ「${step}」の id が ${firstLine} 行目では @${first}、${line} 行目では @${here} です。1 つのステップの id は 1 つだけです`,
+  idAsName: (text, lane, name, id) =>
+    `「${text}」は「@」で始まる名前です。${id === null ? "id は数字です。" : `その id のステップを指すには「@${id}」だけを書きます。`}この名前のステップは、コロンの前に id を付けて書きます（「${lane}@7: ${name}」）`,
+  idNoName: (text, id) => `「${text}」にはレーンと id がありますが、名前がありません。「@${id}」だけを書くか、「${text}: ステップ名」と書いてください`,
+  idNoLane: (text, id, name) => `「${text}」のレーンがわかりません。レーンを引き継げるステップが前にありません（「別名@${id}: ${name}」と書いてください）`,
   hint: {
     fence: "コードフェンスは Markdown のものです。.swim ファイルには、フェンスを付けずに図だけを書きます",
     headerPlace: "「swimlane」とその語は 1 行目に書きます。その前に書けるのはコメントだけです",
@@ -216,18 +221,13 @@ const JA: ParseWording = {
     end: "「end」は Mermaid のサブグラフを閉じる語です。レーンは「S = 営業」と定義し、end は要りません",
     comment: "コメントは「#」で始めます",
     arrow: "矢印は、レーン付きの 2 つのステップの間に「-->」と書きます。例：「C: 注文 --> S: 受付」",
+    ids: "「@5」はステップの id です。id を使うには、最初のステップより前に「ids」だけの行を書いてください",
   },
 };
 
-/**
- * The messages for a language.
- *
- * @throws RangeError for a language other than "en" and "ja"
- */
+/** The messages for a language ({@link inLanguage}) */
 function parseWording(locale: Locale = "en"): ParseWording {
-  if (locale === "en") return EN;
-  if (locale === "ja") return JA;
-  throw localeError(locale);
+  return inLanguage(EN, JA, locale);
 }
 
 // Regex patterns for parsing
@@ -237,6 +237,19 @@ const LANE_PATTERN = new RegExp(`^(${ALIAS})\\s*[=＝]\\s*(.+)$`);
 const NODE_PATTERN = new RegExp(`^(${ALIAS})\\s*:\\s*(.+)$`);
 /** A step across lanes: "S+L+C: Name" ("+" or "＋", the colon in either width); read so only when every part is a defined alias */
 const SPAN_PATTERN = new RegExp(`^(${ALIAS}(?:\\s*[+＋]\\s*${ALIAS})+)\\s*[:：]\\s*(.+)$`);
+/**
+ * An `ids` line (DD-130): "ids", or "ids 21" with the highest id given so
+ * far. The word before "=" or ":" is a lane's alias like any other
+ */
+const IDS_PATTERN = /^ids(?:\s+([^\s=＝:：]+))?$/;
+/** The number of an id (DD-130) */
+const ID_NUMBER = "[1-9][0-9]{0,5}";
+/** What stands before the "@" of an id: nothing, or the lanes; and what stands behind it */
+const ID_PATTERN = new RegExp(`^(?:(${ALIAS}(?:\\s*[+＋]\\s*${ALIAS})*)(\\s*))?[@＠](.*)$`);
+/** Behind the "@": the number, and a name if a colon follows */
+const ID_REST_PATTERN = new RegExp(`^(${ID_NUMBER})(?:\\s*[:：]\\s*(.+))?$`);
+/** The start of a line that has an id in a text without an `ids` line: "@5", "SM@5:" */
+const ID_LIKE_PATTERN = new RegExp(`^(?:[@＠]${ID_NUMBER}(?![0-9])|${ALIAS}(?:\\s*[+＋]\\s*${ALIAS})*[@＠]${ID_NUMBER}\\s*[:：])`);
 /** The same with the colon typed in full width, read so after a defined lane's alias (DD-065) */
 const WIDE_NODE_PATTERN = new RegExp(`^(${ALIAS})\\s*：\\s*(.+)$`);
 /**
@@ -389,7 +402,42 @@ interface NodeRef {
   readonly laneWritten: boolean;
   /** The lanes of a step written across lanes ("S+L: Name"), as written; `lane` is the first */
   readonly lanes?: readonly string[];
+  /** 1-indexed columns after the lanes, where the reference starts if it names none, and where the name starts with its shape markers */
+  readonly laneEndColumn: number;
+  readonly rawColumn: number;
+  /** 1-indexed column after the reference */
+  readonly endColumn: number;
+  /** The step's id, where it is written (DD-130) */
+  readonly idNumber?: number;
+  /** Set where the id stands alone: the name comes from the place that writes it */
+  readonly nameless?: true;
 }
+
+/** What an id stands for (DD-130): the first place that writes it with a name */
+interface NamedId {
+  readonly lane: string;
+  readonly lanes?: readonly string[];
+  readonly label: string;
+  readonly type: NodeType;
+  readonly line: number;
+}
+
+/**
+ * How the ids of a text with an `ids` line are read (DD-130). An id may
+ * stand above the place that names it, so such a text is read twice: the
+ * first reading finds the names (`names` is null; a lane taken over from an
+ * id is written as that id, "@5"), the second has them.
+ */
+interface IdReading {
+  readonly names: ReadonlyMap<number, NamedId> | null;
+}
+
+/** The parts of a reference with an id (DD-130), or what is wrong with it */
+type IdParts =
+  | { readonly kind: "id"; readonly before: string | null; readonly number: number; readonly rawLabel: string | null }
+  | { readonly kind: "wrong" }
+  /** A reference without an id */
+  | { readonly kind: "none" };
 
 /** A step written across lanes: its lanes as written (the first is its home) and where first so written */
 interface SpanWritten {
@@ -431,6 +479,18 @@ function readArrow(m: RegExpMatchArray): Arrow {
 interface Chain {
   readonly refs: NodeRef[];
   readonly arrows: Arrow[];
+}
+
+/** An arrow at the end of a line whose statement goes on with a later one (DD-128). */
+export interface BrokenArrow {
+  /** 1-indexed line of the arrow */
+  readonly line: number;
+  /** 0-indexed start and end (exclusive) of the arrow in its line */
+  readonly start: number;
+  readonly end: number;
+  readonly label: string | null;
+  /** 1-indexed line of the step it leads to */
+  readonly next: number;
 }
 
 /** A list opened with "{" and not yet closed (DD-047). */
@@ -495,6 +555,24 @@ function stripComment(line: string): string {
 export function arrowsIn(line: string): { start: number; end: number; label: string | null }[] {
   const content = halfWidthSyntax(stripComment(line.replace(SPACE_LIKE, " ")));
   return arrowMatches(content).map((m) => ({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, label: readArrow(m).label }));
+}
+
+/**
+ * The first arrow in a comment that stands after content on its line
+ * (DD-084), for the check. A line without a head counts only between two
+ * texts: "# --- the end ---" is a rule drawn with dashes.
+ *
+ * @param line - One raw source line
+ * @returns 0-indexed places of the "#" and of the arrow, or null; also for a line that is a comment from its start
+ */
+export function arrowInComment(line: string): { readonly hash: number; readonly arrow: number } | null {
+  const text = line.replace(SPACE_LIKE, " ");
+  const hash = stripComment(text).length + 1;
+  if (hash >= text.length || /^\s*[#＃]/.test(text)) return null;
+  const comment = halfWidthSyntax(` ${text.slice(hash + 1)}`);
+  const isText = (part: string): boolean => /[\p{L}\p{N}]/u.test(part);
+  const found = arrowMatches(comment).find((m) => readArrow(m).heads !== "none" || (isText(comment.slice(0, m.index)) && isText(comment.slice(m.index! + m[0].length))));
+  return found ? { hash, arrow: hash + found.index! } : null;
 }
 
 /**
@@ -640,6 +718,7 @@ function syntaxHint(line: string, w: ParseWording["hint"]): string | null {
   }
   if (line === "end") return w.end;
   if (/^(?:%%|\/\/|')/.test(line)) return w.comment;
+  if (ID_LIKE_PATTERN.test(line)) return w.ids;
   if (/->|=>|<-|[→⇒←]|\s(?:--|==|\.\.\.?)\s/.test(line)) return w.arrow;
   return null;
 }
@@ -673,13 +752,12 @@ export function noteParts(rest: string): { ref: string; text: string; at: number
 
 /**
  * Determines the shape of a node from its written form and strips the
- * shape markers from the name. Also for the steps that the rules of the
- * policy checks name (DD-089), which may keep or leave out the markers.
+ * shape markers from the name.
  *
  * @param label - Raw node label from DSL
  * @returns The type, the cleaned label, and where it starts in `label` (0-indexed)
  */
-export function parseNodeLabel(label: string): { type: NodeType; label: string; start: number } {
+function parseNodeLabel(label: string): { type: NodeType; label: string; start: number } {
   const trimmed = label.trim();
   const leading = label.length - label.trimStart().length;
   for (const { pattern, type } of SHAPE_PATTERNS) {
@@ -691,6 +769,11 @@ export function parseNodeLabel(label: string): { type: NodeType; label: string; 
     }
   }
   return { type: "normal", label: trimmed, start: leading };
+}
+
+/** A parse error at a place in the source (1-indexed), with what a program may read of it as `details` */
+function parseError(message: string, line: number, column: number, details: Record<string, unknown> = {}): SwimlaneProcessingError {
+  return new SwimlaneProcessingError({ type: "ParseError", message, line, column, details });
 }
 
 /**
@@ -726,6 +809,33 @@ function spanMatch(text: string, laneAliases: ReadonlySet<string>): RegExpMatchA
 }
 
 /**
+ * Takes a reference with an id apart (DD-130). "@" with no number behind it
+ * is wrong where it stands first or right after defined lanes, so that a
+ * mistyped id is no new step; anywhere else it belongs to a name
+ * ("info@example.com"). "A@{" begins a shape of Mermaid.
+ *
+ * @param text - A trimmed reference
+ * @param laneAliases - Defined lane aliases
+ */
+function idParts(text: string, laneAliases: ReadonlySet<string>): IdParts {
+  const match = ID_PATTERN.exec(text);
+  if (!match) return { kind: "none" };
+  const [, before, space, rest] = match;
+  const lanes = before === undefined ? null : before.split(/\s*[+＋]\s*/);
+  const id = ID_REST_PATTERN.exec(rest);
+  if (id && !space) return { kind: "id", before: before ?? null, number: Number(id[1]), rawLabel: id[2] ?? null };
+  if (lanes && (/^\s*\{/.test(rest) || !lanes.every((alias) => laneAliases.has(alias)))) return { kind: "none" };
+  // With a space before the "@", only what looks like an id is one that went wrong
+  if (space && !/^\s*[0-9]+\s*(?:[:：]|$)/.test(rest)) return { kind: "none" };
+  return { kind: "wrong" };
+}
+
+/** Whether a reference begins as one with an id does, right or wrong (DD-130), in a text with an `ids` line */
+function beginsWithId(text: string, laneAliases: ReadonlySet<string>, ids: IdReading | null): boolean {
+  return ids !== null && idParts(text, laneAliases).kind !== "none";
+}
+
+/**
  * Parses one node reference: "ALIAS: Name", or a bare "Name" in the lane
  * of the node written just before it (DD-047).
  *
@@ -734,6 +844,7 @@ function spanMatch(text: string, laneAliases: ReadonlySet<string>): RegExpMatchA
  * @param lineNumber - 1-indexed line number for errors
  * @param laneAliases - Defined lane aliases
  * @param w - The words of the errors
+ * @param ids - How ids are read, or null in a text without an `ids` line
  * @param carriedLane - Lane of the node written just before, or null at the start of a line
  * @returns Parsed node reference
  * @throws SwimlaneProcessingError for malformed references or undefined lanes
@@ -744,66 +855,85 @@ function parseNodeRef(
   lineNumber: number,
   laneAliases: ReadonlySet<string>,
   w: ParseWording,
+  ids: IdReading | null,
   carriedLane: string | null = null
 ): NodeRef {
   const leading = text.length - text.trimStart().length;
   const trimmed = text.trim();
   const column = offset + leading + 1;
   if (trimmed === "{" || trimmed === "}") {
-    throw new SwimlaneProcessingError({
-      type: "ParseError",
-      message: trimmed === "{" ? w.listBraceEnd : w.listBraceStart,
-      line: lineNumber,
-      column,
-      details: { text: trimmed },
-    });
+    throw parseError(trimmed === "{" ? w.listBraceEnd : w.listBraceStart, lineNumber, column, { text: trimmed });
   }
+  const fail = (message: string, details: Record<string, unknown>): SwimlaneProcessingError => parseError(message, lineNumber, column, details);
+  const end = column + trimmed.length;
+  /** The reference: its lane or lanes, and its name, which ends it */
+  const named = (before: string | null, rawLabel: string, idNumber?: number): NodeRef => {
+    const laneWritten = before !== null;
+    const lanes = before === null ? [carriedLane!] : before.split(/\s*[+＋]\s*/);
+    const undefinedLane = lanes.find((alias) => laneWritten && !laneAliases.has(alias));
+    if (undefinedLane !== undefined) throw fail(w.undefinedLane(undefinedLane, trimmed), { alias: undefinedLane });
+    const twice = lanes.find((alias, k) => lanes.indexOf(alias) !== k);
+    if (twice !== undefined) throw fail(w.spanTwice(twice), { alias: twice });
+    const { type, label, start } = parseNodeLabel(rawLabel);
+    return {
+      lane: lanes[0],
+      label,
+      type,
+      column,
+      line: lineNumber,
+      nameColumn: end - rawLabel.length + start,
+      laneEndColumn: column + (before?.length ?? 0),
+      rawColumn: end - rawLabel.length,
+      endColumn: end,
+      laneWritten,
+      ...(lanes.length > 1 ? { lanes } : {}),
+      ...(idNumber === undefined ? {} : { idNumber }),
+    };
+  };
+  const id = ids ? idParts(trimmed, laneAliases) : null;
+  if (id?.kind === "wrong") throw fail(w.idNumber(trimmed), { text: trimmed });
+  if (id?.kind === "id") {
+    const { before, number, rawLabel } = id;
+    if (rawLabel !== null) {
+      if (before === null && carriedLane === null) throw fail(w.idNoLane(trimmed, number, rawLabel), { id: number });
+      return named(before, rawLabel, number);
+    }
+    if (before !== null) throw fail(w.idNoName(trimmed, number), { id: number });
+    const place = { column, line: lineNumber, nameColumn: end, laneEndColumn: column, rawColumn: end, endColumn: end, laneWritten: false, idNumber: number, nameless: true } as const;
+    // The first reading does not know the step yet: its lane is the id's
+    if (!ids!.names) return { lane: `@${number}`, label: "", type: "normal", ...place };
+    // The first reading has seen that every id has a name
+    const step = ids!.names.get(number)!;
+    return { lane: step.lane, label: step.label, type: step.type, ...(step.lanes ? { lanes: step.lanes } : {}), ...place };
+  }
+  /** A name that begins with "@" has an id before it, so that no "SM: @5" is a new step (DD-130) */
+  const checkName = (lanes: string, rawLabel: string): void => {
+    if (!ids || !/^[@＠]/.test(rawLabel)) return;
+    const meant = ID_REST_PATTERN.exec(rawLabel.slice(1));
+    throw fail(w.idAsName(trimmed, lanes, rawLabel, meant && meant[2] === undefined ? Number(meant[1]) : null), { text: trimmed });
+  };
   const span = spanMatch(trimmed, laneAliases);
   if (span) {
-    const parts = span[1].split(/\s*[+＋]\s*/);
-    const twice = parts.find((alias, k) => parts.indexOf(alias) !== k);
-    if (twice !== undefined) {
-      throw new SwimlaneProcessingError({ type: "ParseError", message: w.spanTwice(twice), line: lineNumber, column, details: { alias: twice } });
-    }
-    const rawLabel = span[2];
-    const { type, label, start } = parseNodeLabel(rawLabel);
-    const nameColumn = column + trimmed.length - rawLabel.length + start;
-    return { lane: parts[0], label, type, column, line: lineNumber, nameColumn, laneWritten: true, lanes: parts };
+    checkName(span[1], span[2]);
+    return named(span[1], span[2]);
   }
   const match = nodeMatch(trimmed, laneAliases);
-  if (!match && carriedLane !== null && trimmed !== "") {
-    // A name without a lane stays in the lane of the node before it
-    const { type, label, start } = parseNodeLabel(trimmed);
-    return { lane: carriedLane, label, type, column, line: lineNumber, nameColumn: column + start, laneWritten: false };
-  }
+  // A name without a lane stays in the lane of the node before it
+  if (!match && carriedLane !== null && trimmed !== "") return named(null, trimmed);
   if (!match) {
-    throw new SwimlaneProcessingError({
-      type: "ParseError",
-      message: trimmed === "" ? w.missingNode : w.invalidReference(trimmed, /^[Ａ-Ｚａ-ｚ＿]/.test(trimmed)),
-      line: lineNumber,
-      column,
-      details: { text: trimmed },
-    });
+    const hint = !ids && ID_LIKE_PATTERN.test(trimmed) ? w.hint.ids : null;
+    throw fail(trimmed === "" ? w.missingNode : w.invalidReference(trimmed, /^[Ａ-Ｚａ-ｚ＿]/.test(trimmed), hint), { text: trimmed });
   }
-  const [, lane, rawLabel] = match;
-  if (!laneAliases.has(lane)) {
-    throw new SwimlaneProcessingError({
-      type: "ParseError",
-      message: w.undefinedLane(lane, trimmed),
-      line: lineNumber,
-      column,
-      details: { alias: lane },
-    });
-  }
-  // The raw label is the rest of the reference
-  const { type, label, start } = parseNodeLabel(rawLabel);
-  return { lane, label, type, column, line: lineNumber, nameColumn: column + trimmed.length - rawLabel.length + start, laneWritten: true };
+  if (laneAliases.has(match[1])) checkName(match[1], match[2]);
+  return named(match[1], match[2]);
 }
 
 /**
  * Parses a chain of node references separated by arrows. A node without
  * a lane takes the lane of the node before it; the first node takes
- * `carriedLane` (null: it must name its lane).
+ * `carriedLane` (null: it must name its lane). A last arrow with nothing
+ * behind it is among the arrows, without a node for it: the caller goes on
+ * with the next line (DD-128).
  *
  * @param text - Part of a source line
  * @param offset - 0-indexed position of `text` in the line
@@ -811,7 +941,9 @@ function parseNodeRef(
  * @param laneAliases - Defined lane aliases
  * @param carriedLane - Lane for a first node without one
  * @param w - The words of the errors
- * @returns The references and the arrows between them
+ * @param ids - How ids are read, or null in a text without an `ids` line
+ * @param missingFirst - What to say when the text begins with an arrow
+ * @returns The references, the arrows between them, and the arrow that ends the text, if one does
  * @throws SwimlaneProcessingError for malformed references
  */
 function parseChain(
@@ -820,14 +952,18 @@ function parseChain(
   lineNumber: number,
   laneAliases: ReadonlySet<string>,
   carriedLane: string | null,
-  w: ParseWording
-): Chain {
+  w: ParseWording,
+  ids: IdReading | null,
+  missingFirst: string = w.missingNode
+): Chain & { readonly ending: { readonly start: number; readonly end: number } | null } {
   const refs: NodeRef[] = [];
   const arrows: Arrow[] = [];
   let start = 0;
   let lane = carriedLane;
+  let ending: { start: number; end: number } | null = null;
   const push = (end: number): void => {
-    const ref = parseNodeRef(text.slice(start, end), offset + start, lineNumber, laneAliases, w, lane);
+    const words = refs.length === 0 ? { ...w, missingNode: missingFirst } : w;
+    const ref = parseNodeRef(text.slice(start, end), offset + start, lineNumber, laneAliases, words, ids, lane);
     refs.push(ref);
     lane = ref.lane;
   };
@@ -836,9 +972,50 @@ function parseChain(
     push(index);
     arrows.push(readArrow(arrow));
     start = index + arrow[0].length;
+    if (text.slice(start).trim() === "") ending = { start: offset + index, end: offset + start };
   }
-  push(text.length);
-  return { refs, arrows };
+  if (!ending) push(text.length);
+  return { refs, arrows, ending };
+}
+
+/** Whether a text is a step that names its lane, or its id in a text with an `ids` line: such a line declares the step */
+function isStep(text: string, laneAliases: ReadonlySet<string>, ids: IdReading | null): boolean {
+  return nodeMatch(text, laneAliases) !== null || spanMatch(text, laneAliases) !== null || beginsWithId(text, laneAliases, ids);
+}
+
+/** The same for the step of a link line, whose colon after the alias is a half-width one */
+function isLinkStep(text: string, laneAliases: ReadonlySet<string>, ids: IdReading | null): boolean {
+  return NODE_PATTERN.test(text) || spanMatch(text, laneAliases) !== null || beginsWithId(text, laneAliases, ids);
+}
+
+/**
+ * Whether a line after an arrow at a line's end is a statement of its own
+ * kind and no step (DD-128): what the line would be if it stood alone, or
+ * a mark of Markdown or of another notation's comments. A step with such a
+ * name is written with its lane.
+ */
+function noStep(line: string, laneAliases: ReadonlySet<string>, ids: IdReading | null): boolean {
+  const word = (pattern: RegExp): boolean => {
+    const match = pattern.exec(line);
+    return match !== null && !/^[=＝:：]/.test(match[1] ?? "");
+  };
+  const link = linkParts(line);
+  return (
+    HEADER.test(line) ||
+    LEGEND_PATTERN.test(line) ||
+    word(TITLE_PATTERN) ||
+    word(PHASE_PATTERN) ||
+    GROUP_PATTERN.test(line) ||
+    STEP_KEYWORD_PATTERN.test(line) ||
+    /^(?:note|mark)$/.test(line) ||
+    (link !== null && isLinkStep(link.ref, laneAliases, ids)) ||
+    // "Plan ==> W: Pack" is a step and a thick arrow here, where a step is awaited
+    (LANE_PATTERN.test(line) && arrowMatches(line)[0]?.index !== line.indexOf("=")) ||
+    // A lane whose alias is in other letters ("受付 = Reception"), which is an error by itself too; a bar "[= Name =]" is a step
+    (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(laneLike(line)?.alias ?? "") && arrowMatches(line).length === 0) ||
+    line.startsWith("}") ||
+    /^(?:`{3,}|~{3,}|%%|\/\/)/.test(line)
+  );
 }
 
 /**
@@ -849,11 +1026,14 @@ function parseChain(
  * - `ALIAS: Node` declares a node
  * - `ALIAS: Node --> ALIAS: Node [--> ...]` defines a chain of edges;
  *   `--Label-->` labels an edge; a node without `ALIAS:` is in the lane of
- *   the node before it (DD-047)
+ *   the node before it (DD-047); a line that ends with an arrow goes on with
+ *   the next line (DD-128)
  * - `NODE --> {`, one member per line, then `} --> NODE` connects the
  *   nodes before and after the list to every member (DD-047)
  * - `link ALIAS: Node = target` links a node to another diagram or page
  * - `title Text` gives the diagram a visible title (DD-081)
+ * - `ids` or `ids 21`, before the first step, lets steps have ids:
+ *   `ALIAS@5: Node`, and `@5` alone for the same step (DD-130)
  * - `# ...` comments, at the line start or after whitespace
  *
  * The same lane and name always refer to the same node. Shape markers
@@ -889,12 +1069,94 @@ export function locate(source: string, options: ParseOptions = {}): SourceLocati
   return parseWithLocations(source, parseWording(options.locale)).locations;
 }
 
+/** One place a step is written, with or without its name, for what edits the references themselves (DD-130) */
+export interface WrittenRef {
+  /** The step's ID, "ALIAS:Name" */
+  readonly id: string;
+  /** The id written there */
+  readonly idNumber?: number;
+  /** Whether the id stands alone */
+  readonly nameless: boolean;
+  /** The lane the reference is in, or the first one: written, taken over, or the id's */
+  readonly lane: string;
+  readonly line: number;
+  readonly column: number;
+  /** 1-indexed columns after the lanes, and of the name with its shape markers */
+  readonly laneEndColumn: number;
+  readonly rawColumn: number;
+  /** 1-indexed column after the reference */
+  readonly endColumn: number;
+}
+
+/** All that one reading of a source gives. */
+export interface SourceReading {
+  readonly result: ParseResult;
+  readonly locations: SourceLocations;
+  readonly broken: readonly BrokenArrow[];
+  /** Every place a step is written, in source order */
+  readonly refs: readonly WrittenRef[];
+}
+
+/**
+ * {@link parse} and {@link locate} in one reading, with the arrows at the
+ * ends of lines that go on (DD-128) and every reference, for the check and
+ * the forms of ids (DD-130). Internal.
+ *
+ * @internal
+ */
+export function readSource(source: string, options: ParseOptions = {}): SourceReading {
+  return parseWithLocations(source, parseWording(options.locale));
+}
+
+/**
+ * What each id stands for (DD-130), from the first places that name them. A
+ * lane that such a place takes over from an id is that id's own.
+ *
+ * @param found - The first place of each id that has the name
+ * @param alone - The first place of each id that stands alone
+ * @throws SwimlaneProcessingError for an id without a name, or without a lane
+ */
+function resolveIds(found: ReadonlyMap<number, NodeRef>, alone: ReadonlyMap<number, NodeRef>, w: ParseWording): ReadonlyMap<number, NamedId> {
+  const fail = (message: string, ref: NodeRef, id: number): SwimlaneProcessingError => parseError(message, ref.line, ref.column, { id });
+  const unnamed = [...alone].filter(([number]) => !found.has(number)).sort(([, a], [, b]) => a.line - b.line || a.column - b.column);
+  for (const [number, ref] of unnamed.slice(0, 1)) {
+    let range: [number, number] | null = null;
+    for (const used of found.keys()) range = range ? [Math.min(range[0], used), Math.max(range[1], used)] : [used, used];
+    throw fail(w.idUnknown(number, range), ref, number);
+  }
+  const names = new Map<number, NamedId>();
+  /** The lane of an id, along the ids that it is taken over from; found once for each */
+  const laneOf = (number: number): string => {
+    const way = new Set<number>();
+    let at = number;
+    while (!names.has(at)) {
+      const ref = found.get(at)!;
+      // Names that take their lanes from each other's ids
+      if (way.has(at)) throw fail(w.idNoLane(`@${at}: ${ref.label}`, at, ref.label), ref, at);
+      way.add(at);
+      if (!ref.lane.startsWith("@")) break;
+      at = Number(ref.lane.slice(1));
+    }
+    const lane = names.get(at)?.lane ?? found.get(at)!.lane;
+    for (const each of way) {
+      const { lanes, label, type, line } = found.get(each)!;
+      names.set(each, { lane, ...(lanes ? { lanes } : {}), label, type, line });
+    }
+    return lane;
+  };
+  for (const number of found.keys()) laneOf(number);
+  return names;
+}
+
 /** Parses the source and records where lanes and nodes are written, with errors in the words given. */
 function parseWithLocations(
   source: string,
   w: ParseWording,
-  spans?: ReadonlyMap<string, SpanWritten>
-): { result: ParseResult; locations: SourceLocations } {
+  spans?: ReadonlyMap<string, SpanWritten>,
+  names: ReadonlyMap<number, NamedId> | null = null
+): SourceReading {
+  /** The arrows at the ends of lines that go on with a later one (DD-128) */
+  const broken: BrokenArrow[] = [];
   /** The steps written across lanes, by each covered lane and name (the first pass finds them, the second merges) */
   const spanWritten = new Map<string, SpanWritten>();
   const lines = sourceLines(source).map((line) => line.replace(SPACE_LIKE, " "));
@@ -924,6 +1186,19 @@ function parseWithLocations(
   /** The `title` line (DD-081): its text and where it is written */
   let title: { text: string; line: number; column: number } | undefined;
 
+  /** The `ids` line (DD-130): where it is written, and the number on it */
+  let idsLine: { line: number; column: number; endColumn: number; highest?: number } | undefined;
+  /** How ids are read from here on: null without an `ids` line above */
+  let ids: IdReading | null = null;
+  /** The first place of each id that has the name (the first reading) */
+  const namedFirst = new Map<number, NodeRef>();
+  /** The first place of each id where it stands alone (the first reading) */
+  const aloneFirst = new Map<number, NodeRef>();
+  /** The id of each step, and where it is first written with it */
+  const idOfNode = new Map<string, { readonly number: number; readonly line: number }>();
+  /** Every place a step is written, keyed like the mentions */
+  const written = new Map<string, WrittenRef>();
+
   /** A step as messages name it: with all its lanes when it lies across lanes */
   const named = (lane: string, label: string): string => {
     const across = (spans ?? spanWritten).get(spanKey(lane, label));
@@ -931,19 +1206,38 @@ function parseWithLocations(
   };
 
   const addNode = (ref: NodeRef): string => {
+    if (ids && !ids.names) {
+      // The first reading of a text with ids only finds their names; every place stands for itself
+      const { idNumber } = ref;
+      const first = ref.nameless ? aloneFirst : namedFirst;
+      // The members of a list are read after the statement that closes it: first is what stands first in the text
+      const earlier = idNumber === undefined ? undefined : first.get(idNumber);
+      if (idNumber !== undefined && (!earlier || ref.line < earlier.line || (ref.line === earlier.line && ref.column < earlier.column))) first.set(idNumber, ref);
+      const id = `${ref.line}:${ref.column}`;
+      if (!nodeById.has(id)) nodeById.set(id, { id, lane: ref.lane, label: ref.label, type: ref.type, line: ref.line, column: ref.column });
+      return id;
+    }
+    if (ref.idNumber !== undefined && !ref.nameless) {
+      const first = ids!.names!.get(ref.idNumber)!;
+      const lanesOf = (step: { readonly lane: string; readonly lanes?: readonly string[] }): string => (step.lanes ?? [step.lane]).join("+");
+      const sorted = (step: { readonly lane: string; readonly lanes?: readonly string[] }): string => [...(step.lanes ?? [step.lane])].sort().join("+");
+      if (first.label !== ref.label || sorted(first) !== sorted(ref)) {
+        throw parseError(
+          w.idTwoSteps(ref.idNumber, `${lanesOf(first)}: ${first.label}`, first.line, `${lanesOf(ref)}: ${ref.label}`, ref.line),
+          ref.line, ref.column, { id: ref.idNumber, lines: [first.line, ref.line] }
+        );
+      }
+    }
     if (ref.lanes) {
       const written = ref.lanes.join("+");
       const set = [...ref.lanes].sort().join("+");
       for (const alias of ref.lanes) {
         const earlier = spanWritten.get(spanKey(alias, ref.label));
         if (earlier && [...earlier.lanes].sort().join("+") !== set) {
-          throw new SwimlaneProcessingError({
-            type: "ParseError",
-            message: w.spanLanes(ref.label, earlier.lanes.join("+"), earlier.line, written),
-            line: ref.line,
-            column: ref.column,
-            details: { lanes: [earlier.lanes, ref.lanes], lines: [earlier.line, ref.line] },
-          });
+          throw parseError(
+            w.spanLanes(ref.label, earlier.lanes.join("+"), earlier.line, written),
+            ref.line, ref.column, { lanes: [earlier.lanes, ref.lanes], lines: [earlier.line, ref.line] }
+          );
         }
       }
       for (const alias of ref.lanes) {
@@ -954,18 +1248,28 @@ function parseWithLocations(
     // lane alone with its name is neither that step nor another one (DD-124)
     const across = spans?.get(spanKey(ref.lane, ref.label));
     if (across && !ref.lanes) {
-      throw new SwimlaneProcessingError({
-        type: "ParseError",
-        message: w.spanLanes(ref.label, across.lanes.join("+"), across.line, ref.lane),
-        line: ref.line,
-        column: ref.column,
-        details: { lanes: [across.lanes, [ref.lane]], lines: [across.line, ref.line] },
-      });
+      throw parseError(
+        w.spanLanes(ref.label, across.lanes.join("+"), across.line, ref.lane),
+        ref.line, ref.column, { lanes: [across.lanes, [ref.lane]], lines: [across.line, ref.line] }
+      );
     }
     const id = createNodeId(across ? across.lanes[0] : ref.lane, ref.label);
     const place = `${ref.line}:${ref.column}`;
-    if (!mentions.has(place)) {
-      mentions.set(place, { id, line: ref.line, column: ref.column, nameColumn: ref.nameColumn, nameEndColumn: ref.nameColumn + ref.label.length, laneWritten: ref.laneWritten });
+    if (!written.has(place)) {
+      const { line, column, laneEndColumn, rawColumn, endColumn, idNumber } = ref;
+      const numbered = idNumber === undefined ? {} : { idNumber };
+      written.set(place, { id, ...numbered, nameless: ref.nameless ?? false, lane: ref.lane, line, column, laneEndColumn, rawColumn, endColumn });
+      if (!ref.nameless) mentions.set(place, { id, line, column, nameColumn: ref.nameColumn, nameEndColumn: ref.nameColumn + ref.label.length, laneWritten: ref.laneWritten, ...numbered });
+    }
+    if (ref.idNumber !== undefined) {
+      const known = idOfNode.get(id);
+      if (!known) idOfNode.set(id, { number: ref.idNumber, line: ref.line });
+      else if (known.number !== ref.idNumber) {
+        throw parseError(
+          w.idTwoIds(named(ref.lane, ref.label), known.number, known.line, ref.idNumber, ref.line),
+          ref.line, ref.column, { node: id, ids: [known.number, ref.idNumber], lines: [known.line, ref.line] }
+        );
+      }
     }
     const existing = nodeById.get(id);
     if (existing) {
@@ -973,13 +1277,7 @@ function parseWithLocations(
       // shapes for one node are a mistake
       if (ref.type !== "normal" && ref.type !== existing.type) {
         if (existing.type !== "normal") {
-          throw new SwimlaneProcessingError({
-            type: "ParseError",
-            message: w.twoShapes(named(ref.lane, ref.label), existing.type, ref.type),
-            line: ref.line,
-            column: ref.column,
-            details: { node: id, shapes: [existing.type, ref.type] },
-          });
+          throw parseError(w.twoShapes(named(ref.lane, ref.label), existing.type, ref.type), ref.line, ref.column, { node: id, shapes: [existing.type, ref.type] });
         }
         existing.type = ref.type;
       }
@@ -1024,15 +1322,74 @@ function parseWithLocations(
   };
 
   let list: OpenList | null = null;
-  const listError = (message: string, line: number, column: number): SwimlaneProcessingError =>
-    new SwimlaneProcessingError({ type: "ParseError", message, line, column, details: {} });
+
+  /** A source line as the statements read it: without its comment, its syntax in half width */
+  const contentOf = (index: number): string => halfWidthSyntax(stripComment(lines[index]));
+
+  /**
+   * The line that a line ending with an arrow goes on with (DD-128): the
+   * next one, past lines that are only a comment. An error at the arrow
+   * where that line is blank, missing, or of another kind ("{" too, where
+   * no list may follow).
+   */
+  const nextLine = (index: number, ending: { readonly start: number; readonly end: number }, lists: boolean): number => {
+    const fail = (then: AfterArrow): SwimlaneProcessingError => {
+      const arrow = lines[index].slice(ending.start, ending.end);
+      return parseError(w.arrowLast(arrow, then), index + 1, ending.start + 1, { arrow });
+    };
+    let next = index + 1;
+    while (next < lines.length && lines[next].trim() !== "" && stripComment(lines[next]).trim() === "") next++;
+    if (next >= lines.length || lines[next].trim() === "") {
+      throw fail({ kind: lines.slice(next).every((line) => line.trim() === "") ? "end" : "blank" });
+    }
+    const text = contentOf(next).trim();
+    if (noStep(text, laneAliases, ids) || (!lists && text === "{")) throw fail({ kind: "other", text });
+    return next;
+  };
+
+  /**
+   * Reads the chain of a flow statement from a place in its first line to
+   * its end, over every line that ends with an arrow (DD-128). With
+   * `lists`, the chain may end with an arrow and the "{" of a list.
+   */
+  const readStatement = (
+    lineIndex: number,
+    offset: number,
+    lists: boolean,
+    missingFirst?: string
+  ): Chain & { readonly last: number; readonly brace: { readonly line: number; readonly column: number } | null } => {
+    const refs: NodeRef[] = [];
+    const arrows: Arrow[] = [];
+    for (let index = lineIndex, from = offset; ; from = 0) {
+      const content = contentOf(index);
+      const text = content.slice(from);
+      const found = arrowMatches(text).at(-1);
+      const tail = found ? found.index! + found[0].length : 0;
+      const brace = lists && (found || arrows.length > 0) && text.slice(tail).trim() === "{";
+      if (!brace || found) {
+        const chain = parseChain(brace ? text.slice(0, found!.index) : text, from, index + 1, laneAliases, refs.at(-1)?.lane ?? null, w, ids, refs.length === 0 && arrows.length === 0 ? missingFirst : undefined);
+        refs.push(...chain.refs);
+        arrows.push(...chain.arrows);
+        if (chain.ending && !brace) {
+          const next = nextLine(index, chain.ending, lists);
+          broken.push({ line: index + 1, start: chain.ending.start, end: chain.ending.end, label: chain.arrows.at(-1)!.label, next: next + 1 });
+          index = next;
+          continue;
+        }
+      }
+      if (brace && found) arrows.push(readArrow(found));
+      return { refs, arrows, last: index, brace: brace ? { line: index + 1, column: content.lastIndexOf("{") + 1 } : null };
+    }
+  };
 
   /**
    * Closes a list: each member reads as its own line
    * "BEFORE --> MEMBER --> AFTER", so nodes and edges come out in the
-   * same order as if the lines were written out
+   * same order as if the lines were written out. Returns the index of the
+   * statement's last line
    */
-  const closeList = (open: OpenList, content: string, lineNumber: number): void => {
+  const closeList = (open: OpenList, content: string, lineNumber: number): number => {
+    let last = lineNumber - 1;
     const brace = content.indexOf("}");
     const rest = content.slice(brace + 1);
     let after: Chain | null = null;
@@ -1040,23 +1397,35 @@ function parseWithLocations(
     if (rest.trim() !== "") {
       const arrow = arrowMatches(rest).at(0);
       if (!arrow || arrow.index === undefined || rest.slice(0, arrow.index).trim() !== "") {
-        throw listError(w.arrowAfterList, lineNumber, brace + 2);
+        throw parseError(w.arrowAfterList, lineNumber, brace + 2);
       }
       closing = readArrow(arrow);
       const start = brace + 1 + arrow.index + arrow[0].length;
-      after = parseChain(content.slice(start), start, lineNumber, laneAliases, null, w);
+      if (content.slice(start).trim() === "") {
+        // "} -->": the steps after the list begin on the next line
+        const next = nextLine(last, { start: start - arrow[0].length, end: start }, false);
+        broken.push({ line: lineNumber, start: start - arrow[0].length, end: start, label: closing.label, next: next + 1 });
+        const chain = readStatement(next, 0, false);
+        after = chain;
+        last = chain.last;
+      } else {
+        const chain = readStatement(last, start, false);
+        after = chain;
+        last = chain.last;
+      }
     }
-    if (open.members.length === 0) throw listError(w.emptyList, open.line, open.column);
+    if (open.members.length === 0) throw parseError(w.emptyList, open.line, open.column);
     for (const member of open.members) {
       const refs = [...(open.before ? [open.before] : []), ...member.refs, ...(after ? after.refs : [])];
       const arrows = [...(open.before ? [open.arrow!] : []), ...member.arrows, ...(after ? [closing!, ...after.arrows] : [])];
       addChain(refs, arrows);
     }
+    return last;
   };
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const lineNumber = lineIndex + 1;
-    const content = halfWidthSyntax(stripComment(lines[lineIndex]));
+    const content = contentOf(lineIndex);
     const line = content.trim();
 
     // Skip empty lines and comments
@@ -1074,13 +1443,10 @@ function parseWithLocations(
         const isOrientation = word === "horizontal" || word === "vertical";
         const isNumbered = word === "numbered";
         if ((isOrientation && orientation !== undefined) || (isNumbered && numbered) || (!isOrientation && !isNumbered && mode !== undefined)) {
-          throw new SwimlaneProcessingError({
-            type: "ParseError",
-            message: w.headerTwice(isOrientation ? "orientation" : isNumbered ? "numbered" : "mode"),
-            line: lineNumber,
-            column: content.toLowerCase().lastIndexOf(word) + 1,
-            details: { word },
-          });
+          throw parseError(
+            w.headerTwice(isOrientation ? "orientation" : isNumbered ? "numbered" : "mode"),
+            lineNumber, content.toLowerCase().lastIndexOf(word) + 1, { word }
+          );
         }
         if (isOrientation) orientation = word as Orientation;
         else if (isNumbered) numbered = true;
@@ -1095,18 +1461,23 @@ function parseWithLocations(
     if (list) {
       const column = content.length - content.trimStart().length + 1;
       if (line.startsWith("}")) {
-        closeList(list, content, lineNumber);
+        lineIndex = closeList(list, content, lineNumber);
         list = null;
       } else if (line.endsWith("{")) {
-        throw listError(w.nestedList, lineNumber, column);
+        throw parseError(w.nestedList, lineNumber, column);
       } else if (LANE_PATTERN.test(line) || linkParts(line) !== null) {
-        throw listError(w.onlyStepsInList, lineNumber, column);
+        throw parseError(w.onlyStepsInList, lineNumber, column);
       } else {
-        if (list.lane === null && list.members.length === 0 && !nodeMatch(content.trim(), laneAliases) && !spanMatch(content.trim(), laneAliases)) {
+        if (list.lane === null && list.members.length === 0 && !isStep(line, laneAliases, ids)) {
           // A fan-in list ("{" on its own line) has no step before it to take the lane from
-          throw listError(w.listLane, lineNumber, column);
+          throw parseError(w.listLane, lineNumber, column);
         }
-        const member = parseChain(content, 0, lineNumber, laneAliases, list.lane, w);
+        const member = parseChain(content, 0, lineNumber, laneAliases, list.lane, w, ids);
+        if (member.ending) {
+          // Every line of a list is a member: going on would join two of them without a word (DD-128)
+          const arrow = lines[lineIndex].slice(member.ending.start, member.ending.end);
+          throw parseError(w.arrowLastInList(arrow), lineNumber, member.ending.start + 1, { arrow });
+        }
         list.members.push(member);
         list.lane = member.refs[member.refs.length - 1].lane;
       }
@@ -1119,13 +1490,7 @@ function parseWithLocations(
       const [, token, text] = legendMatch;
       const arrow = arrowMatches(token).at(0);
       if (!arrow || arrow[0] !== token || readArrow(arrow).label !== null) {
-        throw new SwimlaneProcessingError({
-          type: "ParseError",
-          message: w.legendArrow(token),
-          line: lineNumber,
-          column: content.indexOf(token) + 1,
-          details: { arrow: token },
-        });
+        throw parseError(w.legendArrow(token), lineNumber, content.indexOf(token) + 1, { arrow: token });
       }
       const { line: style, heads } = readArrow(arrow);
       legend.push({ line: style, heads, text: text.trim() });
@@ -1139,22 +1504,10 @@ function parseWithLocations(
       // The text as typed: what reads full-width syntax as half-width does not touch it
       const text = stripComment(lines[lineIndex]).slice(column - 1 + "title".length).trim();
       if (text === "") {
-        throw new SwimlaneProcessingError({
-          type: "ParseError",
-          message: w.titleText,
-          line: lineNumber,
-          column,
-          details: {},
-        });
+        throw parseError(w.titleText, lineNumber, column);
       }
       if (title !== undefined) {
-        throw new SwimlaneProcessingError({
-          type: "ParseError",
-          message: w.titleTwice(title.line),
-          line: lineNumber,
-          column,
-          details: { line: title.line },
-        });
+        throw parseError(w.titleTwice(title.line), lineNumber, column, { line: title.line });
       }
       title = { text, line: lineNumber, column };
       continue;
@@ -1168,13 +1521,7 @@ function parseWithLocations(
       const name = phaseMatch[1] ?? "";
       const column = content.indexOf("phase") + 1;
       if (name === "") {
-        throw new SwimlaneProcessingError({
-          type: "ParseError",
-          message: w.phaseName,
-          line: lineNumber,
-          column,
-          details: {},
-        });
+        throw parseError(w.phaseName, lineNumber, column);
       }
       if (!phases.some((p) => p.name === name)) phases.push({ name });
       phaseLocations.push({ name, line: lineNumber, column });
@@ -1190,8 +1537,7 @@ function parseWithLocations(
       const listStart = start + "group".length + (/^\s*/.exec(content.slice(start + "group".length))?.[0].length ?? 0);
       const written: { alias: string; column: number }[] = [];
       for (const m of groupMatch[1].matchAll(new RegExp(ALIAS, "g"))) written.push({ alias: m[0], column: listStart + m.index + 1 });
-      const fail = (message: string, column: number, details: Record<string, unknown>): SwimlaneProcessingError =>
-        new SwimlaneProcessingError({ type: "ParseError", message, line: lineNumber, column, details });
+      const fail = (message: string, column: number, details: Record<string, unknown>): SwimlaneProcessingError => parseError(message, lineNumber, column, details);
       const name = groupMatch[2];
       written.forEach(({ alias, column }, k) => {
         if (!laneAliases.has(alias)) throw fail(w.groupLane(alias), column, { alias });
@@ -1217,13 +1563,7 @@ function parseWithLocations(
     // What begins like a group line and is none: a lane called "group" has "=" or ":" right after the word,
     // and a line with an arrow (whose label may hold "=") is a flow line, as after any other word
     if (/^group\s+[^=＝:：\s][^:：]*[=＝]/.test(line) && arrowMatches(content).length === 0) {
-      throw new SwimlaneProcessingError({
-        type: "ParseError",
-        message: w.groupAliases,
-        line: lineNumber,
-        column: content.indexOf("group") + 1,
-        details: { line },
-      });
+      throw parseError(w.groupAliases, lineNumber, content.indexOf("group") + 1, { line });
     }
 
     // Note (DD-078) and mark (DD-080): a paragraph of a step's note, or
@@ -1235,14 +1575,13 @@ function parseWithLocations(
       const start = content.indexOf(word);
       const restStart = start + keyword[0].length;
       const rest = content.slice(restStart).trimEnd();
-      const fail = (message: string, column: number): SwimlaneProcessingError =>
-        new SwimlaneProcessingError({ type: "ParseError", message, line: lineNumber, column, details: { line } });
+      const fail = (message: string, column: number): SwimlaneProcessingError => parseError(message, lineNumber, column, { line });
       const parts = word === "note" ? noteParts(rest) : null;
       const refText = word === "note" ? (parts ? parts.ref : rest) : rest;
       if (arrowMatches(refText).length === 0) {
         if (word === "note" && !parts) throw fail(w.noteEquals, start + 1);
         if (parts && parts.text === "") throw fail(w.noteText, restStart + parts.at + 1);
-        const ref = parseNodeRef(refText, restStart, lineNumber, laneAliases, w);
+        const ref = parseNodeRef(refText, restStart, lineNumber, laneAliases, w, ids);
         const record = nodeById.get(addNode(ref))!;
         record.noted ??= { word, line: lineNumber, column: start + 1 };
         if (parts) {
@@ -1255,42 +1594,38 @@ function parseWithLocations(
       }
     }
     if (/^(?:note|mark)$/.test(line)) {
-      throw new SwimlaneProcessingError({
-        type: "ParseError",
-        message: line === "note" ? w.noteAlone : w.markAlone,
-        line: lineNumber,
-        column: content.indexOf(line) + 1,
-        details: { line },
-      });
+      throw parseError(line === "note" ? w.noteAlone : w.markAlone, lineNumber, content.indexOf(line) + 1, { line });
     }
 
     // Link: makes a node point to another diagram or page
     const link = linkParts(line);
-    if (link && (NODE_PATTERN.test(link.ref) || spanMatch(link.ref, laneAliases))) {
+    if (link && isLinkStep(link.ref, laneAliases, ids)) {
       const { ref: refText, target } = link;
       const offset = content.indexOf(refText);
-      const id = addNode(parseNodeRef(refText, offset, lineNumber, laneAliases, w));
+      const id = addNode(parseNodeRef(refText, offset, lineNumber, laneAliases, w, ids));
       const targetColumn = content.lastIndexOf(target) + 1;
       if (!SAFE_LINK_PATTERN.test(target)) {
-        throw new SwimlaneProcessingError({
-          type: "ParseError",
-          message: w.linkTarget(target),
-          line: lineNumber,
-          column: targetColumn,
-          details: { target },
-        });
+        throw parseError(w.linkTarget(target), lineNumber, targetColumn, { target });
       }
       const record = nodeById.get(id)!;
       if (record.link !== undefined && record.link !== target) {
-        throw new SwimlaneProcessingError({
-          type: "ParseError",
-          message: w.linkTwice(named(record.lane, record.label), record.link),
-          line: lineNumber,
-          column: targetColumn,
-          details: { node: id, links: [record.link, target] },
-        });
+        throw parseError(w.linkTwice(named(record.lane, record.label), record.link), lineNumber, targetColumn, { node: id, links: [record.link, target] });
       }
       record.link = target;
+      continue;
+    }
+
+    // Ids (DD-130): the steps below may have one
+    const idsMatch = IDS_PATTERN.exec(line);
+    if (idsMatch) {
+      const column = content.indexOf("ids") + 1;
+      const fail = (message: string, at = column): SwimlaneProcessingError => parseError(message, lineNumber, at, { line });
+      if (idsLine) throw fail(w.idsTwice(idsLine.line));
+      if (nodeRecords.length > 0) throw fail(w.idsPlace);
+      const highest = idsMatch[1];
+      if (highest !== undefined && !new RegExp(`^${ID_NUMBER}$`).test(highest)) throw fail(w.idsNumber(highest), content.lastIndexOf(highest) + 1);
+      idsLine = { line: lineNumber, column, endColumn: column + line.length, ...(highest === undefined ? {} : { highest: Number(highest) }) };
+      ids = { names };
       continue;
     }
 
@@ -1301,13 +1636,7 @@ function parseWithLocations(
       if (laneAliases.has(alias)) {
         // A line of another notation, "C => S: Order", where C is a lane already (DD-084)
         const arrow = /^(=*>)\s*[A-Za-z_][A-Za-z0-9_]*\s*[:：]/.exec(displayName)?.[1];
-        throw new SwimlaneProcessingError({
-          type: "ParseError",
-          message: w.duplicateLane(alias, arrow),
-          line: lineNumber,
-          column: content.indexOf(alias) + 1,
-          details: { alias },
-        });
+        throw parseError(w.duplicateLane(alias, arrow), lineNumber, content.indexOf(alias) + 1, { alias });
       }
       laneAliases.add(alias);
       lanes.push({ alias, displayName: displayName.trim() });
@@ -1316,7 +1645,7 @@ function parseWithLocations(
     }
 
     if (line.startsWith("}")) {
-      throw listError(w.closeWithoutList, lineNumber, content.indexOf("}") + 1);
+      throw parseError(w.closeWithoutList, lineNumber, content.indexOf("}") + 1);
     }
 
     // A list opened without a node before it: "{" alone
@@ -1325,47 +1654,36 @@ function parseWithLocations(
       continue;
     }
 
-    // Flow definition: split the line at every arrow
-    const arrows = arrowMatches(content);
-    if (arrows.length > 0) {
-      const last = arrows[arrows.length - 1];
-      const tailStart = (last.index ?? 0) + last[0].length;
-      if (content.slice(tailStart).trim() === "{") {
+    // Flow definition: split the line at every arrow, and go on with the
+    // next line after an arrow at the end (DD-128)
+    if (arrowMatches(content).length > 0) {
+      const { refs, arrows, last, brace } = readStatement(lineIndex, 0, true, w.arrowFirst);
+      if (brace) {
         // "BEFORE --> {": a list follows
-        const { refs, arrows: chainArrows } = parseChain(content.slice(0, last.index), 0, lineNumber, laneAliases, null, w);
-        addChain(refs, chainArrows);
+        const arrow = arrows.pop()!;
+        addChain(refs, arrows);
         const before = refs[refs.length - 1];
-        list = {
-          line: lineNumber,
-          column: content.lastIndexOf("{") + 1,
-          before,
-          arrow: readArrow(last),
-          members: [],
-          lane: before.lane,
-        };
-        continue;
+        list = { ...brace, before, arrow, members: [], lane: before.lane };
+      } else {
+        addChain(refs, arrows);
       }
-      const { refs, arrows: chainArrows } = parseChain(content, 0, lineNumber, laneAliases, null, w);
-      addChain(refs, chainArrows);
+      lineIndex = last;
       continue;
     }
 
     // Standalone node declaration
-    if (nodeMatch(line, laneAliases) || spanMatch(line, laneAliases)) {
-      const ref = parseNodeRef(content, 0, lineNumber, laneAliases, w);
+    if (isStep(line, laneAliases, ids)) {
+      const ref = parseNodeRef(content, 0, lineNumber, laneAliases, w, ids);
       const record = nodeById.get(addNode(ref))!;
       // A step written alone below a phase line belongs to that phase,
       // wherever it is written first (DD-075): the way to say where a
       // step belongs that several phases lead to
       if (phase !== undefined) {
         if (record.placed !== undefined && record.placed !== phase) {
-          throw new SwimlaneProcessingError({
-            type: "ParseError",
-            message: w.twoPhases(named(record.lane, record.label), record.placed, phase),
-            line: lineNumber,
-            column: ref.column,
-            details: { node: record.id, phases: [record.placed, phase] },
-          });
+          throw parseError(
+            w.twoPhases(named(record.lane, record.label), record.placed, phase),
+            lineNumber, ref.column, { node: record.id, phases: [record.placed, phase] }
+          );
         }
         record.phase = record.placed = phase;
       }
@@ -1375,56 +1693,41 @@ function parseWithLocations(
     // Unknown syntax. A lane whose alias is not in half-width letters is
     // the usual case in Japanese, and gets the way out (DD-065); a line of
     // another notation gets a hint (DD-083)
-    const lane = laneLike(line);
-    throw new SwimlaneProcessingError({
-      type: "ParseError",
-      message: lane ? w.laneAlias(lane.alias, lane.name) : w.invalidSyntax(line, syntaxHint(line, w.hint)),
-      line: lineNumber,
-      column: content.length - content.trimStart().length + 1,
-      details: { line },
-    });
+    const idLink = link !== null && ID_LIKE_PATTERN.test(link.ref);
+    const lane = idLink ? null : laneLike(line);
+    throw parseError(
+      lane ? w.laneAlias(lane.alias, lane.name) : w.invalidSyntax(line, idLink ? w.hint.ids : syntaxHint(line, w.hint)),
+      lineNumber, content.length - content.trimStart().length + 1, { line }
+    );
   }
 
   if (list) {
-    throw listError(w.listNotClosed, list.line, list.column);
+    throw parseError(w.listNotClosed, list.line, list.column);
   }
 
   // Validate at least one lane exists
   if (lanes.length === 0) {
-    throw new SwimlaneProcessingError({
-      type: "ParseError",
-      message: w.noLanes,
-      details: {},
-    });
+    // The one error without a place
+    throw new SwimlaneProcessingError({ type: "ParseError", message: w.noLanes, details: {} });
   }
+
+  if (idsLine && !names) return parseWithLocations(source, w, undefined, resolveIds(namedFirst, aloneFirst, w));
 
   // A bar shows no text and no emphasis (DD-078, DD-080), wherever its shape is written
   const bar = nodeRecords.find((r) => r.type === "parallel" && r.noted !== undefined);
   if (bar) {
     const { word, line, column } = bar.noted!;
-    throw new SwimlaneProcessingError({
-      type: "ParseError",
-      message: w.barText(`${bar.lane}: ${bar.label}`, word === "note"),
-      line,
-      column,
-      details: { node: bar.id },
-    });
+    throw parseError(w.barText(`${bar.lane}: ${bar.label}`, word === "note"), line, column, { node: bar.id });
   }
 
   if (!spans && spanWritten.size > 0) {
     // Every reference to a covered lane and the name is the step: read again with them known
-    return parseWithLocations(source, w, spanWritten);
+    return parseWithLocations(source, w, spanWritten, names);
   }
   const refused = nodeRecords.find((r) => r.lanes !== undefined && NO_SPAN.has(r.type));
   if (refused) {
     const at = spans!.get(spanKey(refused.lane, refused.label))!;
-    throw new SwimlaneProcessingError({
-      type: "ParseError",
-      message: w.spanShape(named(refused.lane, refused.label), refused.type),
-      line: at.line,
-      column: at.column,
-      details: { node: refused.id, shape: refused.type },
-    });
+    throw parseError(w.spanShape(named(refused.lane, refused.label), refused.type), at.line, at.column, { node: refused.id, shape: refused.type });
   }
 
   const nodes: Node[] = nodeRecords.map((r) => ({
@@ -1437,6 +1740,7 @@ function parseWithLocations(
     ...(r.phase === undefined ? {} : { phase: r.phase }),
     ...(r.notes === undefined ? {} : { notes: r.notes }),
     ...(r.marked ? { marked: true as const } : {}),
+    ...(idOfNode.has(r.id) ? { idNumber: idOfNode.get(r.id)!.number } : {}),
   }));
   const result: ParseResult = {
     lanes,
@@ -1450,14 +1754,17 @@ function parseWithLocations(
     ...(groups.length > 0 ? { groups } : {}),
     ...(title ? { title: title.text } : {}),
   };
+  const inOrder = <T extends { readonly line: number; readonly column: number }>(places: Iterable<T>): T[] => [...places].sort((a, b) => a.line - b.line || a.column - b.column);
+  const refs = inOrder(written.values());
   const locations: SourceLocations = {
     lanes: laneLocations,
     nodes: nodeRecords.map((r) => ({ id: r.id, line: r.line, column: r.column })),
     edges: edgeLocations,
-    mentions: [...mentions.values()].sort((a, b) => a.line - b.line || a.column - b.column),
+    mentions: inOrder(mentions.values()),
     phases: phaseLocations,
     groups: groupLocations,
     ...(title ? { title: { line: title.line, column: title.column } } : {}),
+    ...(idsLine ? { ids: idsLine, idMentions: refs.flatMap((r) => (r.nameless ? [{ id: r.id, idNumber: r.idNumber!, line: r.line, column: r.column, endColumn: r.endColumn }] : [])) } : {}),
   };
-  return { result, locations };
+  return { result, locations, broken, refs };
 }

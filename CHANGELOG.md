@@ -6,6 +6,174 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- A statement may go over several lines: a line that ends with an arrow goes on with the
+  next line, as if both were one (`S: Receive -->`, below it `W: Ship`). Only comments may
+  stand between the two. It was an error before, so no diagram changes its meaning. A
+  line that begins with an arrow stays an error, which now says to put the arrow at the
+  end of the line above. The VS Code extension completes the lanes and steps at the start
+  of such a line (DD-128).
+- Ids of steps, for a text that asks for them with a line `ids` before the first step:
+  `S@5: Receive` is the id and the name, and `@5` alone is the step anywhere else, so a new
+  name is written once and the step stays the same one. Numbers only; never drawn. Names
+  stay the usual way to write, and a text without the line means what it meant before.
+  `parse` gives the number (`Node.idNumber`), and `locate` the places of ids that stand
+  alone (`idMentions`) and of the line (`ids`) (DD-130).
+- `suiren ids` turns names into ids and back (`--add`, `--short`, `--long`, `--remove`; `--write`,
+  `--check`), also in every block of a Markdown file, and changes nothing but the references.
+  An error in one file writes none of the run, as with the other commands (DD-123);
+  `writeIds` does so in code (DD-130).
+- `suiren diff` takes steps with the same id for the same step: renamed or put into another
+  lane, a step is one change with both names, and its arrows are none. In the data such a
+  step has the aspect `name` with `oldName`, or `lanes` with one lane each; readers of the data
+  meet both only where both texts have ids. Texts without ids give what they gave before
+  (DD-130).
+- In a text with ids the check notes the steps that have none (`missing-id`, with a fix that
+  gives them the next free numbers) and a number on the `ids` line below the highest id in the
+  text (`low-ids-line`, with a fix that raises it) (DD-130). `suiren guide` has a part on ids.
+- The VS Code extension reads ids of steps: pointing at `@5` shows the step's name, lane, and
+  shape; typing `@` offers the ids with their names; Go to Definition leads from an id to the
+  name, and Find All References lists the ids too; the preview follows a line that has only
+  ids; ids and the `ids` line are colored (DD-130).
+- A suggestion for the order of the lanes: `suiren check --lane-swap` notes the one swap of
+  two neighbouring lanes that leaves the fewest crossings of arrows (`lane-swap`), with the
+  crossings and the lanes passed before and after, and a fix that exchanges the two lanes in
+  the text. In code, `checkDiagram(source, { laneSwap: true })` and `suggestLaneSwap()`. suiren
+  never reorders lanes by itself, and without the option the check finds what it found
+  (DD-132).
+- The check warns about the second line of a statement over several lines when it begins in
+  the first column (`unindented-line`): a line cut by accident after its arrow would take the
+  next statement for its own. A fix indents it by two blanks.
+- The check notes a comment after content that holds an arrow (`arrow-in-comment`): of
+  `A: Ticket # 42 --> B: Fix` only `Ticket` is drawn, and nothing told why. The note says
+  what is not read and how `#` stays in a name (`#42`), with a fix where that gives the
+  statement back. A line that is a comment from its start is never noted (DD-084).
+- A page that sets suiren beside the swimlanes of Mermaid 13.0.0: one flow in both, what each
+  has, when to take which, and how to repeat it ([docs/COMPARISON.md](docs/COMPARISON.md)).
+- For readers of Japanese: the README in Japanese ([README.ja.md](README.ja.md)) and a first
+  page with the basics of the notation ([docs/ja/GETTING-STARTED.md](docs/ja/GETTING-STARTED.md)).
+  The English documents stay the reference.
+  Nothing in the tool changes.
+
+### Changed
+
+- The guide states in one table where a swimlane block in Markdown is drawn, left alone, or
+  refused, and what to rely on in the output. Nothing in the tool changes.
+- Flows that share no arrow are no longer woven into each other in a lane: where their steps
+  would stand in turn, the flows are drawn one below the other, within each phase: the one
+  that begins higher first, and of two that begin on the same row the one written first. Such
+  a drawing can get taller; a step without arrows no longer stands between two steps of a
+  flow. Diagrams that are one connected flow, and flows that share no lane, are drawn as
+  before (DD-133).
+- Lines stand even about the boundary between two lanes: a line that stays in its lane
+  runs next to the boundary instead of beside the boxes, and lines that join two lanes
+  stand half on each side of it, where that adds no crossing. Labels move with their line. No
+  drawing changes its size or its boxes, and it takes hardly any time (DD-129, DD-136).
+- The `overview` mode is never larger in area than `document`: where its own layout came
+  out larger, as on some small diagrams, it draws the layout of `document`. With a
+  `maxWidth` it makes both, so it takes up to twice as long, and a drawing that fits the
+  width comes first (DD-126).
+- `checkFixes()` gives fixes only for a finding that the check of the same source gives (its
+  kind, its place and its steps): for a finding without a line, or one of an earlier text, it
+  returns no fix, where it returned one for some kinds before. One call takes one check of the
+  source longer; `check --json` is as fast as before.
+- The note `repeated-answer` gives its reason in other words: an answer leads one way, so "a
+  reader cannot tell these apart". It named the scenarios and the rules, which leave (DD-135).
+
+### Removed
+
+- The policy checks: the command `suiren policy`, the exports `checkPolicy`, `policyText`,
+  `readPolicy`, and `PolicyError` with their types, and the two sample rule files
+  (`examples/ai/*.policy.json`). suiren turns a text into a drawing and checks that text; rules
+  about a process, held against every way through it, are a different job with no known user.
+  The notation and every drawing stay as they are (DD-135).
+- The scenarios: the command `suiren scenarios` with its flag `--cover`, the exports
+  `listScenarios` and `scenarioText` with their types, and **Suiren: Show Scenarios** in the VS
+  Code extension. Which courses of events a process has is a question about the process, not
+  about its text or its drawing. Every other command stays as it is (DD-135).
+- Eleven inner helpers are no longer exported; no document described them (DD-134). What to
+  write instead:
+  - `getTextWidth`, `getTextUnits`, `getTextEm`, `isFullWidth` (and the type
+    `TextMeasureOptions`): a width of a text to plan with takes a few lines. Multiply it by the
+    font size for pixels; for `getTextUnits` count 2 and 1 instead of 1 and 0.6. The layout
+    itself measures as before.
+
+    ```js
+    const FULL = /[\u1100-\u115f\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe10-\ufe1f\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{2ffff}]/u;
+    const widthInEm = (text) => [...text].reduce((sum, c) => sum + (FULL.test(c) ? 1 : 0.6), 0);
+    ```
+
+  - `wrapText`: the lines of a name in a drawing are in the result of `layout` (`lines` of each
+    node that wraps); `wrapWidth` sets their width.
+  - `escapeXml`: ``text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)``
+  - `rowStarts`, `increasingAnchors`, `lineMap`, `positionOfLine`, `lineOfPosition`:
+    `lineAnchors` stays, and gives the line of each step and the top of its row in the drawing
+    (`rowTop`); an editor's preview goes from line to place between two of them. The types
+    `Extent`, `LinePoint`, and `LineMap`, which only these used, go with them.
+- The classic look: the flag `--classic` and the palettes `CLASSIC_COLORS` and
+  `CLASSIC_DARK_COLORS` (lane bands, yellow decisions, green start and end). The options
+  `colors` and `darkColors` give the same drawing; the command line has no flag instead
+  (DD-134). In code:
+
+  ```js
+  render(source, {
+    theme: "auto",
+    colors: {
+      laneAltFill: "#f6f8fa", headerFill: "#eff2f5", decisionFill: "#fff8c5", terminalFill: "#dafbe1",
+      terminalText: "#1f2328", nodeStroke: "#59636e", shadow: "none",
+    },
+    darkColors: {
+      laneAltFill: "#151b23", headerFill: "#212830", nodeFill: "#1b222c", decisionFill: "#2e2715",
+      terminalFill: "#13291f", terminalText: "#f0f6fc", nodeStroke: "#9198a1", shadow: "none",
+    },
+  });
+  ```
+
+### Fixed
+
+- `suiren diff` and `diffDiagrams()` no longer call a step across lanes changed when only the
+  definitions of its lanes stand in another order (`lanes: S+L → L+S`): it lies across the
+  same lanes (DD-104).
+- The drawing of a difference (`suiren diff`, `renderDiff()`) shows a removed step across
+  lanes as one box also where the new version defines its lanes in another order. It was cut
+  into one box for each lane, which could lie on a step that stays (DD-104, DD-124).
+- Of two repeated answers of one decision whose second arrows stand on the same line, each gets
+  its own fixes from `checkFixes()`, `suiren check --json`, and the quick fixes of VS Code. The
+  second got those of the first, which left it as it was (DD-109).
+- The findings of `checkDiagram()` of the kind `unlabeled-branch` no longer hold a field `arrow`
+  that neither the types nor the documents named. No output of the tool showed it;
+  `suiren check --json` is as it was (DD-083).
+- The map between the lines of a source and its drawing, which the previews follow, leaves out
+  a step whose place is no finite number. One such step could take the places of all others
+  out of the map.
+- YAML front matter of a Markdown document (from a first line `---` to the next line `---` or
+  `...`) is left alone. `suiren markdown` drew a block that stood in it and wrote the image
+  link into the front matter; `renderMarkdown()`, `findSwimlaneBlocks()`, `suiren check`, and
+  the plugins read it as a block too. A document that opens with a rule `---` and has another
+  such line later is read as having front matter, so blocks between the two are left (DD-107).
+- `suiren markdown` refuses two blocks of a document whose names differ only in the case of
+  their letters (`A` and `a`), and says why. On macOS and Windows both images were usually one
+  file, so one diagram silently took the place of the other (DD-107).
+- `suiren markdown` refuses the same between two documents that write their images to one
+  folder, and names both places and both images (DD-107).
+- `suiren check` tells the blocks of a Markdown file that `suiren markdown` refuses: two blocks
+  whose images would be one file, and a block without a closing fence. They passed the check
+  and stopped the next run of `suiren markdown`; now they are errors, and the check exits with
+  1 (DD-107).
+- In a page, the source below the error of a broken block stays one code block where a tab
+  stands before its fence. `renderMarkdown()` cut backticks off the fence, so the source became
+  running text (DD-107).
+- In a page every diagram has ids of its own. Two blocks of one name, or an unnamed block
+  beside one named like its number (`diagram-1`), had the same ids, so links and labels of the
+  second led to the first. A later block of a name gets `NAME-2`, `NAME-3`, ... in its ids,
+  from `renderMarkdown()` and both plugins (DD-107).
+- The alt text of an image link shows the title as it is written: `a *b* c` lost its
+  asterisks. A link whose title has such marks is written anew once, so run `suiren markdown`
+  after the update; until then `suiren markdown --check` calls that link out of date (DD-107).
+
 ## [0.2.2] - 2026-12-26
 
 ### Fixed
@@ -79,7 +247,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.0
 [0.2.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.2
 [0.2.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.1
 [0.2.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.0

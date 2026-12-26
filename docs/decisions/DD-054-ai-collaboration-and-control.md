@@ -1,7 +1,7 @@
 # DD-054: Suiren for Development with AI and for Controlling AI
 
 **Status**: A1, A2, A4, A5, B2, and A3's `suiren check --json` built (DD-065, DD-069,
-DD-082 to DD-090, DD-092, DD-093); A3's `suiren describe` was not.
+DD-082 to DD-090, DD-092, DD-093); A3's `suiren describe` was not. B2 and A4 were removed again (DD-135).
 The rest decided by [DD-096](DD-096-what-suiren-covers-and-what-it-leaves.md): B4 is out
 of scope, B5 is a section of the cookbook, and A6 stays open until there is a need for
 it.

@@ -1,6 +1,9 @@
 # DD-049: Modes for Where a Diagram Is Read (Screen Layout)
 
 **Status**: Current. The whole proposal was chosen; implemented as described below.
+The flag `--classic` in its table is gone (DD-134).
+[DD-126](DD-126-overview-never-larger-than-document.md) adds a promise on size: `overview`
+is never larger in area than `document`.
 The note of 2026-12-25 at the end changes where a tag goes when every place at its stub
 is taken, and joins such a tag to its stub.
 
@@ -101,7 +104,7 @@ never on screen at the same time.
   the mode (option, then file, then `document`), and fills in the mode's defaults under
   the explicit options: `screen` sets `staircase`, `evenRows`, `rowHeight: 70`, and with
   vertical lanes `maxWidth: 1240`; `overview` sets `packedGroups: "side"` and
-  `wrapWidth: 120`. An unknown mode is a `RangeError`. The CLI takes `--mode` and
+  `wrapWidth: 120`, or draws the layout of `document` where that is smaller (DD-126). An unknown mode is a `RangeError`. The CLI takes `--mode` and
   `--even-rows`.
 - The `document` mode returns exactly today's layout; other modes record `mode` in the
   layout result, and the SVG root carries `data-mode`.
@@ -182,3 +185,9 @@ And the links, both orientations together:
   changed, in nothing but tags, and each had a tag that covered something. Seven tags that
   had a free place moved too, because a tag chosen before them now stands elsewhere.
 - A tag wider than the whole drawing sticks out at its right, as before.
+- An example of a tag that read as part of the step beside it: in `moving-in.swim`,
+  "→ 不足書類を用意 (不備)" under the document 資格確認書, 43 px from the decision's stub.
+- The links take room: in the drive unit 319 of the 694 tags lie on a line, a label, or
+  another tag; with the grid alone, without links, it was 229.
+- The whole command takes 5.6 s there instead of the 5.1 s of 0.2.1; the other samples show
+  no difference. An index of the boxes would take it back (an open task).

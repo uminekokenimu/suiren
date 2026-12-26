@@ -1,5 +1,8 @@
 # DD-026: Ink Style — Meaning Without Color
 
+**Status**: Current, except that `CLASSIC_COLORS` and `CLASSIC_DARK_COLORS` were removed: the
+options `colors` and `darkColors` give the earlier look (DD-134).
+
 **Decision**: The default look is "ink on paper" and carries no meaning in hue:
 - Start and end nodes are solid ink pills with paper-colored text; the end node has a paper ring inside (like a target). They are the only filled shapes, so the ends of a flow stand out in grayscale.
 - Outlined nodes (steps, decisions, subprocesses, data stores, documents) have a dark outline and a flat hard shadow offset 3 px down and right (`shadow` color; `"none"` turns it off). Decisions are told apart by their diamond shape alone, no longer by a yellow fill.

@@ -266,3 +266,13 @@ reading of the result.
     chains, and none new) a block is drawn that markdown-it does not have, or its drawing
     or image stands in another container. They mix marks, tabs, HTML left open, tables,
     and definitions; their causes were not traced one by one. Seeds 1 to 30,000 have none.
+26. **Front matter is no Markdown**: where the first line is `---` and a later line is
+    `---` or `...` (at column 1, only blanks behind it), the lines up to that one are read
+    as blank, so no block in them is drawn, told, or numbered. A document that opens with a
+    rule and has a second one is taken for one with front matter, as the common tools take
+    it. The plugins see what their host found, and leave a block whose line lies in the
+    front matter where they know the document's text.
+27. **Names that differ only in case are one image**: items 10 and 12 compare the names
+    without case, since a file system may keep one file for `A.svg` and `a.svg`; folder
+    names are compared as written. `suiren check` tells the blocks that the sync refuses
+    whatever their diagrams say (a twin, no closing fence), with the sync's own messages.
