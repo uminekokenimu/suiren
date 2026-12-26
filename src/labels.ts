@@ -38,6 +38,10 @@ const LABEL_ON_LINE_PENALTY = 1;
 
 /** Gap between a label and its own line when beside it, and to the ends of the stretch it sits on */
 const GAP = 4;
+/** Bare line before a label and after it, where placement makes the room (DD-063): together 20 px, enough to see that there is a line */
+const BARE_LINE = 10;
+/** Length of an arrowhead, which hides the line under it */
+const HEAD_LENGTH = 10;
 /** How far around its line a label that fits nowhere on or beside it looks for a free spot */
 const LABEL_SEARCH_RADIUS = 160;
 /** A free spot this near to the line is better than lying across another arrow */
@@ -152,6 +156,19 @@ export function labelSize(label: string, m: LabelMetrics): { width: number; heig
  */
 export function labelRun(extent: number): number {
   return extent + 2 * GAP + 8;
+}
+
+/**
+ * Straight line that placement leaves for a label between two steps
+ * (DD-063): its own extent, bare line before it and after it, and the
+ * arrowhead. That is more than {@link labelRun}, the least on which a label
+ * is put at all: there it may hide the line it stands on.
+ *
+ * @param extent - The label's size along the line
+ * @returns Length in px
+ */
+export function labelRoom(extent: number): number {
+  return extent + 2 * BARE_LINE + HEAD_LENGTH;
 }
 
 /** A place a label could go. */

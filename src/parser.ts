@@ -1370,7 +1370,9 @@ function parseWithLocations(
         const chain = parseChain(brace ? text.slice(0, found!.index) : text, from, index + 1, laneAliases, refs.at(-1)?.lane ?? null, w, ids, refs.length === 0 && arrows.length === 0 ? missingFirst : undefined);
         refs.push(...chain.refs);
         arrows.push(...chain.arrows);
-        if (chain.ending && !brace) {
+        // "--> --> {": no step between the last arrow and the one into the list
+        if (chain.ending && brace) throw parseError(w.missingNode, index + 1, from + found!.index! + 1, { text: "" });
+        if (chain.ending) {
           const next = nextLine(index, chain.ending, lists);
           broken.push({ line: index + 1, start: chain.ending.start, end: chain.ending.end, label: chain.arrows.at(-1)!.label, next: next + 1 });
           index = next;

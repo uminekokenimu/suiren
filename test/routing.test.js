@@ -734,13 +734,14 @@ describe("straight lines first, and arrows of one step that do not cross (DD-074
   it("mends a route that crosses an arrow twice or runs close against one (DD-095)", async () => {
     // Diagrams with many pairs of arrows that cross twice before DD-095: 112 such
     // pairs, 32 close runs in opposite directions, and one step aside in all
-    // (27 close runs until one of them, in the overview mode, took document mode's layout, DD-126)
+    // (27 close runs until one of them, in the overview mode, took document mode's layout, DD-126;
+    // 16 pairs until the room for a label changed the rows of seed 282, which has three since, DD-063)
     const total = { doubleCrossings: 0, opposite: 0, stepsAside: 0 };
     for (const seed of [24, 33, 43, 88, 123, 189, 197, 210, 282, 287]) {
       const counts = await measured(seed);
       for (const k of Object.keys(total)) total[k] += counts[k];
     }
-    assert.deepStrictEqual(total, { doubleCrossings: 16, opposite: 26, stepsAside: 1 });
+    assert.deepStrictEqual(total, { doubleCrossings: 19, opposite: 26, stepsAside: 1 });
   });
 
   it("routes again without mending where mended routes left a later arrow no way but over another (DD-095)", () => {

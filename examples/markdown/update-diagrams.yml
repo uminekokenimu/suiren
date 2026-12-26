@@ -21,7 +21,7 @@ jobs:
       # A released version, by the address of its file: this job may write to your
       # repository, so what it runs changes only when you change the version here
       - name: Render diagrams
-        run: npx --yes https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz markdown README.md docs/*.md
+        run: npx --yes https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz markdown README.md docs/*.md
       - name: Commit updated diagrams
         run: |
           git config user.name "github-actions[bot]"

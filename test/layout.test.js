@@ -855,12 +855,32 @@ describe("attached records (DD-048)", () => {
       assert.ok(edge.labelBox.x >= from.x + from.width / 2 && edge.labelBox.x + edge.labelBox.width <= to.x - to.width / 2, `${a}: ${JSON.stringify(edge.labelBox)}`);
       assert.deepStrictEqual(checkLayout(r), []);
     }
-    // No more room than the label needs: the lanes are as wide as without the label, but for what it lacks
+    // No more room than the label needs, 30 px beside its own width (DD-063): the lanes are as wide as without the label, but for what it lacks
     const plain = layout(parse(`S = Sales\nA = Accounting\nS: Ask --> A: Check\n${record}`));
     const labeled = layout(parse(`S = Sales\nA = Accounting\nS: Ask --${label}--> A: Check\n${record}`));
     const gap = (r) => nodeOf(r, "A:Check").x - nodeOf(r, "A:Check").width / 2 - (nodeOf(r, "S:Ask").x + nodeOf(r, "S:Ask").width / 2);
     const needed = labeled.edges.find((e) => e.target === "A:Check").labelBox.width;
-    assert.ok(gap(plain) < needed && gap(labeled) >= needed && gap(labeled) <= needed + 16, `${gap(plain)} ${gap(labeled)} ${needed}`);
+    assert.ok(gap(plain) < needed && gap(labeled) >= needed && gap(labeled) <= needed + 30, `${gap(plain)} ${gap(labeled)} ${needed}`);
+  });
+
+  it("leaves line in sight before and after the label of a straight arrow (DD-063)", () => {
+    for (const label of ["yes", "差戻し", "a label that is rather long for the gap", "（担当者の確認が必要）"]) {
+      for (const orientation of ["vertical", "horizontal"]) {
+        for (const second of ["A: t", "B: t"]) {
+          const { result: r, effort } = layoutWithEffort(parse(`A = a\nB = b\nA: r --> A: s --${label}--> ${second}`), { orientation });
+          const name = `${label} ${orientation} ${second}`;
+          assert.strictEqual(effort.passes, 1, name);
+          const { from, to, waypoints, labelBox } = r.edges[1];
+          assert.ok(waypoints.length === 0 && (from.x === to.x || from.y === to.y), `${name}: ${JSON.stringify([from, waypoints, to])}`);
+          const [axis, size, across, thick] = from.y === to.y ? ["x", "width", "y", "height"] : ["y", "height", "x", "width"];
+          const [start, end] = [from[axis], to[axis]].sort((p, q) => p - q);
+          assert.ok(labelBox[across] < from[across] && labelBox[across] + labelBox[thick] > from[across], `${name}: beside its line`);
+          const [before, after] = [labelBox[axis] - start, end - labelBox[axis] - labelBox[size]];
+          // The label is on the line, 10 px of it are bare on both sides, and the head has its own 10
+          assert.ok(before >= 10 && after >= 10 && before + after >= 30, `${name}: ${before} ${after}`);
+        }
+      }
+    }
   });
 
   it("leaves the grids of a lane where they are when a step of the lane has a record (DD-038, DD-074)", () => {
@@ -1206,13 +1226,13 @@ describe("phases (DD-075)", () => {
     const plain = along("A = a\nA: s --> A: t");
     const phased = along("A = a\nphase One\nA: s\nphase Two\nA: s --> A: t");
     assert.strictEqual(phased, plain + 24);
-    // A label that needs 14 px more than two steps have between them finds them in the 24 px
-    assert.strictEqual(along("A = a\nA: s --a label--> A: t"), plain + 14);
-    assert.strictEqual(along("A = a\nphase One\nA: s\nphase Two\nA: s --a label--> A: t"), phased);
-    // and one that needs 54 px gets 30 more
-    assert.strictEqual(along("A = a\nphase One\nA: s\nphase Two\nA: s --a longer label--> A: t"), plain + 54);
+    // A label that needs 18 px more than two steps have between them finds them in the 24 px
+    assert.strictEqual(along("A = a\nA: s --a tag--> A: t"), plain + 18);
+    assert.strictEqual(along("A = a\nphase One\nA: s\nphase Two\nA: s --a tag--> A: t"), phased);
+    // and one that needs 68 px gets 44 more
+    assert.strictEqual(along("A = a\nphase One\nA: s\nphase Two\nA: s --a longer label--> A: t"), plain + 68);
     // The room below the second of the two steps is not between them
-    assert.strictEqual(along("A = a\nphase One\nA: s\nphase Two\nA: s --a longer label--> A: t\nphase Three\nA: t --> A: u"), plain + 54);
+    assert.strictEqual(along("A = a\nphase One\nA: s\nphase Two\nA: s --a longer label--> A: t\nphase Three\nA: t --> A: u"), plain + 68);
   });
 
   it("fits a width by wrapping the names of the phases narrower too", () => {

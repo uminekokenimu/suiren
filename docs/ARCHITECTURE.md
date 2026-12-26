@@ -173,7 +173,8 @@ that list (DD-071).
    its line (`laneExtents`), and the line of a lane with records is not in its middle
    (DD-074). Where a labeled arrow runs
    straight between two steps with nothing between them, the gap below the upper one, or
-   the two lanes, grow as far as the label needs (DD-063). Below the last row of a phase
+   the two lanes, grow as far as the label needs with 20 px of its line in sight
+   (DD-063). Below the last row of a phase
    there are 24 px more (`PHASE_GAP`), with the line between the two bands in their
    middle, and the routing tracks of that corridor keep a track's distance from the line
    (`corridorTracks`). A band is at least as long as its title needs, and the titles

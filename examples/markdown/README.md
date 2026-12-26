@@ -56,7 +56,7 @@ H: <Known issue?> --no--> E: Investigate --> E: Fix --> U: ((Fixed))
 Run it locally:
 
 ```sh
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz markdown README.md docs/*.md
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz markdown README.md docs/*.md
 ```
 
 or let CI check that nobody forgot (`--check` writes nothing and fails when a diagram is

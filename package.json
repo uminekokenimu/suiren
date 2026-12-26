@@ -1,6 +1,6 @@
 {
   "name": "suiren",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Text-based DSL to SVG swimlane diagram generator",
   "type": "module",
   "main": "dist/index.js",

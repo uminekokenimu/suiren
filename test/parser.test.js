@@ -581,6 +581,23 @@ S: Order --> X: Receive
       }
     });
 
+    it("reports two arrows in a row before a list as it does without the list", () => {
+      const head = "S = S\nT = T\n";
+      const list = " {\n  T: A\n  T: B\n}\n";
+      const cases = [
+        ["S: X --> --> T: A\n", "3:10"],
+        ["S: X -->\n", "3:6", /the text ends here/],
+        [`S: X --> -->${list}`, "3:10"],
+        [`S: X ..> ==>${list}`, "3:10"],
+        [`S: X --- ---${list}`, "3:10"],
+        [`S: X --> --yes-->${list}`, "3:10"],
+        [`S: X -->\nT: Y --> -->${list}`, "4:10"],
+      ];
+      for (const [source, place, message = /Missing node before or after an arrow/] of cases) {
+        assert.throws(() => parse(head + source), (e) => message.test(e.message) && (`${e.line}:${e.column}` === place || assert.fail(`${source}: ${e.line}:${e.column}`)), source);
+      }
+    });
+
     it("keeps names that only contain braces", () => {
       const r = parse("A = L\nA: config {x} --> A: {draft}");
       assert.deepStrictEqual(r.nodes.map((n) => n.label), ["config {x}", "{draft}"]);

@@ -39,15 +39,15 @@ Mermaid でもスイムレーン図を描けます。[同じ流れを両方で�
 
 ```sh
 # writes flow.svg next to it
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz flow.swim
 ```
 
-`flow.swim` と同じ場所に `flow.svg` ができます。使われるのは、ビルド済みの[リリース](https://github.com/uminekokenimu/suiren/releases) (英語)です。`npx github:uminekokenimu/suiren#v0.3.0 flow.swim` と書くと、同じ版をソースから動かします。こちらはダウンロードが大きく、最初に手元でビルドします。`#v0.3.0` を付けないと、最新の `main` になります。
+`flow.swim` と同じ場所に `flow.svg` ができます。使われるのは、ビルド済みの[リリース](https://github.com/uminekokenimu/suiren/releases) (英語)です。`npx github:uminekokenimu/suiren#v0.3.1 flow.swim` と書くと、同じ版をソースから動かします。こちらはダウンロードが大きく、最初に手元でビルドします。`#v0.3.1` を付けないと、最新の `main` になります。
 
 **コマンド `suiren` を入れる**（同じファイルから、1 回だけ）:
 
 ```sh
-npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz
+npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz
 suiren flow.swim --watch    # again whenever the file changes
 suiren check flow.swim      # likely mistakes that still draw
 suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture

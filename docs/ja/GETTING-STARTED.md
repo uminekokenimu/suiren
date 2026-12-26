@@ -9,7 +9,7 @@ suiren は、テキストからスイムレーン図を描くツールです。�
 インストールせずに試すなら、ブラウザーで[プレイグラウンド](https://uminekokenimu.github.io/suiren/) (英語)を開きます。書いた内容はどこにも送信されません。手元で描くには Node.js 22 以降を用意し、コマンドを入れます。
 
 ```sh
-npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.0/suiren-0.3.0.tgz
+npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz
 ```
 
 次のテキストを `flow.swim` という名前で、文字コード UTF-8 で保存します。
