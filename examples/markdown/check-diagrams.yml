@@ -1,0 +1,27 @@
+# Example GitHub Actions workflow (copy to .github/workflows/ in your repository):
+# checks the diagrams of every pull request, and only reads. To fail on notes too,
+# write "check --strict"; after "--check" write the options that you draw your
+# pictures with, such as "--dir img" or "--theme dark".
+name: Swimlane diagram checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install suiren
+        run: npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz
+      - name: Look for likely mistakes
+        run: git ls-files -z -- '*.swim' '*.md' | xargs -0 -r suiren check
+      - name: Check that the pictures are up to date
+        run: git ls-files -z -- '*.md' | xargs -0 -r suiren markdown --check

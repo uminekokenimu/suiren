@@ -746,10 +746,11 @@ describe("straight lines first, and arrows of one step that do not cross (DD-074
   it("mends a route that crosses an arrow twice or runs close against one (DD-095)", async () => {
     // Diagrams with many pairs of arrows that cross twice before DD-095: 112 such
     // pairs, 32 close runs in opposite directions, and one step aside in all
-    // (seed 282 has three of the pairs, with the rows that the room for a label gives it, DD-146)
+    // (seed 282 has six of the pairs: its first drawing is kept, since its long label has a
+    // clear place on two lines, DD-156; a drawing made again with more room would have three)
     await noWorse(["doubleCrossings", "opposite", "stepsAside"], {
       24: [5, 7, 1], 33: [3, 3, 0], 43: [2, 0, 0], 88: [3, 3, 0], 123: [1, 1, 0],
-      189: [1, 1, 0], 197: [0, 0, 0], 210: [1, 1, 0], 282: [3, 0, 0], 287: [0, 10, 0],
+      189: [1, 1, 0], 197: [0, 0, 0], 210: [1, 1, 0], 282: [6, 0, 0], 287: [0, 10, 0],
     });
   });
 

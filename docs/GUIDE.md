@@ -39,7 +39,7 @@ its commit at the bottom; it is `examples/browser-example.html`, which a local w
 server (`npx serve .`) also shows with the library built in the working tree (DD-122).
 
 ```sh
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz flow.swim
 ```
 
 This writes `flow.svg` next to the file. The address is the package file of a release: it
@@ -47,14 +47,14 @@ is already built, so nothing is built on your machine. The package is not on npm
 project, install the same file, and `npx suiren` runs it:
 
 ```sh
-npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz
+npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz
 ```
 
 `npm install --global` and the same address put the command `suiren` on your path.
 
 The second way takes the source from GitHub and builds it on your machine, a larger
-download: `npx github:uminekokenimu/suiren#v0.3.2 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.3.2`. Without the tag that is the
+download: `npx github:uminekokenimu/suiren#v0.4.0 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.4.0`. Without the tag that is the
 latest `main`, which may change any day.
 
 In this guide `suiren` stands for whichever you use:
@@ -590,9 +590,11 @@ block with a tab after a `>` that does not open its line (readers count its colu
 differently), or one right after a link reference definition and a line of HTML (some
 readers have it inside the HTML; a blank line before it helps), are errors with their places, in the command, the check, and the editor;
 they are never skipped. So is a block where a tab, or 4 spaces or more before a mark such as `>`, leaves it unsure which
-lines or which text are the block's; the error names the line where that stands. The spaces are counted from the start of
-the line, so a block in a quote inside a list item whose text begins 4 columns in or more (after `10.`, or in a list inside
-a list) is not read: take the block out of the quote there. A tab elsewhere in a line of a block is
+lines or which text are the block's; the error names the line where that stands. In a list item the spaces are counted
+from the item's text, so a block in a quote inside an item whose text begins 4 columns in or more (after `10.`, or in a
+list inside a list) is read. A line right below a list item's text that is less deep than that text, and that begins
+a quote, a fence, a heading, a rule, or HTML behind 4 spaces or more, is such a line too: markdown-it ends the item
+there and CommonMark reads the line as the item's text, so a block below it is not read. A tab elsewhere in a line of a block is
 the diagram's text, as in a `.swim` file. Two blocks of one name, which would write one image, are refused
 as well, also where the names differ only in case (`A` and `a`), in one document or in two whose images would be one file (two of one folder,
 or `x/a.md y/a.md --dir ../img`), also under `--watch`: the command names both places and
@@ -619,7 +621,12 @@ suiren markdown --check README.md docs/*.md  # in CI: fail if out of date
 
 This repository's own README and [cookbook](COOKBOOK.md) are written that way;
 [examples/markdown/README.md](../examples/markdown/README.md) has a GitHub Actions
-workflow that commits updated diagrams on every push.
+workflow that commits updated diagrams on every push. Checks in pull requests are a
+workflow of a few lines too, and it needs only the right to read: copy
+[check-diagrams.yml](../examples/markdown/check-diagrams.yml), which fails on likely
+mistakes and on pictures out of date. GitHub itself compares the two versions of a
+changed image, SVG files included, so a team that commits its pictures sees the old and
+the new one in the pull request.
 
 Links between diagrams (`link` lines) cannot be clicked where GitHub shows the SVG as
 an image: add text links to the related diagrams next to it.

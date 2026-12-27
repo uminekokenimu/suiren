@@ -17,7 +17,7 @@ import type { Hint, Labels, LayoutOptions, Lines, Measured, Placed, Request, Who
 import { ask } from "./asking.js";
 import { PLAIN_SUMS, better, plainSums } from "./evaluation.js";
 import { isWorkLimitError, linesMissing, route, workLimitError } from "./routing.js";
-import { even, label } from "./labelling.js";
+import { even, label, labelOnOneLine } from "./labelling.js";
 import { keepPlans, place, roomier } from "./placement.js";
 import type { KeptPlans } from "./placement.js";
 import { finish, leastArea, withMarks, withTitle } from "./finishing.js";
@@ -88,11 +88,14 @@ const NEEDED = { place, ask, route, label, even, finish, withTitle, withMarks, l
 /** What tells which room a drawing lacks, and gives it (DD-154) */
 const FORESIGHT = { linesMissing, roomier };
 
+/** What tells how the labels of a round would do with one line each (DD-156) */
+const SECOND_LOOK = { labelOnOneLine };
+
 /** The parts of the tool */
-const PARTS = { ...NEEDED, ...FORESIGHT };
+const PARTS = { ...NEEDED, ...FORESIGHT, ...SECOND_LOOK };
 
 /** The parts that a layout is made with. They take and give plain data, so a test can put others in their place. */
-export interface Parts extends Readonly<typeof NEEDED>, Readonly<Partial<typeof FORESIGHT>> {
+export interface Parts extends Readonly<typeof NEEDED>, Readonly<Partial<typeof FORESIGHT>>, Readonly<Partial<typeof SECOND_LOOK>> {
   /**
    * The door for a full evaluation, which looks at the lines too. The tool has
    * none: a round is measured by the plain sums, since the orders read no
@@ -368,20 +371,46 @@ const penalty = ({ drawn }: Round): number => drawn?.labels.penalty ?? 0;
  * are passed over as long as a later one comes out clean, and where none
  * does, room is added in the one direction that lacks it. Every drawing that
  * the rounds one by one give without a conflict stays the same.
+ *
+ * Where the second lines of long labels cost a label its place in the first
+ * round, the diagram is drawn with one line for every label instead
+ * ({@link firstOnOneLine}), its rounds as they always were (DD-156).
+ *
+ * @param begun - The first round, where it is made already
  */
-function bestOfRounds(run: Run, settings: LayoutOptions, hints: readonly Hint[]): Round {
+function bestOfRounds(run: Run, settings: LayoutOptions, hints: readonly Hint[], begun?: Round): Round {
   const { orders, effort } = run;
-  const done = new Map<number, Round>();
+  const done = new Map<number, Round>(begun ? [[0, begun]] : []);
   const round = (times: number): Round => {
     const made = done.get(times) ?? oneRound(run, settings, times === 0 ? hints : [...hints, { ask: "room", times }]);
     done.set(times, made);
     return made;
   };
-  /** The best round made so far; of two as good, the one with less room */
-  const bestMade = (): Round => [...done].sort(([a], [b]) => a - b).map(([, made]) => made).reduce((best, wider) => (prefers(wider, best, orders.room) ? wider : best));
+  const measured = new Map<Round, Measured>();
+  /** The sums of a round with one line for every long label (DD-156): the rounds with more room are tried and chosen by these */
+  const onOneLine = (made: Round): Measured => {
+    const sums = measured.get(made) ?? withOneLine(run, made);
+    measured.set(made, sums);
+    return sums;
+  };
+  const betterOnOneLine = (a: Round, b: Round): boolean => better(onOneLine(a), onOneLine(b), orders.room).verdict === "better";
+  /**
+   * The best round made so far; of two as good, the one with less room. It
+   * is chosen as if every long label had one line, and then the first round is
+   * taken that is as good with two lines as the chosen one is with one: two
+   * lines may save rounds, and buy none that one line would not be given
+   */
+  const bestMade = (): Round => {
+    const rounds = [...done].sort(([a], [b]) => a - b).map(([, made]) => made);
+    const chosen = rounds.reduce((best, wider) => (betterOnOneLine(wider, best) ? wider : best));
+    const sooner = rounds.slice(0, rounds.indexOf(chosen)).find((made) => better(onOneLine(chosen), made.measures, orders.room).verdict !== "better");
+    return sooner ?? chosen;
+  };
   const first = round(0);
   let aimed: Round | null = null;
   try {
+    const plain = firstOnOneLine(run, first, settings, hints);
+    if (plain) return bestOfRounds(run, settings, [...hints, ONE_LINE], plain);
     const passed = conflicts(first) > 0 ? roundsInVain(run, first, settings, hints) : 0;
     if (passed >= MIN_ROUNDS_PASSED_OVER) {
       let times = passed + 1;
@@ -391,12 +420,14 @@ function bestOfRounds(run: Run, settings: LayoutOptions, hints: readonly Hint[])
       if (aimed && conflicts(aimed) === 0) return aimed;
     }
     let best = first;
-    for (let times = 1; times < (conflicts(best) > 0 ? MAX_CONFLICT_ATTEMPTS : MAX_ROUTING_ATTEMPTS) && (conflicts(best) > 0 || penalty(best) > 0); times++) {
+    // A first round without a fault is the drawing, whatever one line would report of it
+    const faulty = conflicts(first) > 0 || penalty(first) > 0;
+    for (let times = 1; faulty && times < (conflicts(best) > 0 ? MAX_CONFLICT_ATTEMPTS : MAX_ROUTING_ATTEMPTS) && (conflicts(best) > 0 || (onOneLine(best).whole.labelPenalty ?? 0) > 0); times++) {
       // For a label, more room is tried only while the drawing has cost little (DD-066)
       if (conflicts(best) === 0 && effort.work >= effort.labelRetryWork) break;
       const wider = round(times);
       // Keep the best attempt; more room may only help after a few steps
-      if (prefers(wider, best, orders.room)) best = wider;
+      if (betterOnOneLine(wider, best)) best = wider;
     }
     if (conflicts(best) > 0) aimed ??= roomWhereMissing(run, first, settings, hints);
   } catch (e) {
@@ -405,6 +436,44 @@ function bestOfRounds(run: Run, settings: LayoutOptions, hints: readonly Hint[])
   }
   const best = bestMade();
   return aimed && prefers(aimed, best, orders.sound) ? aimed : best;
+}
+
+/** The hint for one line for every label */
+const ONE_LINE: Hint = { ask: "oneLine" };
+
+/**
+ * The first round of a drawing again with one line for every label, where
+ * that is the round to go on from (DD-156). Two lines are there to save
+ * room: where the first round leaves a label without a clear place and the
+ * same round with one line for every label reports less, the second lines
+ * have cost a place, and the rounds with more room would pay for them.
+ *
+ * It is asked once, of a first round without a conflict, and like every
+ * other pass for the sake of a label only while the drawing has cost little
+ * (DD-066). Parts without the second look at labels write them one way. A
+ * drawing that is made narrower to fit a width keeps its second lines: one
+ * line for every label moves lanes apart, and this rule does not read the
+ * width.
+ *
+ * @returns That round, or null where the drawing goes on as it is
+ */
+function firstOnOneLine(run: Run, first: Round, settings: LayoutOptions, hints: readonly Hint[]): Round | null {
+  const { content, parts, orders, effort, kept } = run;
+  if (!parts.labelOnOneLine || hints.some((hint) => hint.ask === "oneLine" || hint.ask === "narrow")) return null;
+  if (conflicts(first) > 0 || penalty(first) === 0 || effort.work >= effort.labelRetryWork) return null;
+  const plain = [...hints, ONE_LINE];
+  // Where no label is long, or the room for the labels moves no step, it is the same placement: the second look at its labels says the rest
+  const { oneLineLabels, ...placed } = parts.place(content, settings, plain, kept);
+  if (asData([placed]) === asData([first.placed])) return null;
+  const made = oneRound(run, settings, plain);
+  return prefers(made, first, orders.room) ? made : null;
+}
+
+/** The sums of a round as they would be with one line for every long label; its own where no label is long or the parts have no second look. */
+function withOneLine({ content, parts, measure }: Run, { settings, placed, drawn, result, measures }: Round): Measured {
+  if (!drawn || !parts.labelOnOneLine) return measures;
+  const labels = parts.labelOnOneLine(drawn.request, drawn.lines, content, placed, settings, drawn.labels);
+  return labels === drawn.labels ? measures : measure(result, { conflicts: drawn.lines.conflicts, labelPenalty: labels.penalty });
 }
 
 /** How many of the rounds after the first are certain to end with conflicts, one after the other, for want of lines. */
@@ -433,13 +502,13 @@ function roomWhereMissing(run: Run, first: Round, settings: LayoutOptions, hints
   const { content, parts, orders, kept } = run;
   const { linesMissing, roomier } = parts;
   // A drawing made narrower to fit a width is not widened again
-  if (!linesMissing || !roomier || !first.drawn || hints.length > 0) return null;
+  if (!linesMissing || !roomier || !first.drawn || hints.some((hint) => hint.ask === "narrow")) return null;
   const lacking = linesMissing(first.drawn.request);
   let best: Round | null = null;
   let tried = "";
   for (const share of LINES_PER_ARROW) {
     const missing = (between: { lanes: number; rows: number }): ReturnType<typeof linesMissing> =>
-      linesMissing(parts.ask(parts.place(content, roomier(settings, between), [], kept), content), share);
+      linesMissing(parts.ask(parts.place(content, roomier(settings, between), hints, kept), content), share);
     const lanes = lacking.down > 0 ? leastTimes((times) => missing({ lanes: times, rows: 0 }).down <= 0) : 0;
     const rows = lacking.across > 0 ? leastTimes((times) => missing({ lanes: 0, rows: times }).across <= 0) : 0;
     if (lanes === null || rows === null || lanes + rows === 0) return best;
@@ -447,7 +516,7 @@ function roomWhereMissing(run: Run, first: Round, settings: LayoutOptions, hints
     tried = `${lanes} ${rows}`;
     let made: Round;
     try {
-      made = oneRound(run, roomier(settings, { lanes, rows }), []);
+      made = oneRound(run, roomier(settings, { lanes, rows }), hints);
     } catch (e) {
       // The work allowed is used up (DD-073)
       if (isWorkLimitError(e)) return best;

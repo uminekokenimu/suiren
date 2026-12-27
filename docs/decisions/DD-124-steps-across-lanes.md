@@ -130,3 +130,7 @@ row in crowded diagrams.
 
 **Note, 2026-12-27**: in the union of two versions a group of lanes wins over a step across lanes: a removed lane
 that moves out from among a step's lanes does not stop inside a group, it moves on behind the group (DD-090).
+
+**Note, 2026-12-27**: a removed lane that moves out from among the lanes of one step can come to stand among those
+of another; it moves on until it stands among the lanes of no step and no group, in whatever order the steps are
+written. It stops at the first such place to the right of where it stood.

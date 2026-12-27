@@ -56,9 +56,17 @@ H: <Known issue?> --no--> E: Investigate --> E: Fix --> U: ((Fixed))
 Run it locally:
 
 ```sh
-git ls-files -z -- '*.md' | xargs -0 -r npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz markdown
+git ls-files -z -- '*.md' | xargs -0 -r npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz markdown
 ```
 
 or let CI check that nobody forgot (`--check` writes nothing and fails when a diagram is
 out of date), or update the files on every push with the workflow in
 [`update-diagrams.yml`](update-diagrams.yml).
+
+To check pull requests instead, copy [`check-diagrams.yml`](check-diagrams.yml). It looks
+for likely mistakes in every `.swim` and `.md` file, checks that the pictures of the
+Markdown files are up to date, and fails when either finds something. It only reads your
+repository. Use it where people draw and commit the pictures themselves, and for pull
+requests from forks; use `update-diagrams.yml` where the workflow should draw them. With
+both, take the step for the pictures out of the check: it may run before the new pictures
+are committed.

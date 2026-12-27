@@ -163,3 +163,5 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-153](decisions/DD-153-who-builds-and-who-publishes.md) | Who Builds, Who Publishes, and Where the Packer Comes From | Current |
 | [DD-154](decisions/DD-154-room-only-where-lines-are-missing.md) | Room Only Where Lines Are Missing | Current |
 | [DD-155](decisions/DD-155-a-long-word-in-the-box-of-a-step-across-lanes.md) | A Long Word in the Box of a Step Across Lanes | Current |
+| [DD-156](decisions/DD-156-a-long-label-on-two-lines.md) | A Long Label on Two Lines | Current |
+| [DD-157](decisions/DD-157-checks-in-pull-requests-as-a-sample-workflow.md) | Checks in Pull Requests as a Sample Workflow | Current |

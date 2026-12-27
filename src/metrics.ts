@@ -180,6 +180,8 @@ export interface Metrics {
   readonly diamondExtraHeight: number;
   readonly headerHeight: number;
   readonly labelHeight: number;
+  /** Every label of an arrow has one line, also a long one (DD-156): a hint asked for it */
+  readonly oneLineLabels?: boolean;
   readonly lanePadding: number;
   /** Height of a row by the options; the height that the rows get is in their plan */
   readonly rowHeight: number;

@@ -31,7 +31,7 @@ import {
   SUBPROCESS_SIDE,
   noteSpacing,
 } from "./metrics.js";
-import { HEAD_LENGTH } from "./labelsizes.js";
+import { HEAD_LENGTH, labelHeight, labelLineDistance, labelLines } from "./labelsizes.js";
 import { CROSSING_GAP, lineMarks, tiePieces } from "./linemarks.js";
 import { accessibleTitle, changeWord, defaultTitle, describeDiagram, describeSteps, hasChanges } from "./accessibility.js";
 import { checkRendererOptions, stated } from "./options.js";
@@ -1555,9 +1555,17 @@ function renderEdge(
     const box = edge.labelBox;
     const centerX = box.x + box.width / 2;
     const centerY = box.y + box.height / 2;
+    // A long label has two lines in a tag made for them (DD-156): its corners stay those of a tag with one line,
+    // and the whole label is the name of the text, as for the wrapped name of a group of lanes
+    const lines = labelLines(edge.label, box.height, ctx.labelFontSize);
+    const first = centerY - ((lines.length - 1) * labelLineDistance(ctx.labelFontSize)) / 2 + ctx.labelFontSize / 3;
+    const text =
+      lines.length === 1
+        ? escapeXml(edge.label)
+        : `<title>${escapeXml(edge.label)}</title>${lines.map((line, k) => `<tspan x="${centerX}" y="${first + k * labelLineDistance(ctx.labelFontSize)}">${escapeXml(line)}</tspan>`).join("")}`;
     svg += `
-  <rect class="suiren-edge-label-bg" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${box.height / 2}" fill="${ctx.colors.labelFill}" stroke="${ctx.colors.separator}" stroke-width="1" />
-  <text class="suiren-edge-label" x="${centerX}" y="${centerY + ctx.labelFontSize / 3}" ${ctx.fontAttrs} font-size="${ctx.labelFontSize}" fill="${ctx.colors.text}"${edge.change === "removed" ? ` text-decoration="line-through"` : ""} text-anchor="middle">${escapeXml(edge.label)}</text>`;
+  <rect class="suiren-edge-label-bg" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${(lines.length === 1 ? box.height : labelHeight(ctx.labelFontSize)) / 2}" fill="${ctx.colors.labelFill}" stroke="${ctx.colors.separator}" stroke-width="1" />
+  <text class="suiren-edge-label" x="${centerX}" y="${first}" ${ctx.fontAttrs} font-size="${ctx.labelFontSize}" fill="${ctx.colors.text}"${edge.change === "removed" ? ` text-decoration="line-through"` : ""} text-anchor="middle">${text}</text>`;
   }
 
   return svg;

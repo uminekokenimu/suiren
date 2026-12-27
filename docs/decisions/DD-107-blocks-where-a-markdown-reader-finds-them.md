@@ -282,3 +282,31 @@ diagram's text, as in a `.swim` file: a tab-indented line of a block at the top 
 block unread. The refusals of items 8, 11, and 20 stay; inside a container a fence behind such a tab is still told.
 A tab or four spaces before a `>` (item 11) counts only for a block in a quote. The error is now at the line of the
 cause, not of the fence, and where that line has no tab the message speaks of the spaces.
+
+**Note (2026-12-27)**: The indentation before a quote's `>` (item 11) counts from the text of the list items around the
+quote, as both readers count it: a block in a quote of a `10. ` item, of `-   `, or of a nested item is read. Four spaces
+beyond that text, or a tab there, are still told, at the line and the mark that make it unsure.
+
+**Note (2026-12-27)**: markdown-it 15.2 reads two things as CommonMark does and its 15.0 does not: a `>` behind a tab or
+four spaces is no mark of the quote above it (item 20), and a link reference definition stays in its paragraph until that
+ends (item 21). Both versions read documents, so the rule holds between them as it does between markdown-it and
+CommonMark: a block that one of them shows and the other does not, or shows with other lines, is told and not drawn
+(`test/markdownreaders.test.js` has the shapes, and holds with either version). The sync's check of its own result
+(item 23) now holds every line to both readings, where it held it to the second alone: an image region is not taken into
+its block's list item or quote where the text below a definition would follow it there for the one reader and not for the
+other; it is rewritten where it stands. A definition shows nothing wherever it stands, so its own line does not count.
+
+**Note (2026-12-27)**: A block that is told because the two readings take a line differently has its error at that line,
+with what stands on it. Where the first such line was the block's own fence, or one among its lines (the mark of a quote
+in a quote behind four spaces), the error stood at the fence and spoke of a tab in a document that had none; it now
+names the line and the mark, with the sentence of the spaces. A line down to the block's own counts as the nearest.
+
+**Note (2026-12-27)**: A line below a list item's paragraph that the item does not hold (it is less deep than the item's
+text) and that begins a block behind four columns or more is read differently. To CommonMark it is a lazy line of the
+paragraph. markdown-it (15.0 and 15.2) measures its indentation from the item's text, so a quote's mark, a fence, a
+heading, a break, or HTML there ends the paragraph and the item, and the line and what follows as deep are indented code;
+an item's mark does so only in an item of an item that does not hold the line either. The finder drew a block below such
+a line that markdown-it does not show: 6 of 200,000 documents of the sweep, each after a closing fence behind spaces, and
+3,849 of 100,000 documents made of such lines; none after. The second reading (item 20) now ends the paragraph there, so
+the block is told at that line, with the sentence of the spaces or of the tab. Not read so: the head of a table as such a
+line with its rule in the item, which markdown-it takes for a table and the finder for the paragraph's text.

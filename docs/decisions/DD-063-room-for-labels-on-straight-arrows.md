@@ -106,3 +106,10 @@ resort decides: it used to be a fixed place, and is now a search for a free one.
 is what `withLabelRoom()` returns, a plan of the rows (`RoomyRowPlan`, DD-148), and no part of the sizes. The free
 spots of points 4 and 5 are made by `spotsAround()` in `labels.ts` and tried by `placeLabel()`; `freeSpot()` is
 no longer there. What is tried, and in which order, is as described.
+
+**Note, 2026-12-27**: what was left of item 6. Placement makes the room at a step with a record beside it and
+for both heads of an arrow with two; a step of a packed grid never has a label on an arrow
+([DD-146](DD-146-a-text-that-hides-its-line.md)). A long label has two lines where its arrow runs as its text
+does, so it pushes two lanes apart by less ([DD-156](DD-156-a-long-label-on-two-lines.md)); the alternative
+above set two lines aside for every stretch, across the text too. What is still left, a label at a fork/join
+bar that reaches over from another lane, stands in [TODO.md](../TODO.md).

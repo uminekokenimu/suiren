@@ -461,8 +461,16 @@ export function markdownBlockProblems(seed) {
     const owner = owners.find((t) => k >= t.map[0] && k < t.map[1]);
     const unseen = owner && (owner.type !== "html_block" || /^\s*<(?:!--|\?|![A-Za-z]|!\[CDATA\[|script|style)/i.test(owner.content));
     const known = blocks.some((b) => b.startLine === k + 1);
-    // (a ">" behind a tab or four spaces ends a script or a comment in a quote for one reader and not for another: a block after it is told)
-    if (unseen && owner.type === "html_block" && known && !/^(?=.*(?:\t| {4})[ \t]*>)/m.test(doc)) problems.push(`${name}: line ${k + 1} is hidden from a reader, yet found or told`);
+    // (a ">" behind a tab or four spaces ends a script or a comment in a quote for one reader and not for another: a block after it is told.
+    // So is a line below a link reference definition: a reader that takes the definition away at once starts HTML at a
+    // tag alone on the next line and shows the line as text in it; to one that reads the tag as a paragraph's, a
+    // comment or a script after it hides the line)
+    const afterDefinition = () => {
+      const env = {};
+      md.parse(doc.split("\n").slice(0, k).join("\n"), env);
+      return told.has(k + 1) && Object.keys(env.references ?? {}).length > 0;
+    };
+    if (unseen && owner.type === "html_block" && known && !/^(?=.*(?:\t| {4})[ \t]*>)/m.test(doc) && !afterDefinition()) problems.push(`${name}: line ${k + 1} is hidden from a reader, yet found or told`);
     if (!unseen && !known) problems.push(`${name}: line ${k + 1} looks like a block that a reader sees, and is neither found nor told`);
   });
   const lines = doc.split("\n");

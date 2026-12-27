@@ -143,6 +143,12 @@ describe("versions", () => {
     assert.doesNotMatch(read("examples/markdown/update-diagrams.yml"), /github:/);
   });
 
+  it("the example workflow for pull requests installs the release of package.json, named in one place", () => {
+    const { version } = JSON.parse(read("package.json"));
+    const installs = [...read("examples/markdown/check-diagrams.yml").matchAll(/npm install (.+)/g)].map((m) => m[1]);
+    assert.deepStrictEqual(installs, [`--global https://github.com/uminekokenimu/suiren/releases/download/v${version}/suiren-${version}.tgz`]);
+  });
+
   it("the release workflow checks the tag before it builds and creates the release last", () => {
     const workflow = read(".github/workflows/release.yml");
     const at = (text) => {
