@@ -231,8 +231,9 @@ function outsideGroups(lanes: ParseResult["lanes"], groups: readonly LaneGroup[]
  * out from among the lanes of a group, and from among those of a step across
  * lanes, which stand as in the new version (DD-124). Where the move for a step
  * takes a removed lane into a group, the group wins: the lane moves on behind
- * it, and the steps are seen to again. Only removed lanes move, and only to
- * the right, so this ends.
+ * it. Any move can lead among the lanes of a step already seen to, so the
+ * steps and the groups are gone through until no lane moves. Only removed
+ * lanes move, and only to the right, so this ends.
  *
  * @param lanes - The lanes of both versions
  * @param now - The new version
@@ -241,11 +242,11 @@ function drawnOrder(lanes: ParseResult["lanes"], now: ParseResult): ParseResult[
   const groups = now.groups ?? [];
   const across = now.nodes.flatMap((node) => (node.lanes ? [{ name: node.id, lanes: node.lanes }] : []));
   const current = new Set(now.lanes.map((l) => l.alias));
-  let grouped = outsideGroups(lanes, groups);
+  let drawn = outsideGroups(lanes, groups);
   for (;;) {
-    const drawn = outsideGroups(grouped, across, current);
-    grouped = outsideGroups(drawn, groups);
-    if (grouped.every((lane, i) => lane === drawn[i])) return drawn;
+    const before = drawn;
+    drawn = outsideGroups(outsideGroups(before, across, current), groups);
+    if (drawn.every((lane, i) => lane === before[i])) return drawn;
   }
 }
 

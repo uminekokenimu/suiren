@@ -21,6 +21,7 @@ on:
       - "test/tiers.js"
       - "test/diffpairs.js"
       - "test/idforms.js"
+      - "test/longlabels.js"
       - "examples/**/*.swim"
       - "examples/diff/**"
       - "examples/large/**"

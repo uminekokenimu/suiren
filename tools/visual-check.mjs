@@ -221,8 +221,9 @@ try {
       writeFileSync(path, await svgToPng(browser, svg));
       results.push({ file: `examples/${sample}.swim (${font.family})`, name, problems, images: { light: relative(outDir, path) } });
     }
-    // The check must be able to fail: Helvetica metrics overflow in the wide font
-    const narrow = render(readFileSync(join(root, "examples/stress/narrow-letters.swim"), "utf8"), { fontFamily: font.family, textMetrics: "proportional" });
+    // The check must be able to fail: Helvetica metrics overflow in the wide font. The label is one
+    // word, which stays on one line; a label of several words has two lines, and these fit (DD-156)
+    const narrow = render("swimlane\nL = filing list\nF = fill-in clerk\nL: fill it in --stillfillingitlittlebylittle--> F: refill\n", { fontFamily: font.family, textMetrics: "proportional" });
     const page = await openSvg(browser, narrow);
     const overflow = (await page.evaluate(measure)).filter((p) => p.severity === "error");
     await page.close();

@@ -16,7 +16,7 @@ rules and points to the decisions behind them.
 | `src/integrating.ts` | The integrating part (`integrate`, DD-143): runs the parts of the layout, again with more room (DD-113, DD-154), to fit a width, or for overview mode under two settings, and chooses the drawing | any |
 | `src/numbers.ts` | The numbers of the steps of `swimlane numbered` (DD-079), for the layout | any |
 | `src/metrics.ts` | The sizes derived from the options of the layout; lines of text and sizes of steps; the numbers that the drawing must agree on (DD-151) | any |
-| `src/labelsizes.ts` | The size of an arrow's label and the straight line it needs (DD-063, DD-146), for placement and labelling | any |
+| `src/labelsizes.ts` | The size of an arrow's label, the two lines of a long one (DD-156), and the straight line it needs (DD-063, DD-146), for placement, labelling and the renderer | any |
 | `src/options.ts` | The checks of option values for every public function: one `RangeError` per wrong value, naming the option, the value, and what is allowed; the bounds of the numeric options (DD-108) | any |
 | `src/entrance.ts` | The check of data that a caller made or changed by hand: the content handed to the layout and the two lane suggestions, a drawing handed to the renderer, the scroll box and the line anchors. One `RangeError` that names the field and what is allowed; called once, in `index.ts` (DD-152) | any |
 | `src/loops.ts` | The arrows that close a loop (DD-014) or lead back to an earlier phase (DD-075) | any |
@@ -27,7 +27,7 @@ rules and points to the decisions behind them.
 | `src/positions.ts` | Lanes and their groups (DD-076), rows, bands of the phases, positions of steps, bar spans | any |
 | `src/asking.ts` | Placed diagram and content → the request to the routing (`ask`, DD-141): boxes, links, and the lines that arrows may run on | any |
 | `src/finishing.ts` | Placed diagram, lines, and labels → `LayoutResult` (`finish`, DD-140): the size of the whole, turning for horizontal lanes, title, connectors, old names | any |
-| `src/labelling.ts` | The entrance of labelling (DD-142): request, lines, and texts → the boxes of the labels (`label`), and the lines evened with them (`even`) | any |
+| `src/labelling.ts` | The entrance of labelling (DD-142): request, lines, and texts → the boxes of the labels (`label`), what they would report with one line each (`labelOnOneLine`, DD-156), and the lines evened with them (`even`) | any |
 | `src/labels.ts` | Placement of edge labels on their routes, and what becomes of them when a line moves | any |
 | `src/routing.ts` | The entrance of the routing: a request → its lines (`route`, DD-141, DD-145); how many lines a request lacks (`linesMissing`, DD-154) | any |
 | `src/router.ts` | Orthogonal routing of links between boxes: the order of the links, which share ports and trunks, where each may go (DD-071) | any |
@@ -140,8 +140,8 @@ for, from the tables of `parserwords.ts`; hints for other notations (`syntaxHint
 fault is tied before that fault is told, so an earlier conflict comes first; in a text with
 an `ids` line the fault is told at once. `readSource` runs both steps for `parse`, `locate`,
 the check, and the forms of ids, and hands out the statements too (`written`). The check has its arrows
-(`arrowsByLine`) and the places of the comments from them; it looks at the raw lines for what a
-message quotes, for whether the rest of a line is empty, and for the few places that DD-139 names.
+(`arrowsByLine`) and the places of the comments, the labels, and the names of phases from them; it looks at
+the raw lines for what a message quotes or a fix copies, and for whether the rest of a line is empty.
 
 Line by line (a line ends with a line feed, a carriage return, or both: `sourceLines`
 in `helpers.ts`, which the check, `applyEdits()`, and the Markdown functions share, so a
@@ -226,8 +226,9 @@ hints)` gives the **placed diagram** (`Placed`): lanes, groups, phases, rows, st
 the size of the ground, with nothing about arrows. `finish(placed, drawn, content)` makes the
 finished diagram from it and the lines and labels; with `null` for them it gives the boxes
 alone. A round that is to differ says so in **hints**: `room` (16 px more beside the steps of
-every lane and 24 px between rows, so many times) or `narrow` (names wrapped at a share of the
-usual width, lanes at their least padding). The planning (rows, sizes, grids) stays inside
+every lane and 24 px between rows, so many times), `narrow` (names wrapped at a share of the
+usual width, lanes at their least padding), or `oneLine` (the room of one line for every label,
+also a long one, DD-156). The planning (rows, sizes, grids) stays inside
 `placement.ts`. `place` alone plans afresh each time and remembers nothing; the run that draws one
 diagram makes a place to keep the plans (`keepPlans`) and hands it to every call as a fourth argument,
 unread, so a round with more room plans nothing again (DD-150). Room in one direction alone is asked for in the
@@ -300,7 +301,13 @@ placed, settings)` gives the lines and the boxes as drawn (`Drawn`), and runs on
    (DD-074). Where a labeled arrow runs
    straight between two steps with nothing between them, the gap below the upper one, or
    the two lanes, grow as far as the label needs with 20 px of its line in
-   sight (DD-063, DD-146). Below the last row of a phase
+   sight and 10 px for each arrowhead (DD-063, DD-146). A step with a record beside it
+   is such a step too, but for an arrow that leaves it on the side of its record: that
+   one goes around the record. A label wider than 10 em of its font has two lines where
+   its line runs as its text does, and placement, labelling and the renderer read that
+   from `labelsizes.ts` (DD-156); the labelling tries the places of both ways to write it
+   in one order along the arrow, two lines before one at each place, so a label keeps one
+   line where only that has a clear place near the start. Below the last row of a phase
    there are 24 px more (`PHASE_GAP`), with the line between the two bands in their
    middle, and the routing tracks of that corridor keep a track's distance from the line
    (`linesAcross` in `asking.ts`). A band is at least as long as its title needs, and the titles
@@ -329,7 +336,13 @@ placed, settings)` gives the lines and the boxes as drawn (`Drawn`), and runs on
    them end with conflicts, room is added in the direction that lacks lines alone (`roomWhereMissing`,
    DD-154);
    for a label alone only while the drawing has taken less than 2,000,000 steps of the
-   router's search, a count that is the same on every machine (DD-066). With
+   router's search, a count that is the same on every machine (DD-066). A long label counts
+   in these rounds as if it had one line (`labelOnOneLine` in `labelling.ts`), and the first
+   round is drawn that is as good with two lines as the chosen one is with one: two lines
+   save rounds and buy none (DD-156). A first round that leaves a label without a clear place,
+   with no arrows in conflict, is drawn again with one line for every label (the hint
+   `oneLine`), and where that reports less the rounds go on from it (`firstOnOneLine`); not
+   in a drawing that is made narrower to fit a width. With
    `limits.work` the search stops at that many steps (`limit` of the request,
    a `LayoutError` from `routesearch.ts`): the first routing passes the error on, and a
    second routing of a pass, a later pass, or a width fit ends there with the best drawing so far. `limits` on
@@ -596,8 +609,9 @@ nothing after it knows of ids, and what still differs is the name and the lane. 
 step's name before (`oldName`) goes through `layout()` to the accessible text. The **united diagram** is the new version with each part of
 the old one that is gone put back right after the part before it in the old version
 (lanes, steps, arrows; the phase of a removed step too), every part that differs
-carrying `change`; a removed lane that would split a group of lanes goes after the
-group. It is laid out and rendered as any diagram, so the layout's invariants hold for
+carrying `change`; a removed lane that would split a group of lanes, or stand among the
+lanes of a step across lanes, goes after them, and on until it stands among neither
+(`drawnOrder`). It is laid out and rendered as any diagram, so the layout's invariants hold for
 it; the stages only carry `change` to the positioned lanes, steps, and arrows
 (`positions.ts`, `finishing.ts`), and a removed step gets no number (`stepNumbers`). The
 renderer draws the marks from `LayoutResult` alone: a badge for each part that differs

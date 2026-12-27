@@ -32,7 +32,7 @@ const EN = {
   /** A block left unread because a tab among its lines leaves its columns unsure (DD-107) */
   tabInIndent: "A tab in the indentation of this swimlane block's lines leaves its columns unsure, so it is not read; indent with spaces",
   /** A block left unread because of spaces before a mark of Markdown, on the line that is told (DD-107) */
-  spacesBeforeMark: "A mark of Markdown stands behind 4 spaces or more on this line, so the swimlane block here is not read; put 3 spaces at most before the mark, or in a list item take the block out of the quote",
+  spacesBeforeMark: "A mark of Markdown stands behind 4 spaces or more on this line, which readers read differently, so the swimlane block here is not read; put 3 spaces at most before the mark (in a list item, count from the item's text)",
   /** Two blocks of one name, which would be written to one image (DD-107) */
   twice: (name: string, line: number) => `The swimlane block on line ${line} has the name '${name}' too, and both would be written to one image; give one of them another name`,
   /** Two blocks whose names differ only in case: one image where a file system ignores it */
@@ -72,7 +72,7 @@ const JA: MarkdownWording = {
     }`,
   unclosed: "このスイムレーンのブロックには閉じるフェンスがないため、後ろに置く画像リンクもブロックの一部になります。開いたときと同じフェンスで閉じてください",
   tabInIndent: "このスイムレーンのブロックは、行の字下げにタブがあって列が定まらないため、読み込みません。字下げには空白を使ってください",
-  spacesBeforeMark: "この行では Markdown の記号の前に 4 文字以上の空白があるため、スイムレーンのブロックは読み込みません。記号の前の空白を 3 文字以内にするか、リスト項目の中ではブロックを引用の外に出してください",
+  spacesBeforeMark: "この行では Markdown の記号の前に 4 文字以上の空白があり、読み手によって解釈が異なるため、スイムレーンのブロックは読み込みません。記号の前の空白は 3 文字以内にしてください（リスト項目の中では、項目の本文の位置から数えます）",
   twice: (name, line) => `${line} 行目のスイムレーンのブロックにも名前「${name}」があり、両方が同じ画像に書き出されます。どちらかの名前を変えてください`,
   twiceCase: (other, line) => `${line} 行目のスイムレーンのブロックの名前「${other}」は、このブロックの名前と大文字・小文字が違うだけです。大文字と小文字を区別しないファイルシステムでは、両方が同じ画像に書き出されます。どちらかの名前を変えてください`,
   region: (why, from, to) =>

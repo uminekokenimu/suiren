@@ -274,6 +274,8 @@ interface MarkdownScan {
   readonly state: string;
   /** Whether it has link reference definitions, which readers take out of their paragraphs at different times */
   readonly defines: boolean;
+  /** The lines of the definitions that a reading apart has taken away (none in the other reading) */
+  readonly defined: readonly boolean[];
   /** What stands on the lines read otherwise by a reader that takes a ">" for a quote's behind any indentation (or a block's start, below a quote in a quote) */
   readonly loose: readonly Cause[];
 }
@@ -285,18 +287,13 @@ interface Cause {
   readonly tab: boolean;
 }
 
-/**
- * The open fence of a scan: its character and length, its indentation, its depth of containers, and the swimlane block
- * it holds. Of the block's causes, `unsure` is on a line of it that readers take differently, `before` on such a line
- * above it in the same containers, and `deep` on a line of it whose ">" stands behind a tab or 4 spaces of the line,
- * those of a list item among them
- */
+/** The open fence of a scan: its character and length, its indentation, its depth of containers, and the swimlane block it holds */
 interface OpenFence {
   readonly char: string;
   readonly length: number;
   readonly indent: number;
   readonly depth: number;
-  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; opened: string; containers: readonly Container[]; quoted: boolean; before?: Cause; deep?: Cause; unsure?: Cause; tabbed?: true; fence?: Cause } | null;
+  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; opened: string; containers: readonly Container[]; unsure?: Cause; tabbed?: true; fence?: Cause } | null;
 }
 
 /** Where a line is read: a character and its column (tabs stop every 4) */
@@ -502,6 +499,25 @@ function endsNested(text: string, at: Cursor, quotes: readonly number[], matched
 }
 
 /**
+ * Whether a line that a list item does not hold ends the item's paragraph for
+ * markdown-it though it is indented by four columns or more, where CommonMark
+ * reads a lazy line (DD-107). markdown-it measures the indentation from the
+ * item's text, which the line does not reach, so a quote's mark, a fence, a
+ * heading, a break, or HTML ends the paragraph and the item there, and the
+ * line is indented code. An item's mark does so only in an item of an item
+ * that does not hold the line either: four columns past what is around its
+ * own list, it is the paragraph's for every reader.
+ *
+ * @param stack - The open containers, of which the line goes on with the first `matched`
+ */
+function endsItem(text: string, at: Cursor, stack: readonly Container[], matched: number): boolean {
+  if (stack[matched].kind !== "item") return false;
+  const rest = unindented(text.slice(at.pos));
+  const start: Cursor = { pos: 0, col: 0 };
+  return listMarker(rest, start, false) === null ? startsBlock(rest, start) : stack[matched + 1]?.kind === "item";
+}
+
+/**
  * Whether the line (from the cursor) goes on with a container, and if so
  * moves the cursor past the container's marks or indentation
  *
@@ -629,8 +645,9 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording, within: read
   const told = (b: FoundBlock): FoundBlock => {
     const column = lines[b.startLine - 1].search(/(?:`{3,}|~{3,})[ \t]*swimlane/) + 1;
     if (scan.defines) return textBlock(w, b.startLine - 1, column, "definition");
-    // The line before the block that the readers take differently, the nearest one
-    return unread(b, w, scan.loose.filter((cause) => cause.line < b.startLine).at(-1) ?? { line: b.startLine, column, tab: true });
+    // The line that the readers take differently: the nearest one down to the block's own, or else the first among the
+    // block's lines (without a definition, the second reading is made for such a line alone)
+    return unread(b, w, scan.loose.filter((cause) => cause.line <= b.startLine).at(-1) ?? scan.loose[0]);
   };
   const blocks = scan.blocks.map((b) => {
     const their = theirs.get(b.startLine);
@@ -640,8 +657,25 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording, within: read
   for (const b of other.blocks) if (!ours.has(b.startLine)) blocks.push(b.problem ? b : told(b));
   blocks.sort((a, b) => a.startLine - b.startLine);
   const either = (a: readonly boolean[], b: readonly boolean[]): boolean[] => a.map((x, k) => x || b[k]);
-  // A marker that one of them has in code or HTML is none; a definition itself shows nothing, wherever it stands, so what is held is the text after it
-  return { ...scan, blocks, code: either(scan.code, other.code), hidden: either(scan.hidden, other.hidden), held: other.held, pieces: other.pieces, state: scan.state + other.state };
+  /**
+   * What each line is to the two readings, in one text where they differ, so that a line counts as the same only if
+   * it is to both. A definition itself shows nothing, wherever it stands: its line has nothing, and the place that
+   * the first reading has there (the start of its paragraph) is that of the text that goes on with the paragraph
+   */
+  const each = (ours: readonly string[], theirs: readonly string[]): string[] => {
+    let begun = "";
+    return ours.map((mine, k) => {
+      if (other.defined[k]) {
+        begun = mine || begun;
+        return "";
+      }
+      const own = mine === "" && !isBlank(scan.inner[k]) ? begun : mine;
+      begun = "";
+      return own === theirs[k] ? own : `${own}|${theirs[k]}`;
+    });
+  };
+  // A marker that one of them has in code or HTML is none
+  return { ...scan, blocks, code: either(scan.code, other.code), hidden: either(scan.hidden, other.hidden), held: each(scan.held, other.held), pieces: each(scan.pieces, other.pieces), state: scan.state + other.state };
 }
 
 /**
@@ -729,8 +763,6 @@ interface Reading {
   defines: boolean;
   /** What stands on the lines on which the reading apart may go on with other containers than this one */
   readonly loose: Cause[];
-  /** The last of them in the containers that are open now */
-  near?: Cause;
   /** The open HTML block, while `leaf` is "html" */
   html: (typeof HTML_BLOCKS)[number];
   /** The open fenced code block, of any language */
@@ -759,6 +791,7 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
   const open = new Map<number, readonly Container[]>();
   const held = lines.map(() => "");
   const pieces = lines.map(() => "");
+  const defined = lines.map(() => false);
   const reading: Reading = {
     // A bare marker among them is not right before the first line: no blank line ends its item any more
     stack: within.map((c) => ({ ...c, bare: undefined })),
@@ -796,8 +829,7 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     if (!b) return;
     const offsets = [...b.offsets, closer ?? b.offsets[b.offsets.length - 1] ?? 0];
     const found = { name: b.name, startLine: b.startLine, endLine, prefix: b.prefix, lead: b.lead, opened: b.opened, containers: b.containers, closed: closer !== null };
-    // A block with a `deep` line is never read; where readers take another line differently, that one is told
-    const unsure = b.unsure ?? (b.tabbed ? b.fence : undefined) ?? (b.deep && (b.before ?? b.deep));
+    const unsure = b.unsure ?? (b.tabbed ? b.fence : undefined);
     blocks.push(unsure ? unread(found, w, unsure) : { ...found, source: b.content.join("\n"), offsets });
   };
   for (let i = 0; i < lines.length; i++) {
@@ -813,7 +845,8 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
         break;
       }
       // A ">" behind a tab or 4 spaces, in a block of a quote: no quote mark to CommonMark, while markdown-it reads the
-      // quote on; which lines are the block's is not certain (DD-107)
+      // quote on; which lines are the block's is not certain (DD-107). The indentation of the list items around the
+      // quote is theirs, and counts for neither reader
       if (reading.fence?.block && matched === reading.quotes[0] && indentAt(text, at, 4) >= 4 && /^[ \t]*>/.test(text.slice(at.pos))) reading.fence.block.unsure ??= causeAt(text, i, at);
       if (!goesOn(text, at, container, i, apart)) {
         if (!apart && goesOn(text, { ...at }, container, i, true)) reading.loose.push(causeAt(text, i, at));
@@ -824,13 +857,11 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     if (apart && i < reading.past) {
       // A line of a definition, after its first
       inner[i] = text.slice(at.pos);
+      defined[i] = true;
       continue;
     }
     if (reading.fence !== null) {
       const f: OpenFence = reading.fence;
-      // Counted from the line's start, with the indentation of the list items around the quote: a block so deep is not
-      // read, also where that line is certain, since a paragraph above it may end elsewhere for markdown-it (DD-107)
-      if (f.block?.quoted && /^(?:[ \t]*\t| {4,})[ \t]*>/.test(text)) f.block.deep ??= causeAt(text, i, { pos: 0, col: 0 });
       if (matched >= f.depth) {
         code[i] = true;
         if (f.block) {
@@ -879,10 +910,11 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
     }
     if (matched < reading.stack.length) {
       // (a table has no lazy lines: one ends it, and its list item or quote with it)
-      if (reading.leaf === "paragraph" && !reading.table && !isBlank(text.slice(at.pos)) && !startsBlock(text, at) && !(apart && endsNested(text, at, reading.quotes, matched))) {
+      // (for markdown-it a block's start behind four columns ends the paragraph below a quote in a quote, and below a list item)
+      const ends = (): boolean => endsNested(text, at, reading.quotes, matched) || endsItem(text, at, reading.stack, matched);
+      if (reading.leaf === "paragraph" && !reading.table && !isBlank(text.slice(at.pos)) && !startsBlock(text, at) && !(apart && ends())) {
         // A lazy line of the paragraph: the containers stay open
-        if (!apart && endsNested(text, at, reading.quotes, matched)) reading.loose.push(causeAt(text, i, at));
-        if (reading.loose.at(-1)?.line === i + 1) reading.near = reading.loose.at(-1);
+        if (!apart && ends()) reading.loose.push(causeAt(text, i, at));
         inner[i] = text.slice(at.pos);
         reading.lazy = i;
         if (isMarker(inner[i])) open.set(i, copied());
@@ -890,7 +922,6 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
         continue;
       }
       reading.stack.length = matched;
-      reading.near = undefined;
       while ((reading.quotes.at(-1) ?? -1) >= matched) reading.quotes.pop();
       reading.copy = undefined;
       reading.leaf = "none";
@@ -939,7 +970,7 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
         length: opening[1].length,
         indent,
         depth: reading.stack.length,
-        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(reading.stack), lead: leadOf(text, at), opened: " ".repeat(indent) + rest.replace(/^[ \t]*/, ""), containers: copied(), quoted: reading.quotes.length > 0, before: reading.near, unsure: unsureTab(text, at) ? { line: i + 1, column: text.search(/.>\t/) + 3, tab: true } : undefined } : null,
+        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(reading.stack), lead: leadOf(text, at), opened: " ".repeat(indent) + rest.replace(/^[ \t]*/, ""), containers: copied(), unsure: unsureTab(text, at) ? { line: i + 1, column: text.search(/.>\t/) + 3, tab: true } : undefined } : null,
       };
       continue;
     }
@@ -984,13 +1015,14 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
       reading.past = i + read.count;
       reading.leaf = "none";
       pieces[i] = held[i] = "";
+      defined[i] = true;
     }
   }
   const state = JSON.stringify([reading.stack.map((c) => [c.kind, c.width, c.bare === lines.length - 1]), reading.leaf, reading.titled, reading.table, reading.lazy === lines.length - 1, reading.leaf === "html" && HTML_BLOCKS.indexOf(reading.html), reading.fence && { ...reading.fence, block: null }]);
   // A fence open at the end runs to the last line
   if (reading.fence !== null) close(lines.length, null);
   blocks.sort((a, b) => a.startLine - b.startLine);
-  return { blocks, code, hidden, inner, open, held, pieces, state, defines: reading.defines, loose: reading.loose };
+  return { blocks, code, hidden, inner, open, held, pieces, state, defines: reading.defines, defined, loose: reading.loose };
 
   /** How many containers a line goes on with whose text is used up after the first `from` of them */
   function blankEnd(from: number, i: number): number {

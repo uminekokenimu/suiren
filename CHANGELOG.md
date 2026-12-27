@@ -6,6 +6,56 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+### Added
+
+- A second sample workflow, `examples/markdown/check-diagrams.yml`, checks the diagrams of every
+  pull request (likely mistakes, and pictures out of date) and needs only the right to read your
+  repository.
+
+### Changed
+
+- A long label on an arrow is written on two lines. A label wider than about 120 px breaks where
+  names break (a single word stays whole) where its arrow runs as its text does, so it pushes
+  two lanes apart by less. Its places are tried along its arrow from the start, with two lines
+  and then with one at each place: where two lines have no clear place near the start it keeps
+  one line there, rather than move along its line or beside the lanes. Where the first drawing
+  of a diagram leaves a label without a clear place and the same drawing with one line for every
+  label does better, the diagram is drawn with one line for every label. Drawings with long
+  labels change: of 900 test diagrams with a long label on most arrows, 634 get smaller, 259
+  keep their size and 7 get larger (six by 1.5 to 4 %, one by 13.5 %) (DD-156).
+
+### Fixed
+
+- A label no longer hides its line on a straight arrow from or to a step with a record beside
+  it, and an arrow with a head at both ends gets room for both heads beside its label: 10 px
+  for each head (DD-146).
+- In the drawing of a difference (`suiren diff`, `renderDiff()`), a removed lane no longer stands
+  among the lanes of a step that lies across lanes. Moving it out for one step could put it among
+  the lanes of another.
+- The fix that `suiren check` offers for an answer written two ways replaces the label alone.
+  Behind a full-width arrow (`＜＝＝yes＝＝＞`) it took the "＝" before the label with it, and it
+  reached over control characters around the label.
+- Next to a control character, the fix of a phase written two ways replaces the name alone and
+  leaves a comment behind it, and a line that begins with a control character counts as
+  indented, as it is read.
+- `suiren check` no longer takes a line without a head typed in full width (`ーーー`) for the arrow
+  of a decision without a label. Neither that line nor an arrow with both heads in full width is
+  offered the fix that makes a step of the label.
+- A swimlane block in a quote inside a list item whose text begins 4 columns in or more (after
+  `10.`, after a mark with spaces behind it such as `-   `, or in a list inside a list) is read
+  and drawn, as CommonMark and markdown-it show it. It was refused. Four spaces beyond the
+  item's text, or a tab there, are still reported, at the line and the mark.
+- Where a line right below a list item's text is less deep than that text and begins a quote, a
+  fence, a heading, a rule or HTML behind 4 spaces, a swimlane block after it is reported at
+  that line instead of drawn: markdown-it shows indented code there.
+- `suiren markdown` no longer moves an image link into its block's list item where that changed
+  how the text below a link reference definition is read by CommonMark and markdown-it 15.2; the
+  link is rewritten where it stands.
+- The error of an unread Markdown block names the line and the mark behind 4 spaces; it no longer
+  speaks of a tab in a document that has none.
+
 ## [0.3.2] - 2026-12-27
 
 ### Fixed
@@ -373,7 +423,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.4.0
 [0.3.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.2
 [0.3.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.1
 [0.3.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.0

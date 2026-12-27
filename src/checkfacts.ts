@@ -6,7 +6,7 @@
 
 import type { ParseResult, SourceLocations } from "./types.js";
 import type { BrokenArrow, SourceReading, WrittenRef } from "./parser.js";
-import type { Written, WrittenArrow, WrittenPlace } from "./statements.js";
+import type { Written, WrittenArrow, WrittenPhase, WrittenPlace } from "./statements.js";
 import { sameNameKey } from "./checknames.js";
 
 /** A place in the source, 1-indexed */
@@ -14,7 +14,13 @@ export type Place = WrittenPlace;
 /** A step of the diagram */
 export type Step = ParseResult["nodes"][number];
 
-/** What the rules of the check ask: the first eight as read, the others following from them. */
+/** An arrow at the end of a line that goes on, with where the line that it goes on with begins */
+interface ContinuedArrow extends BrokenArrow {
+  /** 1-indexed column of the first step on that line, or of its "{" */
+  readonly nextColumn: number;
+}
+
+/** What the rules of the check ask: the first nine as read, the others following from them. */
 export interface Facts {
   /** The text itself */
   readonly source: string;
@@ -27,9 +33,11 @@ export interface Facts {
   /** Every place a step is written, by its name or by its id alone (DD-130), in source order */
   readonly refs: readonly WrittenRef[];
   /** The arrows at the ends of lines that go on (DD-128) */
-  readonly broken: readonly BrokenArrow[];
+  readonly broken: readonly ContinuedArrow[];
   /** Where each comment begins */
   readonly comments: readonly WrittenPlace[];
+  /** Every `phase` line with the place of its name, in source order */
+  readonly phaseLines: readonly WrittenPhase[];
   /** The arrows by the line they are written on, each line's from left to right */
   readonly arrowsOn: ArrowsByLine;
 
@@ -75,14 +83,16 @@ export function factsOf(source: string, lines: readonly string[], { result, loca
   for (const e of arrows) arrowsOut.set(e.from, (arrowsOut.get(e.from) ?? 0) + 1);
   const between = result.edges.filter((e) => e.from !== e.to);
   const hasOut = new Set(between.map((e) => e.from));
+  const begins = flowBegins(written);
   return {
     source,
     lines,
     result,
     locations,
     refs,
-    broken,
+    broken: broken.map((b) => ({ ...b, nextColumn: begins.get(b.next)! })),
     comments: written.comments,
+    phaseLines: written.statements.filter((s) => s.kind === "phase"),
     arrowsOn: arrowsByLine(written),
     aliases,
     laneName: new Map(result.lanes.map((l) => [l.alias, l.displayName])),
@@ -98,6 +108,20 @@ export function factsOf(source: string, lines: readonly string[], { result, loca
     hasOut,
     single: new Set(result.nodes.filter((n) => n.type === "decision" && hasOut.has(n.id) && arrowsOut.get(n.id) === 1).map((n) => n.id)),
   };
+}
+
+/** The column where the part of a flow on each line begins: its first step there, or the "{" of its list. The lines inside a list are not in it */
+function flowBegins({ statements }: Written): ReadonlyMap<number, number> {
+  const begins = new Map<number, number>();
+  for (const statement of statements) {
+    if (statement.kind !== "flow") continue;
+    const { steps, list } = statement;
+    // From left to right on a line, so the first place of a line is where it begins
+    for (const { line, column } of [...steps, ...(list ? [list] : []), ...(list?.out?.steps ?? [])]) {
+      if (!begins.has(line)) begins.set(line, column);
+    }
+  }
+  return begins;
 }
 
 /** An arrow as it is drawn in the source */

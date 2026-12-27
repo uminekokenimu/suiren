@@ -276,6 +276,11 @@ legend ..> = Messages
   joins or leaves another one's.
 - Layout treats every kind the same way: two-way and headless lines still run from the
   first step to the second.
+- A label wider than about 120 px is written on two lines where its arrow runs as its text
+  does, so that it takes less of the line; it breaks where names break, and a single word
+  stays whole. It keeps one line where only that has a clear place near the start of its
+  arrow, and every label of a diagram keeps one line where the second lines would cost one
+  of them its clear place (DD-156).
 - A data store or document that one step of its lane writes to with `---` or `..>`, and
   that nothing else touches, sits beside that step on its row. The step stays in line
   with the other steps of its lane; the record stands on its right, or on its left when

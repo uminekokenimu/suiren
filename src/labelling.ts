@@ -9,13 +9,13 @@
 import type { ParseResult } from "./types.js";
 import type { Drawn, Labels, LayoutOptions, Lines, Placed, Request } from "./forms.js";
 import { labelHeight } from "./labelsizes.js";
-import { labelsAfterSlide, placeLabels } from "./labels.js";
+import { isLongLabel, labelsAfterSlide, placeLabels } from "./labels.js";
 import type { LabeledArrow, LabelMetrics } from "./labels.js";
 import { textMeasure } from "./metrics.js";
 import { slide } from "./routeslide.js";
 
 /** What labelling reads of a placed diagram. */
-type LabelGround = Pick<Placed, "labelFontSize" | "headerHeight" | "turned">;
+type LabelGround = Pick<Placed, "labelFontSize" | "headerHeight" | "turned" | "oneLineLabels">;
 
 /**
  * Puts the labels of the arrows on their lines.
@@ -29,6 +29,26 @@ type LabelGround = Pick<Placed, "labelFontSize" | "headerHeight" | "turned">;
  */
 export function label(request: Request, lines: Lines, content: Pick<ParseResult, "edges">, placed: LabelGround, settings: LayoutOptions): Labels {
   return placeLabels(arrowsOf(request, content), lines.lines, request.boxes, sizesFor(placed, settings));
+}
+
+/**
+ * What the labels of a round would report if every long label had one line
+ * (DD-156), but on the room that placement made for its two. A round with
+ * more room is tried and chosen by this, so that two lines buy no room that
+ * one line would not be given (DD-066).
+ *
+ * @param request - As for {@link label}, and so are the next four
+ * @param lines - What the routing gave for it
+ * @param content - The arrows with their texts
+ * @param placed - Size of the labels, the header they keep out of, and whether the lanes are turned
+ * @param settings - Layout options, for how text is measured
+ * @param labels - What {@link label} gave for the same lines
+ * @returns `labels` itself where no label is long, else the labels with one line each: their penalty is what is read
+ */
+export function labelOnOneLine(request: Request, lines: Lines, content: Pick<ParseResult, "edges">, placed: LabelGround, settings: LayoutOptions, labels: Labels): Labels {
+  const [arrows, sizes] = [arrowsOf(request, content), sizesFor(placed, settings)];
+  if (!arrows.some((arrow) => arrow.label && isLongLabel(arrow.label, sizes))) return labels;
+  return placeLabels(arrows, lines.lines, request.boxes, sizes, true);
 }
 
 /**
@@ -54,7 +74,7 @@ function arrowsOf({ links }: Request, { edges }: Pick<ParseResult, "edges">): La
   return links.map(({ from }, k) => ({ from, label: edges[k].label }));
 }
 
-/** The sizes of the labels, as placement made room for them. */
-function sizesFor({ labelFontSize, headerHeight, turned }: LabelGround, settings: LayoutOptions): LabelMetrics {
-  return { labelFontSize, labelHeight: labelHeight(labelFontSize), text: textMeasure(settings), transposed: turned, headerHeight };
+/** The sizes of the labels, as placement made room for them: with one line each where it made the room so. */
+function sizesFor({ labelFontSize, headerHeight, turned, oneLineLabels }: LabelGround, settings: LayoutOptions): LabelMetrics {
+  return { labelFontSize, labelHeight: labelHeight(labelFontSize), text: textMeasure(settings), transposed: turned, headerHeight, ...(oneLineLabels && { oneLineLabels }) };
 }

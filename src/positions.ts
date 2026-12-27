@@ -214,15 +214,25 @@ export function withLabelRoom(
   /** Whether a lane has a step in a row strictly between two ranks, or a row one in a lane between two lanes */
   const between = (test: (lane: number, rank: number) => boolean): boolean =>
     nodes.some((n) => test(laneIndex.get(n.lane)!, ranks.get(n.id)!));
+  /**
+   * Whether a step stands on the line of its lane by itself, where a straight
+   * arrow can reach it: any step outside a block, and one with a record
+   * beside it (DD-074). The record itself stands off the line
+   */
+  const onLaneLine = (id: string): boolean => {
+    const slot = packs.get(id);
+    return !slot || (slot.group.record === true && slot.column === 0);
+  };
+  /** Whether the record of a step stands on the side that an arrow to another lane leaves it on: such an arrow goes around the record, and its label is not on a straight line */
+  const recordToward = (id: string, lanesOn: number): boolean => packs.get(id)?.beside === Math.sign(lanesOn);
   edges.forEach((edge) => {
     if (!edge.label || edge.from === edge.to) return;
-    if (packs.has(edge.from) || packs.has(edge.to)) return;
+    if (!onLaneLine(edge.from) || !onLaneLine(edge.to)) return;
     const a = nodeById.get(edge.from)!;
     const b = nodeById.get(edge.to)!;
     const [ra, rb] = [ranks.get(a.id)!, ranks.get(b.id)!];
     const [la, lb] = [laneIndex.get(a.lane)!, laneIndex.get(b.lane)!];
     const [sa, sb] = [sizes.get(a.id)!, sizes.get(b.id)!];
-    const label = labelSize(edge.label, m);
     const [upper, lower] = [Math.min(ra, rb), Math.max(ra, rb)];
     const [left, right] = [Math.min(la, lb), Math.max(la, lb)];
     if (la === lb && ra !== rb && !between((lane, rank) => lane === la && rank > upper && rank < lower)) {
@@ -231,15 +241,15 @@ export function withLabelRoom(
       for (let r = upper + 1; r < lower; r++) gap += rowSize(r, rows, m);
       // The room between two phases is there already
       gap += PHASE_GAP * rows.phases.slice(0, -1).filter((phase) => phase.last >= upper && phase.last < lower).length;
-      const missing = labelRoom(label.height) - gap;
+      const missing = labelRoom(labelSize(edge.label, m, true).height, edge.heads === "both") - gap;
       if (missing > 0) rowGapAfter[upper] = Math.max(rowGapAfter[upper] ?? 0, Math.ceil(missing));
-    } else if (ra === rb && la !== lb && !between((lane, rank) => rank === ra && lane > left && lane < right)) {
+    } else if (ra === rb && la !== lb && !between((lane, rank) => rank === ra && lane > left && lane < right) && !recordToward(a.id, lb - la) && !recordToward(b.id, la - lb)) {
       // Straight across to another lane: both lanes widen, so that the
       // steps, which stay on the lines of their lanes, move apart
       const room = (lane: string, width: number, side: 1 | -1): number => widths.get(lane)! / 2 - side * lineOffset(extents.get(lane)) - width / 2;
       let gap = la < lb ? room(a.lane, sa.width, 1) + room(b.lane, sb.width, -1) : room(b.lane, sb.width, 1) + room(a.lane, sa.width, -1);
       for (let k = left + 1; k < right; k++) gap += widths.get(lanes[k].alias)!;
-      const missing = Math.ceil(labelRoom(label.width) - gap);
+      const missing = Math.ceil(labelRoom(labelSize(edge.label, m, false).width, edge.heads === "both") - gap);
       if (missing > 0) for (const lane of [a.lane, b.lane]) laneExtra.set(lane, Math.max(laneExtra.get(lane) ?? 0, missing));
     }
   });

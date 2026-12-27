@@ -355,29 +355,13 @@ function withoutPhase(facts: Facts, name: string): Proposal[] {
   return [{ title: (w) => w.removePhase(name), edits: facts.locations.phases.filter((p) => p.name === name).map((p) => withoutLine(facts, p.line)) }];
 }
 
-/**
- * The name of a phase as it stands in its line: the text after "phase" up
- * to an inline comment or the end of the line, without the spaces after it.
- * Next to a control character, which the reader takes for a space, it is not
- * the name of the statement.
- */
-function writtenPhase(rest: string): string {
-  const comment = /\s[#＃](\s|$)/.exec(rest);
-  return (comment ? rest.slice(0, comment.index) : rest).trimEnd();
-}
-
 /** One fix per spelling of phases whose names look the same: the lines of the others take it */
-function onePhaseName({ lines, locations, phaseAt }: Facts, names: readonly string[]): Proposal[] {
+function onePhaseName({ phaseLines, phaseAt }: Facts, names: readonly string[]): Proposal[] {
   return names.map((kept) => ({
     title: (w) => w.spelling(kept, phaseAt.get(kept)!.line),
-    edits: locations.phases
+    edits: phaseLines
       .filter((p) => p.name !== kept && names.includes(p.name))
-      .map((p) => {
-        // The name as written: from the first character after "phase" to the end of the line's content
-        const text = lines[p.line - 1];
-        const start = p.column - 1 + "phase".length + (/^\s*/.exec(text.slice(p.column - 1 + "phase".length))?.[0].length ?? 0);
-        return onLine(p.line, start + 1, start + 1 + writtenPhase(text.slice(start)).length, kept);
-      }),
+      .map((p) => onLine(p.line, p.nameColumn, p.nameColumn + p.name.length, kept)),
   }));
 }
 
@@ -492,9 +476,11 @@ function withoutMark(facts: Facts, node: Step, mark: string): Proposal[] {
 }
 
 /** A step between two arrows for one read as a label: the beginning of the arrow takes the head of its kind, "-- W: Pick -->" becomes "--> W: Pick -->" */
-function stepBetween({ line, column }: Place, drawn: string): Proposal[] {
+function stepBetween(facts: Facts, arrow: WrittenArrow): Proposal[] {
+  const { line, column, heads } = arrow;
   // One way and with a head
-  if (drawn.startsWith("<") || drawn.endsWith("---")) return [];
+  if (heads === "both" || heads === "none") return [];
+  const drawn = drawnArrow(facts, arrow);
   return [
     {
       title: (w) => w.stepBetween(`${drawn.slice(0, 2)}>`, drawn.slice(2, -3).trim()),
@@ -516,12 +502,9 @@ function oneAnswer(facts: Facts, decision: string, to: string, answers: readonly
       if (m.id !== decision || next?.id !== to) return;
       for (const a of arrowsOn.get(m.line) ?? []) {
         if (!standsBetween(a, m, next, broken) || a.label === null || a.label === kept || !answers.includes(a.label)) continue;
-        // From the arrow as drawn: behind "＜" in full width this is one character before the label's own place
-        const written = drawnArrow(facts, a);
-        const open = (written.startsWith("<") ? 1 : 0) + 2;
-        const inner = written.slice(open, -3);
-        const column = a.column + open + inner.length - inner.trimStart().length;
-        edits.push(onLine(a.line, column, column + inner.trim().length, kept));
+        // An arrow as read has the place of its label; one written by hand may leave it out
+        const column = a.labelColumn ?? a.column + drawnArrow(facts, a).indexOf(a.label);
+        edits.push(onLine(a.line, column, column + a.label.length, kept));
       }
     });
     if (edits.length === 0) return [];
@@ -811,7 +794,7 @@ function stepLabels(facts: Facts): Found[] {
         : w.stepLabelOne(named(w, from), named(w, to), label, arrow.slice(0, 2), `${first} ${arrow} ${label} ${heads === "none" ? "---" : arrow} ${last}`);
     const place = arrowBetween(facts, edge.from, edge.to, (a) => a.label === label);
     const at = place ?? facts.nodeAt.get(edge.from)!;
-    return [{ severity: "warning", kind: "looks-like-step", say, at, nodes: [edge.from, edge.to], fixes: () => stepBetween(at, place ? drawnArrow(facts, place) : "") }];
+    return [{ severity: "warning", kind: "looks-like-step", say, at, nodes: [edge.from, edge.to], fixes: () => (place ? stepBetween(facts, place) : []) }];
   });
 }
 
@@ -828,7 +811,7 @@ function unlabeledBranches(facts: Facts): Found[] {
   return facts.arrows.flatMap((edge): Found[] => {
     const [from, to] = [facts.nodeById.get(edge.from)!, facts.nodeById.get(edge.to)!];
     if (from.type !== "decision" || edge.label !== null || facts.single.has(from.id)) return [];
-    const place = arrowBetween(facts, edge.from, edge.to, (a) => a.label === null && !drawnArrow(facts, a).endsWith("---"));
+    const place = arrowBetween(facts, edge.from, edge.to, (a) => a.label === null && a.heads !== "none");
     return [{ severity: "note", kind: "unlabeled-branch", say: (w) => w.unlabeledBranch(from.label, from.lane, named(w, to)), at: place ?? facts.nodeAt.get(edge.from), nodes: [edge.from, edge.to] }];
   });
 }
@@ -854,13 +837,13 @@ function answersTwice(facts: Facts): Found[] {
 
 /**
  * A line in the first column that goes on with the statement above (DD-128).
- * Asked of the line itself: for the statement a control character is a
- * space, and its step would not stand in the first column
+ * A control character is read as a space (DD-059), so a line that begins with
+ * one is indented: where its content begins says so, the line alone does not
  */
 function unindentedLines({ broken, lines, refs }: Facts): Found[] {
   return broken.flatMap((b): Found[] => {
     const line = lines[b.next - 1];
-    if (/^\s/.test(line)) return [];
+    if (/^\s/.test(line) || b.nextColumn > 1) return [];
     const after = refs.findIndex((m) => m.line >= b.next);
     return [
       {

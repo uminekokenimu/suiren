@@ -192,7 +192,7 @@ describe("whole drawings with their lines slid (DD-136)", () => {
       );
     assert.deepStrictEqual(total(samples().map(example)), [3029, 9, 3, 4, 63]);
     const seeded = [...Array.from({ length: 30 }, (_, k) => richDiagram(k + 1).source), ...[2, 5, 9].map((seed) => hubDiagram(seed))];
-    assert.deepStrictEqual(total(seeded), [955, 123, 18, 5, 1386]);
+    assert.deepStrictEqual(total(seeded), [952, 126, 18, 3, 1346]);
   });
 
   it("have the same lines and labels every time", () => {

@@ -369,10 +369,7 @@ describe("the measures of the samples (DD-137)", () => {
 
   it("name the texts that hide their line", () => {
     const hiding = [...samples].flatMap(([name, result]) => evaluate(result).arrows.filter((a) => a.textBare < 20).map((a) => `${name}: ${result.edges[a.arrow].label}`));
-    assert.deepStrictEqual(hiding.sort(), [
-      // Its arrow ends at a step with a record beside it, for which placement makes no room
-      "stress/step-text-horizontal: yes",
-    ]);
+    assert.deepStrictEqual(hiding.sort(), []);
   });
 
   it("have these sums, so that a change of the measures is seen", () => {

@@ -63,3 +63,12 @@ seconds per pass). That is the router's search and its tracks (made faster in DD
 **Rationale**: A blemish is worth a few more milliseconds, not a minute; a fault is
 worth the minute. Counting work makes that rule exact and the same everywhere, and
 gives the suite a budget that needs no stopwatch.
+
+**Note** (2026-12-27): a long label, which can have two lines
+([DD-156](DD-156-a-long-label-on-two-lines.md)), counts in the rounds for a label as if it
+had one. The rounds with more room are tried and the best is chosen by what the labels
+would report with one line each (`labelOnOneLine` in `src/labelling.ts`); then the first
+round is drawn that is as good with two lines as the chosen one is with one. Where more
+room gives only the two lines a place, the first round stays: a seeded drawing was 630 ×
+4350 for one such label instead of 508 × 2550. Where two lines have their place sooner,
+the drawing is that sooner round. A first round without a fault is drawn as it is.

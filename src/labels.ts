@@ -7,7 +7,7 @@
 import type { Point, Rect } from "./types.js";
 import type { Labels, RouteBox } from "./forms.js";
 import type { Slid } from "./routeslide.js";
-import { OWN_LINE_GAP, labelRun, labelSize } from "./labelsizes.js";
+import { OWN_LINE_GAP, labelRoom, labelRun, labelSize } from "./labelsizes.js";
 import type { LabelMeasures } from "./labelsizes.js";
 
 /** Minimum gap between a label box and lines of other edges */
@@ -301,6 +301,63 @@ function othersWithin(box: Rect, distance: number, own: number, { down, across, 
 /** The width and the height of a label. */
 type Size = Pick<Rect, "width" | "height">;
 
+/**
+ * The sizes of a label on a stretch of its line across the flow and on one
+ * down it. They differ for a long label, which has two lines where its line
+ * runs as its text does (DD-156).
+ */
+interface Sizes {
+  readonly across: Size;
+  readonly down: Size;
+  /** The label has two lines on a stretch across the flow */
+  readonly twoAcross: boolean;
+  /** The label has two lines on a stretch down the flow */
+  readonly twoDown: boolean;
+}
+
+/**
+ * The ways to write a label (DD-156). A long label has three: as placement
+ * made room for it, with two lines where its line runs as its text does; with
+ * one line on every stretch; and with two lines on every stretch. A label
+ * that has one line either way has the first alone.
+ */
+interface Forms {
+  readonly made: Sizes;
+  readonly oneLine: Sizes;
+  readonly twoLines: Sizes;
+  readonly long: boolean;
+}
+
+/** The ways to write a label, by its sizes. */
+function formsOf(label: string, m: LabelMetrics): Forms {
+  const [across, down] = [labelSize(label, m, false), labelSize(label, m, true)];
+  const long = across.width !== down.width || across.height !== down.height;
+  // The text runs down the flow with horizontal lanes: there the two lines stand on the stretches down it
+  const [one, two] = m.transposed ? [across, down] : [down, across];
+  return {
+    made: { across, down, twoAcross: long && !m.transposed, twoDown: long && m.transposed },
+    oneLine: { across: one, down: one, twoAcross: false, twoDown: false },
+    twoLines: { across: two, down: two, twoAcross: long, twoDown: long },
+    long,
+  };
+}
+
+/**
+ * Whether a line is the room that placement made for the two lines of a long
+ * label (DD-156): one straight stretch between two steps that runs as the
+ * text does, long enough for the two lines with their bare line, and too
+ * short for the text on one line.
+ */
+function isRoomForTwoLines(route: readonly Point[], { made, oneLine, twoLines }: Forms): boolean {
+  if (route.length !== 2) return false;
+  const [p, q] = route;
+  const horizontal = p.y === q.y;
+  if (!(horizontal ? made.twoAcross : made.twoDown)) return false;
+  const length = Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
+  const along = ({ across, down }: Sizes): number => (horizontal ? across.width : down.height);
+  return length >= labelRoom(along(twoLines)) && length < labelRoom(along(oneLine));
+}
+
 /** A place a label could go. */
 interface Candidate {
   readonly box: Rect;
@@ -315,11 +372,15 @@ interface Candidate {
  * each segment first, then further along each, so that a label can slide past
  * lines that cross near the start.
  */
-function candidatesAlong(route: readonly Point[], { width, height }: Size): Candidate[] {
+function candidatesAlong(route: readonly Point[], sizes: Sizes): Candidate[] {
   let before = 0;
   const segments = route.slice(1).map((q, i) => {
     const p = route[i];
     const horizontal = p.y === q.y;
+    const { width, height } = horizontal ? sizes.across : sizes.down;
+    // A label of two lines goes on a stretch only where that leaves the line in sight, as on a gap that
+    // placement made; beside a shorter stretch it stands as a label of one line does (DD-156)
+    const twoLines = horizontal ? sizes.twoAcross : sizes.twoDown;
     const length = horizontal ? Math.abs(q.x - p.x) : Math.abs(q.y - p.y);
     const sign = horizontal ? Math.sign(q.x - p.x) : Math.sign(q.y - p.y);
     const along = horizontal ? width : height;
@@ -338,13 +399,13 @@ function candidatesAlong(route: readonly Point[], { width, height }: Size): Cand
         : [{ x: x + OWN_LINE_GAP, y: y - height / 2 }, { x: x - OWN_LINE_GAP - width, y: y - height / 2 }];
       return corners.map((corner) => ({ box: { ...corner, width, height }, onSegment: -1, at: start + offset }));
     };
-    return { length, along, first: along / 2 + OWN_LINE_GAP + 6, on, beside };
+    return { length, carries: length >= (twoLines ? labelRoom(along) : labelRun(along)), first: along / 2 + OWN_LINE_GAP + 6, on, beside };
   });
   // Beside a segment too short for the usual distance from its start, the label stands along its middle
-  const near = segments.flatMap(({ length, along, first, on, beside }) => [...(length >= labelRun(along) ? [on(first)] : []), ...beside(Math.min(length / 2, first))]);
-  const further = segments.flatMap(({ length, first, on, beside }) => {
+  const near = segments.flatMap(({ length, carries, first, on, beside }) => [...(carries ? [on(first)] : []), ...beside(Math.min(length / 2, first))]);
+  const further = segments.flatMap(({ length, carries, first, on, beside }) => {
     const spots: Candidate[] = [];
-    for (let offset = first + LABEL_SLIDE_STEP; offset <= length - first; offset += LABEL_SLIDE_STEP) spots.push(on(offset), ...beside(offset));
+    for (let offset = first + LABEL_SLIDE_STEP; offset <= length - first; offset += LABEL_SLIDE_STEP) spots.push(...(carries ? [on(offset)] : []), ...beside(offset));
     return spots;
   });
   return [...near, ...further];
@@ -391,23 +452,32 @@ function stretchHitsRect({ down, at, lo, hi }: SharedStretch, r: Rect): boolean 
   return at < across + thick && at + HAIR > across && lo < along + long && hi > along;
 }
 
+/** A place that a label could take, with what it costs: the places are tried in the order of their costs. */
+interface Priced {
+  readonly candidate: Candidate;
+  readonly cost: number;
+}
+
 /**
- * The candidates in the order in which they are tried. Spots on or beside the
- * arrow's own stretches come first, since a label on a shared one is
- * ambiguous; among them the one nearest to the source, a spot beside the line
- * counting as one further along (DD-048: a label beside a line can read as
- * another line's; DD-062: one far from its decision reads as nobody's).
+ * The candidates in the order in which they are tried, each with its cost.
+ * Spots on or beside the arrow's own stretches come first, since a label on
+ * a shared one is ambiguous; among them the one nearest to the source, a spot
+ * beside the line counting as one further along (DD-048: a label beside a
+ * line can read as another line's; DD-062: one far from its decision reads
+ * as nobody's).
+ *
+ * @param below - Only the candidates that cost less than this are of interest: the others may be left out
  */
-function inOrder(candidates: readonly Candidate[], shared: readonly SharedStretch[]): Candidate[] {
+function inOrder(candidates: readonly Candidate[], shared: readonly SharedStretch[], below = Infinity): Priced[] {
   const besideShared = ({ box }: Candidate): boolean => {
     const grown = grownBy(box, OWN_LINE_GAP + 1);
     return shared.some((stretch) => stretchHitsRect(stretch, grown));
   };
-  const cost = (c: Candidate): number => (shared.length > 0 && besideShared(c) ? 1e9 : 0) + (c.at + (c.onSegment >= 0 ? 0 : LABEL_BESIDE_COST));
-  return candidates
-    .map((candidate) => ({ candidate, cost: cost(candidate) }))
-    .sort((a, b) => a.cost - b.cost)
-    .map(({ candidate }) => candidate);
+  /** How far along its route a candidate is: it costs no less */
+  const along = (c: Candidate): number => c.at + (c.onSegment >= 0 ? 0 : LABEL_BESIDE_COST);
+  const cost = (c: Candidate): number => (shared.length > 0 && besideShared(c) ? 1e9 : 0) + along(c);
+  const wanted = below === Infinity ? candidates : candidates.filter((c) => along(c) < below);
+  return wanted.map((candidate) => ({ candidate, cost: cost(candidate) })).sort((a, b) => a.cost - b.cost);
 }
 
 /** A place away from the line. */
@@ -431,7 +501,7 @@ function spotsAround(wanted: Rect, route: readonly Point[]): Spot[] {
 }
 
 /** The middle of the longest segment of a route, below the lane names: where a label goes that has no place at all. */
-function onLongestSegment(route: readonly Point[], { width, height }: Size, m: LabelMetrics): Rect | null {
+function onLongestSegment(route: readonly Point[], sizes: Sizes, m: LabelMetrics): Rect | null {
   let longest = -1;
   let box: Rect | null = null;
   for (let i = 1; i < route.length; i++) {
@@ -439,6 +509,7 @@ function onLongestSegment(route: readonly Point[], { width, height }: Size, m: L
     const length = Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
     if (length <= longest) continue;
     longest = length;
+    const { width, height } = p.y === q.y ? sizes.across : sizes.down;
     box = { x: (p.x + q.x) / 2 - width / 2, y: Math.max(m.headerHeight + LABEL_NODE_MARGIN, (p.y + q.y) / 2 - height / 2), width, height };
   }
   return box;
@@ -492,19 +563,25 @@ function standsNow(box: Rect, { labels }: Ground): void {
  * as the routes are long, and of the spots around a line where none will do:
  * each asks what is near it, not all steps, labels, and lines.
  *
+ * A long label is written as placement made room for it, or, where that way
+ * has no clear place, with one line, or on a straight line between two steps
+ * with two lines on that line whichever way it runs (DD-156). On the room made
+ * for its two lines it reports no penalty: the drawing has paid for its room.
+ *
  * @param edges - The arrows with their texts
  * @param routes - Routed polylines in the same order
  * @param nodes - The boxes of the steps
  * @param m - The sizes of labels
+ * @param onOneLine - Every long label has one line, but on the room made for its two: what the labels would report without their second line
  * @returns Label box per edge (null for unlabeled edges), and a penalty for
  *   labels that had to cover other lines or nodes
  */
-export function placeLabels(edges: readonly LabeledArrow[], routes: readonly (readonly Point[])[], nodes: readonly RouteBox[], m: LabelMetrics): Labels {
+export function placeLabels(edges: readonly LabeledArrow[], routes: readonly (readonly Point[])[], nodes: readonly RouteBox[], m: LabelMetrics, onOneLine = false): Labels {
   let penalty = 0;
   const ground = groundOf(nodes, routes, [], m);
   const boxes = edges.map((edge, index) => {
     if (!edge.label) return null;
-    const { box, penalty: cost } = placeLabel({ size: labelSize(edge.label, m), route: routes[index], own: index }, ground, m);
+    const { box, penalty: cost } = placeLabel(wantedFor(edge.label, routes[index], index, m, onOneLine), ground, m);
     penalty += cost;
     if (box) standsNow(box, ground);
     return box;
@@ -512,9 +589,34 @@ export function placeLabels(edges: readonly LabeledArrow[], routes: readonly (re
   return { boxes, penalty };
 }
 
-/** A label that wants a place: its size, its line, and the number of that line. */
+/**
+ * Whether a label is long: it has two lines where its line runs as its text does (DD-156).
+ *
+ * @param label - Label text
+ * @param m - The sizes of labels
+ * @returns True for a label with two ways to be written
+ */
+export function isLongLabel(label: string, m: LabelMetrics): boolean {
+  return formsOf(label, m).long;
+}
+
+/** A label with the ways it may be written on its line, in the order of trying (see {@link placeLabels}). */
+function wantedFor(label: string, route: readonly Point[], own: number, m: LabelMetrics, onOneLine: boolean): Wanted {
+  const forms = formsOf(label, m);
+  if (!forms.long) return { sizes: forms.made, others: [], route, own, hasItsRoom: false };
+  if (isRoomForTwoLines(route, forms)) return { sizes: forms.made, others: [], route, own, hasItsRoom: true };
+  if (onOneLine) return { sizes: forms.oneLine, others: [], route, own, hasItsRoom: false };
+  // Two lines across their text take more of a line than one: only on the straight line between two steps, whose room placement measured
+  return { sizes: forms.made, others: route.length === 2 ? [forms.oneLine, forms.twoLines] : [forms.oneLine], route, own, hasItsRoom: false };
+}
+
+/** A label that wants a place: its sizes, its line, and the number of that line. */
 interface Wanted {
-  readonly size: Size;
+  readonly sizes: Sizes;
+  /** Other ways to write it (DD-156): the places of all the ways are tried in one order, and at one place this way comes before them */
+  readonly others: readonly Sizes[];
+  /** It stands on the room that placement made for its two lines: no round with more room is tried for its sake */
+  readonly hasItsRoom: boolean;
   readonly route: readonly Point[];
   readonly own: number;
 }
@@ -540,24 +642,71 @@ function isPlain(c: Candidate, margin: number, label: Wanted, ground: Ground, m:
 }
 
 /** The places for a label on and beside its line, in the order of trying. */
-function placesFor({ size, route, own }: Wanted, { tracks }: Ground): Candidate[] {
-  return inOrder(candidatesAlong(route, size), sharedStretches(route, own, tracks));
+function placesFor({ sizes, route, own }: Wanted, { tracks }: Ground): Priced[] {
+  return inOrder(candidatesAlong(route, sizes), sharedStretches(route, own, tracks));
+}
+
+/**
+ * The first of some places, which are in the order of trying, that is plain
+ * and costs less than `below`.
+ *
+ * @param strictly - Beside its line, no other line may come as close to the label as its own
+ */
+function firstPlain(places: readonly Priced[], strictly: boolean, label: Wanted, ground: Ground, m: LabelMetrics, below = Infinity): Priced | null {
+  for (const place of places) {
+    if (place.cost >= below) break;
+    const c = place.candidate;
+    if (isPlain(c, strictly && c.onSegment < 0 ? LABEL_RIVAL : LABEL_LINE_MARGIN, label, ground, m)) return place;
+  }
+  return null;
 }
 
 /** The first of some places that is plain, or null; preferably one where, beside its line, no other line comes as close as its own. */
-function plainPlace(places: readonly Candidate[], label: Wanted, ground: Ground, m: LabelMetrics): Rect | null {
-  const plain =
-    places.find((c) => isPlain(c, c.onSegment < 0 ? LABEL_RIVAL : LABEL_LINE_MARGIN, label, ground, m)) ??
-    places.find((c) => isPlain(c, LABEL_LINE_MARGIN, label, ground, m));
-  return plain?.box ?? null;
+function plainPlace(places: readonly Priced[], label: Wanted, ground: Ground, m: LabelMetrics): Rect | null {
+  return (firstPlain(places, true, label, ground, m) ?? firstPlain(places, false, label, ground, m))?.candidate.box ?? null;
+}
+
+/**
+ * The plain place of a label that can be written in several ways (DD-156).
+ * The places of all the ways are tried in one order, the place nearest to the
+ * source first, and at one place the way that comes first: so a label keeps
+ * one line near its source where two lines have no clear place there, rather
+ * than move along its line or beside the lanes (DD-062).
+ *
+ * @param places - The places of the first way, which is `label` itself, in the order of trying
+ * @param shared - The stretches of its route that other lines run on too
+ */
+function plainPlaceOfWays(label: Wanted, places: readonly Priced[], shared: readonly SharedStretch[], ground: Ground, m: LabelMetrics): Rect | null {
+  const ways: readonly Wanted[] = [label, ...label.others.map((sizes) => ({ ...label, sizes }))];
+  // The places of a way, where all of them were asked for
+  const all: (readonly Priced[] | undefined)[] = [places];
+  for (const strictly of [true, false]) {
+    let best: Priced | null = null;
+    for (const [k, written] of ways.entries()) {
+      // Of a later way only a place before the one that is found counts: at the same place the earlier way stands
+      const below: number = best?.cost ?? Infinity;
+      const its = all[k] ?? inOrder(candidatesAlong(written.route, written.sizes), shared, below);
+      if (below === Infinity) all[k] = its;
+      best = firstPlain(its, strictly, written, ground, m, below) ?? best;
+    }
+    if (best) return best.candidate.box;
+  }
+  return null;
 }
 
 /** Finds the place of one label among the steps, the lines, and the labels that have theirs (see {@link placeLabels}). */
 function placeLabel(label: Wanted, ground: Ground, m: LabelMetrics): { readonly box: Rect | null; readonly penalty: number } {
-  const { size, route, own } = label;
-  const candidates = placesFor(label, ground);
-  const plain = plainPlace(candidates, label, ground, m);
+  const shared = sharedStretches(label.route, label.own, ground.tracks);
+  const places = inOrder(candidatesAlong(label.route, label.sizes), shared);
+  const plain = label.others.length > 0 ? plainPlaceOfWays(label, places, shared, ground, m) : plainPlace(places, label, ground, m);
   if (plain) return { box: plain, penalty: 0 };
+  const { box, penalty } = withoutClearPlace(label, places.map(({ candidate }) => candidate), ground, m);
+  return { box, penalty: label.hasItsRoom ? 0 : penalty };
+}
+
+/** The place of a label that has no clear one on or beside its line, and what that costs (DD-063). */
+function withoutClearPlace(label: Wanted, candidates: readonly Candidate[], ground: Ground, m: LabelMetrics): { readonly box: Rect | null; readonly penalty: number } {
+  const { sizes, route, own } = label;
   const isFree = (box: Rect): boolean => standsFree(box, ground.nodes, ground.labels, m);
 
   // A label lying across another arrow reads as that arrow's: rather a
@@ -581,7 +730,7 @@ function placeLabel(label: Wanted, ground: Ground, m: LabelMetrics): { readonly 
   // clear of other lines when there is such a one, since a label a little away
   // from its line still reads, and one over a step hides the step's name
   const free = spots.find((s) => isFree(s.box) && othersIn(s.box, LABEL_LINE_MARGIN, label, ground, 0) === 0) ?? spots.find((s) => isFree(s.box));
-  return { box: free?.box ?? onLongestSegment(route, size, m), penalty: LABEL_ON_LINE_PENALTY + LABEL_ON_NODE_PENALTY };
+  return { box: free?.box ?? onLongestSegment(route, sizes, m), penalty: LABEL_ON_LINE_PENALTY + LABEL_ON_NODE_PENALTY };
 }
 
 /** How much farther from its step a label may come that stood far from it already */
@@ -668,11 +817,11 @@ export function labelsAfterSlide(
   for (const k of open) boxes[k] = null;
   const ground = groundOf(nodes, lines, boxes, m);
   for (const k of open) {
-    const label: Wanted = { size: labelSize(edges[k].label!, m), route: lines[k], own: k };
+    const label: Wanted = { sizes: formsOf(edges[k].label!, m).made, others: [], route: lines[k], own: k, hasItsRoom: false };
     const noFarther = noFartherOf(k);
     // Few places are near the step: where none of them will do, the others need no look
     const mayDo = (c: Candidate): boolean => noFarther(c.box) && isPlain(c, LABEL_LINE_MARGIN, label, ground, m);
-    if (!candidatesAlong(label.route, label.size).some(mayDo)) return null;
+    if (!candidatesAlong(label.route, label.sizes).some(mayDo)) return null;
     const box = plainPlace(placesFor(label, ground), label, ground, m);
     if (box === null || !noFarther(box) || !reads(box, k)) return null;
     boxes[k] = box;

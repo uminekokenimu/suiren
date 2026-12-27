@@ -42,7 +42,8 @@ const NARROW_MIN_WRAP_EM = 5;
  */
 export function place(content: ParseResult, settings: LayoutOptions, hints: readonly Hint[] = [], kept?: KeptPlans): Placed {
   const { lanes, nodes, edges } = content;
-  const { sizes, ranks, packs, metrics: m, rowPlan } = withRoom(planFor(content, narrowed(settings, hints), kept), hints);
+  const oneLineLabels = hints.some((hint) => hint.ask === "oneLine");
+  const { sizes, ranks, packs, metrics: m, rowPlan } = withRoom(planFor(content, narrowed(settings, hints), oneLineLabels, kept), hints);
   const maxRank = greatest(ranks.values(), -1);
   const rows = placeRows(rowPlan, maxRank, m);
   const placedLanes = positionLanes(lanes, calculateLaneWidths(lanes, nodes, sizes, m, rowPlan.laneExtra, packs), m);
@@ -59,6 +60,7 @@ export function place(content: ParseResult, settings: LayoutOptions, hints: read
     headerHeight: m.headerHeight,
     fontSize: m.fontSize,
     labelFontSize: m.labelFontSize,
+    ...(m.oneLineLabels ? { oneLineLabels: true as const } : {}),
     lineHeight: m.lineHeight,
     lanes: placedLanes,
     ...(m.laneGroups.length > 0 ? { laneGroups: positionLaneGroups(placedLanes, m), laneGroupHeaderSize: m.groupHeader } : {}),
@@ -117,11 +119,15 @@ export function keepPlans(content: ParseResult): KeptPlans {
   return { content, bySettings: new Map() };
 }
 
-/** The plan of a content under some options: the one that is kept, or a new one, which is kept from then on. */
-function planFor(content: ParseResult, options: LayoutOptions, kept: KeptPlans | undefined): Plan {
-  if (kept?.content !== content) return planLayout(content, options);
-  const key = JSON.stringify(options);
-  const plan = kept.bySettings.get(key) ?? planLayout(content, options);
+/**
+ * The plan of a content under some options: the one that is kept, or a new
+ * one, which is kept from then on. The plan with one line for every label
+ * (the hint `oneLine`) is another one under the same options.
+ */
+function planFor(content: ParseResult, options: LayoutOptions, oneLineLabels: boolean, kept: KeptPlans | undefined): Plan {
+  if (kept?.content !== content) return planLayout(content, options, oneLineLabels);
+  const key = JSON.stringify({ options, oneLineLabels });
+  const plan = kept.bySettings.get(key) ?? planLayout(content, options, oneLineLabels);
   kept.bySettings.set(key, plan);
   return plan;
 }
@@ -163,11 +169,11 @@ export function roomier(settings: LayoutOptions, between: { readonly lanes: numb
   return { ...settings, lanePadding: lanePadding + between.lanes * LANE_PADDING_STEP, rowHeight: rowHeight + between.rows * ROW_HEIGHT_STEP };
 }
 
-/** Sizes the steps and gives each its row in flow space, where the flow always runs down. */
-function planLayout(input: ParseResult, options: LayoutOptions): Plan {
+/** Sizes the steps and gives each its row in flow space, where the flow always runs down; the room for labels is that of one line each where `oneLineLabels` says so. */
+function planLayout(input: ParseResult, options: LayoutOptions, oneLineLabels: boolean): Plan {
   const horizontal = (options.orientation ?? input.orientation) === "horizontal";
   const { lanes, nodes, edges } = input;
-  const plain = { ...resolveMetrics(options), transposed: horizontal, uniform: options.uniform ?? false };
+  const plain = { ...resolveMetrics(options), transposed: horizontal, uniform: options.uniform ?? false, ...(oneLineLabels && { oneLineLabels }) };
   // The numbers of the steps (DD-079): by the option, else by the first line of the source
   const numbered: Metrics = (options.numbered ?? input.numbered) ? { ...plain, numbers: stepNumbers(nodes) } : plain;
   // Wrapped lane titles make the header taller, and so do the names of groups of lanes (DD-076)

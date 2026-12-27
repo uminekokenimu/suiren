@@ -70,3 +70,9 @@ arrow in the text of a note, where a step further to the right stood on the line
 `src/parser.ts`, the messages in `src/parserwords.ts` ([DD-149](DD-149-the-words-in-files-of-their-own.md)). `test/statements.test.js` holds the forms: statements written by hand, both ways, and a copy
 as JSON between the steps for every sample and for damaged texts. `test/reading.test.js` holds what is
 read and refused, and `test/check.test.js` what the check takes from the statements.
+
+**Note, 2026-12-27**: the last point under "Not done" is done, and its task is no longer in TODO.md: the check
+takes the place of a phase's name and of a label, the heads of an arrow, and where the content of a line begins
+from the statements. A line that begins with a control character counts as indented, since one is read as a
+space. The raw text is still read in two places beside them: a line that begins with a blank is indented
+whatever follows, and an arrow that comes without the place of its label is searched for the label.

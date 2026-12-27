@@ -212,7 +212,9 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     const heads = ["> x", "> x", "> > x", "- > x", ">x", "> - x"];
     const further = ["\t>", "\t>", "    >", "\t> y", "\t> y", "    > y", "</pre>", "</pre>", "<span>", "word", ">", "> z", "\t> </pre>", "\t> # h", "\t> - i", "\t> ===", "\t>> q", "> > w", "===", "\t> ~~~", "\t*", "[a]: /u", "\t> <script>", "", "- k", "\ttext"];
     const md = new MarkdownIt({ html: true });
-    let told = 0;
+    // Blocks that the loaded markdown-it shows and that are told: because readers read a line above them differently
+    // (the error names that line, with the sentence for a mark behind a tab or behind four spaces), or for another cause
+    const told = { differently: 0, otherwise: 0 };
     for (let seed = 1; seed <= 5000; seed++) {
       const r = rng(seed);
       const pick = (list) => list[Math.floor(r() * list.length)];
@@ -224,10 +226,28 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
       const drawn = found.filter((b) => !b.problem).map((b) => b.startLine);
       assert.ok(drawn.every((line) => theirs.includes(line)), `seed ${seed}: drawn, but not there: ${JSON.stringify(doc)}`);
       assert.ok(theirs.every((line) => found.some((b) => b.startLine === line)), `seed ${seed}: neither drawn nor told: ${JSON.stringify(doc)}`);
-      told += theirs.filter((line) => !drawn.includes(line)).length;
+      for (const line of theirs.filter((line) => !drawn.includes(line))) {
+        const { message, line: at, column } = found.find((b) => b.startLine === line).problem;
+        const before = lines[at - 1]?.slice(0, column - 1);
+        if (/^A tab in the indentation/.test(message)) assert.strictEqual(lines[at - 1]?.[column - 1], "\t", `seed ${seed}: no tab at ${at}:${column}: ${JSON.stringify(doc)}`);
+        else if (/^A mark of Markdown stands behind 4 spaces/.test(message)) assert.match(before, / {4}$/, `seed ${seed}: no four spaces before ${at}:${column}: ${JSON.stringify(doc)}`);
+        else {
+          told.otherwise++;
+          continue;
+        }
+        assert.ok(at < line, `seed ${seed}: told at line ${at}, not above the block: ${JSON.stringify(doc)}`);
+        told.differently++;
+      }
     }
-    // Blocks of markdown-it that are told: those that CommonMark reads otherwise
-    assert.ok(told <= 20, `${told} blocks told`);
+    // How many are told because readers differ follows the reader that is loaded. One that takes a ">" behind a tab for
+    // the mark of the quote above it (markdown-it up to 15.0) is the second reading of the finder itself: what it shows
+    // is told for no such line. One that reads the mark as CommonMark does (markdown-it 15.2) shows some 280 blocks
+    // where the other shows none: those are told
+    const takesMark = md.parse("> x\n\t>\n</pre>\n~~~\n~~~", {}).every((t) => t.type !== "fence");
+    if (takesMark) assert.strictEqual(told.differently, 0, `${told.differently} blocks told because readers differ`);
+    else assert.ok(told.differently > 0, "no block told because readers differ");
+    // The others: those that CommonMark reads otherwise than the loaded reader
+    assert.ok(told.otherwise <= 20, `${told.otherwise} blocks told for another cause`);
   });
 
   it("takes an underline below lazy lines that look like a table (DD-107)", () => {

@@ -150,7 +150,9 @@ export type Hint =
   /** This many times more room between the lanes and between the rows: for arrows in conflict, or a label without a place */
   | { readonly ask: "room"; readonly times: number }
   /** Names wrapped at this share of the usual width, the lanes at their least padding: for a drawing wider than asked */
-  | { readonly ask: "narrow"; readonly share: number };
+  | { readonly ask: "narrow"; readonly share: number }
+  /** One line for every label of an arrow, also a long one: for a drawing in which the second lines cost a label its place (DD-156) */
+  | { readonly ask: "oneLine" };
 
 /**
  * The placed diagram: everything that stands somewhere before any arrow is
@@ -172,6 +174,8 @@ export interface Placed {
   readonly fontSize: number;
   /** Font size of the labels of arrows, for which there is room */
   readonly labelFontSize: number;
+  /** The room is made for labels of one line, and each is written so, also a long one (DD-156); absent where a long label may have two lines */
+  readonly oneLineLabels?: true;
   /** Distance between the lines of a wrapped name: the boxes are as high as their lines need */
   readonly lineHeight: number;
   /** The lanes from left to right, with the lines of their names */
