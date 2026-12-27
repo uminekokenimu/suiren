@@ -3,7 +3,7 @@
  * for the tests that hold the broken text to the whole one.
  */
 
-import { arrowsIn } from "../dist/parser.js";
+import { arrowsIn } from "../dist/statements.js";
 
 /** A line whose arrows, if any, are text: a lane, or a line that begins with a word of its own */
 const NO_FLOW = /^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*[=＝]|(?:title|phase|group|note|mark|link|legend)\s+(?![\s=＝:：]))/;

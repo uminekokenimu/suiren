@@ -57,18 +57,15 @@ export function rectsOverlap(a, b) {
 }
 
 /**
- * Checks all invariants of a layout result.
+ * Builds the rule for which edges may share line segments: arrows of one kind
+ * into the same node (a merge, DD-019, DD-048), and arrows of one kind in a
+ * fan-out bundle. A bundle is what leaves a step with more than three arrows
+ * that close no loop, a decision with more than six (DD-033), a step with
+ * arrows to three or more other lanes that nothing else leads to (DD-048), or
+ * a fork bar's branches into one column (DD-033).
  *
- * @param result - LayoutResult
- * @returns Violations (empty when the layout is valid)
- */
-/**
- * Builds the rule for which edges may share line segments (DD-019, DD-033,
- * DD-048): arrows of one kind into the same node (merge), and arrows of one
- * kind in a fan-out bundle (a node with more than three non-loop arrows out
- * or with arrows to three or more other lanes that nothing else leads to,
- * or a fork bar's branches into
- * the same column).
+ * The router has these thresholds too. They are written here a second time on
+ * purpose: this states the decided rule, so a router that moves one fails.
  */
 export function sharingRule(result) {
   const nodeOf = new Map(result.nodes.map((n) => [n.id, n]));
@@ -119,13 +116,17 @@ export function labelOverNode(label, n) {
  *
  * @param result - LayoutResult
  * @param options - The layout's options that change how text is measured (see {@link titleProblems})
+ * @param content - The parsed diagram the layout was made from. A result alone does not say
+ *   which arrows it should hold: without the content, a missing arrow is not seen
  * @returns Violations
  */
-export function checkLayout(result, options = {}) {
+export function checkLayout(result, options = {}, content) {
   // Horizontal lanes (DD-043) are checked in flow space, where the flow runs down
-  if (result.orientation === "horizontal") return [...checkLayout(toFlow(result), options).filter((p) => !p.startsWith("text block of")), ...layoutProblems(result, options), ...stepTextProblems(result)];
+  if (result.orientation === "horizontal") return [...checkLayout(toFlow(result), options, content).filter((p) => !p.startsWith("text block of")), ...layoutProblems(result, options), ...stepTextProblems(result)];
   const problems = [...layoutProblems(result, options), ...stepTextProblems(result)];
   const { nodes, edges, lanes } = result;
+  if (content) problems.push(...arrowProblems(content, edges));
+  problems.push(...flowProblems(result), ...labelReachProblems(result), ...barProblems(result));
 
   // Nodes never overlap each other
   for (let i = 0; i < nodes.length; i++) {
@@ -223,6 +224,72 @@ export function checkLayout(result, options = {}) {
     }
   }
   return problems;
+}
+
+/** Every arrow of the content has a line from its step to its step, and there is no line besides */
+function arrowProblems(content, edges) {
+  const open = new Map();
+  const count = (name, by) => open.set(name, (open.get(name) ?? 0) + by);
+  for (const e of content.edges) count(`${e.from} -> ${e.to}`, 1);
+  for (const e of edges) count(`${e.source} -> ${e.target}`, -1);
+  return [...open].filter(([, n]) => n !== 0).map(([name, n]) => `${n > 0 ? "arrow without its line" : "line without its arrow"}: ${name}`);
+}
+
+/**
+ * An arrow that is not marked as closing a loop (DD-014) runs with the flow,
+ * in flow space: its target does not stand above its source. The two may
+ * share a row.
+ */
+function flowProblems(result) {
+  const byId = new Map(result.nodes.map((n) => [n.id, n]));
+  return result.edges
+    .filter((e) => !e.loop && byId.get(e.target)?.y < byId.get(e.source)?.y - 0.5)
+    .map((e) => `arrow against the flow: ${e.source} -> ${e.target}`);
+}
+
+/**
+ * How far a label may lie from its own line, in heights of its own font. A
+ * label stands beside its line, and further off only where the places beside
+ * it are taken: at most 2.4 in the samples and in the random diagrams of the
+ * fast tier, and 3 among some thousands of further random diagrams.
+ */
+const LABEL_REACH = 4;
+
+/** A label lies near its own line */
+function labelReachProblems(result) {
+  const reach = LABEL_REACH * result.labelFontSize;
+  return result.edges
+    .filter((e) => e.labelBox && segments(e).every(([p, q]) => distanceToSegment(e.labelBox, p, q) > reach))
+    .map((e) => `label far from its line: ${e.source} -> ${e.target}`);
+}
+
+/** The distance from a box to a segment that runs along an axis */
+function distanceToSegment(b, p, q) {
+  const dx = Math.max(0, b.x - Math.max(p.x, q.x), Math.min(p.x, q.x) - (b.x + b.width));
+  const dy = Math.max(0, b.y - Math.max(p.y, q.y), Math.min(p.y, q.y) - (b.y + b.height));
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * A fork or join bar, in flow space: it reaches across lanes towards its
+ * branches (DD-036), so it lies on its own lane and within the band from the
+ * first to the last lane of itself and of the steps its arrows join. Every
+ * other step is held to its lane, or to the lanes it covers, by
+ * layoutProblems and spanProblems.
+ */
+function barProblems(result) {
+  const laneOf = (id) => id.slice(0, id.indexOf(":"));
+  const lanes = new Map(result.lanes.map((l) => [l.alias, l]));
+  const byId = new Map(result.nodes.map((n) => [n.id, n]));
+  const inside = (bar) => {
+    const own = lanes.get(laneOf(bar.id));
+    if (!own) return false;
+    const joined = result.edges.flatMap((e) => (e.source === bar.id ? [e.target] : e.target === bar.id ? [e.source] : []));
+    const band = [own, ...joined.flatMap((id) => byId.get(id)?.lanes ?? [laneOf(id)]).map((alias) => lanes.get(alias)).filter(Boolean)];
+    const b = box(bar);
+    return b.right > own.x && b.left < own.x + own.width && b.left >= Math.min(...band.map((l) => l.x)) - 0.5 && b.right <= Math.max(...band.map((l) => l.x + l.width)) + 0.5;
+  };
+  return result.nodes.filter((n) => n.type === "parallel" && !inside(n)).map((bar) => `bar outside its lanes: ${bar.id}`);
 }
 
 /**

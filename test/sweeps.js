@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { checkDiagram, checkFixes, diffDiagrams, diffText, findSwimlaneBlocks, layout, locate, parse, renderMarkdown, syncMarkdownImages, unitedDiagram } from "../dist/index.js";
 import { markdownItSuiren } from "../dist/markdown-it.js";
 import { remarkSuiren } from "../dist/remark.js";
-import { applyEdits } from "../dist/utils.js";
+import { applyEdits } from "../dist/helpers.js";
 import { run } from "../dist/cli.js";
 import { richDiagram, rng } from "./generators.js";
 import { checkLayout, layoutProblems } from "./invariants.js";
@@ -474,7 +474,7 @@ export function markdownBlockProblems(seed) {
   }
   // Each drawing (or error) of renderMarkdown in the container of its block
   // (a line that only looks like a block gets its error where it stands, in no container of a block)
-  const drawn = md.parse(renderMarkdown(doc), {}).filter((t) => t.type === "html_block" && /^ {0,3}<(?:div class="suiren-diagram-block"|p class="suiren-error")/.test(t.content) && !/is text to Markdown|A tab in the indentation/.test(t.content));
+  const drawn = md.parse(renderMarkdown(doc), {}).filter((t) => t.type === "html_block" && /^ {0,3}<(?:div class="suiren-diagram-block"|p class="suiren-error")/.test(t.content) && !/is text to Markdown|A tab in the indentation|A mark of Markdown stands behind/.test(t.content));
   const levels = fences(doc).filter((t) => !told.has(t.map[0] + 1)).map((t) => t.level);
   if (JSON.stringify(drawn.map((t) => t.level)) !== JSON.stringify(levels)) problems.push(`${name}: renderMarkdown puts drawings at levels ${JSON.stringify(drawn.map((t) => t.level))}, the blocks stand at ${JSON.stringify(levels)}`);
   // The image of each block in the block's container, as markdown-it reads the synced document

@@ -66,6 +66,15 @@ describe("lineMarks (DD-048)", () => {
     const v = edge([P(100, 0), P(100, 200)]);
     assert.deepStrictEqual(lineMarks([h, v], false).gaps, [[[]], [[]]]);
   });
+
+  it("cuts no gap where an upright line only ends on another, and one where it goes through", () => {
+    const h = edge([P(0, 50), P(200, 50)]);
+    for (const v of [edge([P(100, 0), P(100, 50)]), edge([P(100, 50), P(100, 100)])]) {
+      // Both directions of the flow: whichever line would yield
+      for (const across of [false, true]) assert.deepStrictEqual(lineMarks([h, v], across).gaps, [[[]], [[]]]);
+    }
+    assert.deepStrictEqual(lineMarks([h, edge([P(100, 0), P(100, 100)])], false).gaps, [[[100]], [[]]]);
+  });
 });
 
 describe("lineMarks with line kinds (DD-048)", () => {

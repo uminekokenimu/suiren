@@ -144,3 +144,11 @@ limit.
 
 **Later**: the steps aside are taken out where the track is free, and what was left of
 the other kinds is explained in DD-097. The other order of a pair is tried in DD-127.
+
+**Note, 2026-12-27**: the counts of crossings, close runs, and steps aside in
+`test/routing.test.js` are ceilings for each seed, not exact numbers: a drawing with fewer of them
+is as good a result, and only more of them asks for a reason.
+
+**Note, 2026-12-27**: the routing that point 6 does once more lets the first one stand when `limits.work` runs out
+in it. The first one is a complete drawing, and DD-073 (point 3) returns the best drawing so far once one exists.
+Until then the diagram was refused at such a limit.

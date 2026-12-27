@@ -17,17 +17,8 @@ describe("random diagrams", () => {
   for (let seed = 1; seed <= SEEDS; seed++) {
     it(`seed ${seed}: lays out without breaking invariants`, () => {
       const source = randomDiagram(seed);
-      let result;
-      try {
-        result = layout(parse(source));
-      } catch (e) {
-        // Random shapes can conflict on the same node; that must be a clean ParseError
-        assert.ok(e instanceof SwimlaneProcessingError, `unexpected ${e}`);
-        assert.strictEqual(e.type, "ParseError");
-        assert.match(e.message, /used as both/);
-        return;
-      }
-      const problems = checkLayout(result);
+      const result = layout(parse(source));
+      const problems = checkLayout(result, {}, parse(source));
       assert.deepStrictEqual(problems, [], `seed ${seed}:\n${source}`);
       // Rendering is deterministic: a second parse and layout draw the same
       assert.strictEqual(render(source), renderLayout(result));
@@ -37,24 +28,16 @@ describe("random diagrams", () => {
   it("keeps every invariant with horizontal lanes (DD-043)", () => {
     for (let seed = 1; seed <= 15; seed++) {
       const source = randomDiagram(seed);
-      try {
-        const result = layout(parse(source), { orientation: "horizontal" });
-        assert.deepStrictEqual(checkLayout(result), [], `seed ${seed}:\n${source}`);
-      } catch (e) {
-        if (!(e instanceof SwimlaneProcessingError)) throw e;
-      }
+      const result = layout(parse(source), { orientation: "horizontal" });
+      assert.deepStrictEqual(checkLayout(result, {}, parse(source)), [], `seed ${seed}:\n${source}`);
     }
   });
 
   it("lays out the same diagram identically with the staircase option off and on", () => {
     for (let seed = 1; seed <= 10; seed++) {
       const source = randomDiagram(seed);
-      try {
-        for (const staircase of [false, true]) {
-          assert.deepStrictEqual(checkLayout(layout(parse(source), { staircase })), []);
-        }
-      } catch (e) {
-        if (!(e instanceof SwimlaneProcessingError)) throw e;
+      for (const staircase of [false, true]) {
+        assert.deepStrictEqual(checkLayout(layout(parse(source), { staircase }), {}, parse(source)), []);
       }
     }
   });
@@ -80,7 +63,7 @@ describe("the generator of rich random diagrams", () => {
     // order mark after its name, which the parser trims, and so the name of another step
     const { source, labels } = richDiagram(20261238, { hostile: true });
     const parsed = parse(source);
-    assert.deepStrictEqual(checkLayout(layout(parsed)), []);
+    assert.deepStrictEqual(checkLayout(layout(parsed), {}, parsed), []);
     assert.deepStrictEqual(svgProblems(renderLayout(layout(parsed)), { expectLabels: labels }), []);
   });
 });

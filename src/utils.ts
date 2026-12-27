@@ -1,5 +1,5 @@
 /**
- * Utility functions for text handling and SVG generation.
+ * The width of a text, estimated for each character by its script (DD-029, DD-067).
  */
 
 import {
@@ -19,7 +19,6 @@ import {
   WIDE_GREEK_WIDTHS,
   WIDE_LATIN1_WIDTHS,
 } from "./glyphwidths.js";
-import type { SourceEdit } from "./types.js";
 
 /**
  * Checks if a character is full-width (CJK, etc.).
@@ -129,6 +128,35 @@ export interface TextMeasureOptions {
 }
 
 /**
+ * The width of a text that is still being put together, in em. Its two parts
+ * stay apart until {@link emOf} adds them, so that a text measured in pieces
+ * is exactly as wide as the same text measured at once.
+ */
+export interface TextSum {
+  /** Width that bold text multiplies */
+  readonly em: number;
+  /**
+   * Width that takes no bold factor: letters measured in bold already, and
+   * CJK characters, whose fonts keep one advance for every weight (DD-118)
+   */
+  readonly bolded: number;
+}
+
+/** The width of no text at all */
+export const NO_TEXT: TextSum = { em: 0, bolded: 0 };
+
+/**
+ * The width in em of a text measured with {@link addText}.
+ *
+ * @param sum - What the pieces of the text add up to
+ * @param options - The options they were measured with
+ * @returns Width in em, as {@link getTextEm} gives it for the whole text
+ */
+export function emOf(sum: TextSum, options: TextMeasureOptions): number {
+  return (options.bold ? sum.em * BOLD_FACTOR : sum.em) + sum.bolded;
+}
+
+/**
  * Estimates the width of text in em (multiply by the font size for pixels).
  *
  * Full-width characters (CJK) and Japanese-width symbols are 1 em, CJK in bold too (DD-118). ASCII,
@@ -147,16 +175,23 @@ export interface TextMeasureOptions {
  * @returns Width in em
  */
 export function getTextEm(text: string, options: TextMeasureOptions = {}): number {
+  return emOf(addText(NO_TEXT, text, options), options);
+}
+
+/**
+ * Measures a text that follows another one, without measuring that one again.
+ *
+ * @param before - The sum of the text before it ({@link NO_TEXT} at the start)
+ * @param text - Text to measure
+ * @param options - The same for every piece of one text
+ * @returns The sum of both
+ */
+export function addText(before: TextSum, text: string, options: TextMeasureOptions): TextSum {
   const wide = options.wide === true && options.monospace !== true;
   // Wide fonts have measured bold widths; the others are scaled up
   const boldTable = wide && options.bold === true;
   const scale = options.scale ?? 1;
-  let em = 0;
-  /**
-   * Width that takes no bold factor: letters measured in bold already, and
-   * CJK characters, whose fonts keep one advance for every weight (DD-118)
-   */
-  let bolded = 0;
+  let { em, bolded } = before;
   /** Adds a letter's width in thousandths of an em from the default, wide, or wide bold table */
   const letter = (index: number, widths: readonly number[], wideWidths: readonly number[], wideBold: readonly number[]): void => {
     if (boldTable) bolded += (wideBold[index] / 1000) * WIDE_SAFETY * scale;
@@ -201,142 +236,17 @@ export function getTextEm(text: string, options: TextMeasureOptions = {}): numbe
       else em += (wide ? WIDE_OTHER_HALF_WIDTH_EM : OTHER_HALF_WIDTH_EM) * scale;
     }
   }
-  return (options.bold ? em * BOLD_FACTOR : em) + bolded;
+  return { em, bolded };
 }
 
 /**
- * Characters that XML 1.0 does not allow at all, not even as character
- * references: the C0 controls other than tab, line feed, and carriage
- * return, and the noncharacters U+FFFE and U+FFFF. A file with one of them
- * is not well-formed, and a browser shows nothing of it (DD-059).
- */
-const XML_FORBIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
-/** Half of a surrogate pair without its other half (matched as a code point) */
-const LONE_SURROGATE = /[\uD800-\uDFFF]/gu;
-
-/**
- * Escapes special XML characters for safe inclusion in SVG. Characters that
- * XML does not allow are left out, and half a surrogate pair becomes U+FFFD,
- * so the result is well-formed whatever the text is (DD-059).
+ * The width of the widest of some texts. They are gone through one by one: a
+ * long text has more lines and words than a call can take as arguments.
  *
- * @param str - String to escape
- * @returns Escaped string safe for XML/SVG
+ * @param texts - Texts to measure
+ * @param options - As for {@link getTextEm}
+ * @returns Width in em; -Infinity where there is no text, as `Math.max` has it
  */
-export function escapeXml(str: string): string {
-  return str
-    .replace(XML_FORBIDDEN, "")
-    .replace(LONE_SURROGATE, "\uFFFD")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-/**
- * Makes text safe inside an XML comment: escaped as by {@link escapeXml},
- * and without "--", which a comment must not contain (DD-059). The caller
- * keeps a space between the text and the closing "-->".
- *
- * @param str - Text for a comment
- * @returns Text that keeps the comment well-formed
- */
-export function commentText(str: string): string {
-  return escapeXml(str).replace(/-(?=-)/g, "- ");
-}
-
-/**
- * Rounds a measured width up to an even number of pixels, so that centers
- * and halves stay whole numbers and routes stay exactly orthogonal.
- *
- * @param width - Width in px
- * @returns Rounded width
- */
-export function evenCeil(width: number): number {
-  return Math.ceil(width / 2 - 1e-9) * 2;
-}
-
-/** What ends a line: a line feed, a carriage return with one, or a carriage return alone */
-const LINE_END = /\r\n|\r|\n/g;
-
-/**
- * The lines of a source text. A line ends with a line feed, with a
- * carriage return and a line feed, or with a carriage return alone (files
- * of the classic Mac OS, and what some programs put on the clipboard): the
- * line ends that editors and Markdown know (DD-073).
- *
- * @param source - The text
- * @returns Its lines, without their ends
- */
-export function sourceLines(source: string): string[] {
-  return source.split(LINE_END);
-}
-
-/**
- * Applies edits to a source text (DD-070). Line ends stay as they are
- * (see {@link sourceLines}); a column past the end of its line means the
- * end of the line, and an edit that ends at column 1 of the next line
- * takes the line end with it.
- *
- * @param source - The text
- * @param edits - Edits that do not overlap, in any order
- * @returns The changed text
- * @throws RangeError when two edits overlap
- */
-export function applyEdits(source: string, edits: readonly SourceEdit[]): string {
-  // Where each line starts, and where its text ends
-  const starts = [0];
-  const ends: number[] = [];
-  for (const end of source.matchAll(LINE_END)) {
-    ends.push(end.index);
-    starts.push(end.index + end[0].length);
-  }
-  ends.push(source.length);
-  const offset = (line: number, column: number): number => {
-    if (line > starts.length) return source.length;
-    const k = Math.max(1, line) - 1;
-    return Math.min(starts[k] + Math.max(0, column - 1), ends[k]);
-  };
-  const spans = edits
-    .map((e) => ({ from: offset(e.line, e.column), to: offset(e.endLine, e.endColumn), text: e.text }))
-    .sort((a, b) => a.from - b.from || a.to - b.to);
-  let text = "";
-  let at = 0;
-  for (const span of spans) {
-    if (span.from < at || span.to < span.from) throw new RangeError("Edits overlap");
-    text += source.slice(at, span.from) + span.text;
-    at = span.to;
-  }
-  return text + source.slice(at);
-}
-
-/**
- * The runs of neighbouring lanes among the lanes of a step across lanes
- * (DD-124): one run when they stand next to each other, else one per solid
- * part, with the lanes in between left out.
- *
- * @param covered - The step's lanes, in the order of the lanes
- * @param order - All lanes, in their order
- * @returns The runs, each in the order of the lanes
- */
-export function laneRuns(covered: readonly string[], order: readonly { readonly alias: string }[]): string[][] {
-  const at = new Map(order.map((l, i) => [l.alias, i]));
-  const runs: string[][] = [];
-  covered.forEach((alias, k) => {
-    if (k > 0 && at.get(alias) === at.get(covered[k - 1])! + 1) runs[runs.length - 1].push(alias);
-    else runs.push([alias]);
-  });
-  return runs;
-}
-
-/**
- * How thick the stretch between the boxes of a step across lanes that are not
- * neighbours is (DD-124), where the router sees the tie as a bar: 8 to 14 px,
- * three tenths of the boxes' shorter side.
- *
- * @param size - The shorter side of a box
- * @returns The thickness in px
- */
-export function spanStrip(size: number): number {
-  return Math.max(8, Math.min(14, Math.round(size * 0.3)));
+export function widestEm(texts: readonly string[], options: TextMeasureOptions): number {
+  return texts.reduce((widest, text) => Math.max(widest, getTextEm(text, options)), -Infinity);
 }

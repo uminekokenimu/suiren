@@ -79,6 +79,11 @@ AC: Create Invoice --> A: Receive Invoice
   anything, `--` included (DD-059).
 - **Control characters** that come along with pasted text (a vertical tab, the line
   separator U+2028) are read as spaces.
+- **A name shows something.** A name made only of characters that show nothing (a
+  zero-width space, a joiner, a variation selector, a Hangul filler; with or without
+  blanks) is a missing name, for a step, a lane, a phase and a group, and likewise a
+  missing text for the title, a note, a link and the legend. Beside characters that show,
+  they are part of the name or the text.
 - **Duplicate connections** (same source, target, and label) are drawn once.
 - **Shape markers** (see Node Shapes) wrap the whole name; two different shapes for one node are an error.
 - Lines may end with a line feed, a carriage return and a line feed, or a carriage return alone (`\n`, `\r\n`, `\r`), also mixed in one text (DD-073). The `swimlane` header line is optional.
@@ -147,8 +152,8 @@ An arrow is written between spaces: right after kana, `ーー＞` is read as par
 name (`サーバーーー＞` could end `サーバー` or `サーバ`). `――` (the Japanese dash) is
 text. Brackets of shapes in full width (`（開始）`, `＜確認＞`, `「「サブ」」`) stay text
 too, since names are full of them (`検品（全数）`); `suiren check` and the command line
-warn where a whole name is wrapped in them, and about `->`, `→`, and a label between
-pipes (`-->|yes|`) from other notations. The check also warns about the shapes and
+warn where a whole name is wrapped in them, about `->` or `→` before a lane's alias
+(`A: x -> A: y`), and about a label between pipes (`-->|yes|`) from other notations. The check also warns about the shapes and
 arrows of Mermaid and PlantUML that end up in a name (DD-083): a whole name in braces
 (`{Paid?}`; a decision is `<Paid?>`) or square brackets (`[Start]`), a node with its
 id (`Check[Check stock]`, `B{In stock?}`, `D((End))`), an arrow that points back
@@ -349,7 +354,8 @@ A node written without `ALIAS:` is in the lane of the node written just before i
 same statement or list (DD-047): `S: Receive --> <Check> --> W: Ship` puts `<Check>` in lane S.
 The first node of a statement always names its lane. A name that starts like `Word:` is still
 read as a lane reference, so `S: Receive --> Note: check` is an error unless `Note` is a
-lane; names such as `Step 1: check` or `手順: 確認` stay names.
+lane; names such as `Step 1: check` or `手順: 確認` stay names. A lane's alias and a colon
+with nothing behind them (`S: Receive --> W:`) lack the step's name and are an error.
 
 ## Phases
 
@@ -497,7 +503,9 @@ C+S+L: Joint review --> L: Finish contract
   it meets it over the lane at the end that faces that step. An arrow never meets the
   tie.
 - It may cross the border of a group, be a branch of parallel work, and carry a note, a
-  mark, a link and a number like any step. Its name wraps at the width of its box. With
+  mark, a link and a number like any step. Its name wraps at the width of its box, and a
+  word wider than the box, such as a file name, is broken in it, since the box does not
+  grow with its name (DD-155). With
   horizontal lanes it reaches down over its lanes and its name wraps as a step's. The texts for screen readers name all its lanes, and a lane it covers is
   not empty for `suiren check`.
 - In the SVG its group has the class `suiren-span` and `data-lanes` with its lanes
@@ -674,7 +682,7 @@ title 受注から出荷まで
 - Run `suiren check file.swim` (or `.md`). The same name written twice is the same node,
   so a misspelled name quietly becomes a new step that nobody finds among 1000. The
   check warns about names in one lane that differ only in character width, spaces, or
-  case ("部品揃い" with a full-width space) or in characters that look the same (an
+  case ("部品 揃い" beside "部品揃い") or in characters that look the same (an
   invisible character, another dash, `入カ` with a katakana for `入力`; DD-068), lanes
   without steps, and names that hold what was meant as syntax (`受付 -> B: 出荷`,
   `（開始）`, `{OK?}`, `S: Ship <-- W: Pick`; DD-065, DD-083), and lines of other

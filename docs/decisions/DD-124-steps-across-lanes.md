@@ -67,7 +67,7 @@ and is drawn as one box over those lanes.**
   to the grid (DD-036): points inside it take no
   bend and end no stub, segments along it are blocked, an upright crossing costs as much
   as crossing an arrow (25) and 200 more outside its middle (0.3 to 0.7;
-  `bandEdgeCost`), where the arrow could be taken for the end of a box, and the step's
+  `tieEdgeCost`), where the arrow could be taken for the end of a box, and the step's
   own arrows do not cross it. Labels avoid the whole reach.
 - Lane order suggestion: an order that parts lanes written together costs Infinity, as
   one that parts a group; lanes written apart may stay apart at a cost of one per lane in
@@ -124,3 +124,9 @@ row in crowded diagrams.
   points near that end (crossings +10 to +16); only top and bottom for a target rows away
   (crossings -18, bends +55); a cost on the sides (30 to 250: crossings +2 to +6, bends
   -6 to +55). None was better in every number.
+
+**Note, 2026-12-27**: a word wider than a line of the box is broken there
+([DD-155](DD-155-a-long-word-in-the-box-of-a-step-across-lanes.md)); it ran out of the box.
+
+**Note, 2026-12-27**: in the union of two versions a group of lanes wins over a step across lanes: a removed lane
+that moves out from among a step's lanes does not stop inside a group, it moves on behind the group (DD-090).

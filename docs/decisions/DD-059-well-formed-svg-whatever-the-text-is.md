@@ -11,7 +11,7 @@ failed: the main use on GitHub.
 
 **Decision**:
 1. **Comments never contain `--`**: text written into a comment has a space put between
-   two hyphens (`commentText()` in `utils.ts`). The name itself is drawn as written.
+   two hyphens (`commentText()` in `helpers.ts`). The name itself is drawn as written.
 2. **`escapeXml()` leaves out what XML forbids** (C0 controls other than tab, line feed,
    and carriage return; U+FFFE and U+FFFF) and turns half a surrogate pair into U+FFFD.
    Everything the renderer writes passes through it: names, labels, legends, titles,

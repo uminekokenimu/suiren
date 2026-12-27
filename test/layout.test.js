@@ -7,7 +7,13 @@ import assert from "node:assert";
 import { layout, layoutWithEffort } from "../dist/layout.js";
 import { parse } from "../dist/parser.js";
 import { getTextEm } from "../dist/utils.js";
+import { evaluate } from "./evaluation.js";
 import { checkLayout, titleProblems } from "./invariants.js";
+
+/** The step's whole box lies inside its lane */
+function assertInLane(node, lane) {
+  assert.ok(node.x - node.width / 2 >= lane.x && node.x + node.width / 2 <= lane.x + lane.width, `${node.id} (${node.x}, ${node.width} wide) in lane ${lane.alias} (${lane.x}, ${lane.width} wide)`);
+}
 
 describe("layout", () => {
   describe("lane positioning", () => {
@@ -28,16 +34,19 @@ describe("layout", () => {
     });
 
     it("calculates lane width based on content", () => {
-      const result = layout({
-        lanes: [{ alias: "A", displayName: "Short" }],
-        nodes: [
-          { id: "A:VeryLongNodeName", lane: "A", label: "VeryLongNodeName", type: "normal" },
-        ],
-        edges: [],
-      });
+      const drawn = (label) =>
+        layout({
+          lanes: [{ alias: "A", displayName: "Short" }],
+          nodes: [{ id: `A:${label}`, lane: "A", label, type: "normal" }],
+          edges: [],
+        });
+      const short = drawn("Name");
+      const long = drawn("VeryLongNodeName");
 
-      // Lane should be wide enough for the node
-      assert.ok(result.lanes[0].width > 100);
+      // The step grows with its name, and the lane with the step
+      assert.ok(long.nodes[0].width > short.nodes[0].width);
+      assert.ok(long.lanes[0].width > short.lanes[0].width);
+      assertInLane(long.nodes[0], long.lanes[0]);
     });
   });
 
@@ -60,13 +69,8 @@ describe("layout", () => {
       const laneA = result.lanes.find((l) => l.alias === "A");
       const laneB = result.lanes.find((l) => l.alias === "B");
 
-      // Node A should be in lane A's bounds
-      assert.ok(nodeA.x >= laneA.x);
-      assert.ok(nodeA.x <= laneA.x + laneA.width);
-
-      // Node B should be in lane B's bounds
-      assert.ok(nodeB.x >= laneB.x);
-      assert.ok(nodeB.x <= laneB.x + laneB.width);
+      assertInLane(nodeA, laneA);
+      assertInLane(nodeB, laneB);
     });
 
     it("assigns ranks based on dependencies", () => {
@@ -94,7 +98,7 @@ describe("layout", () => {
   });
 
   describe("edge routing", () => {
-    it("creates edges with waypoints", () => {
+    it("draws a handoff on one row as a straight line between the facing sides", () => {
       const result = layout({
         lanes: [
           { alias: "A", displayName: "Lane A" },
@@ -108,11 +112,11 @@ describe("layout", () => {
       });
 
       assert.strictEqual(result.edges.length, 1);
-      const edge = result.edges[0];
-      assert.ok(edge.from.x !== undefined);
-      assert.ok(edge.from.y !== undefined);
-      assert.ok(edge.to.x !== undefined);
-      assert.ok(edge.to.y !== undefined);
+      const [edge] = result.edges;
+      const [a, b] = result.nodes;
+      assert.deepStrictEqual(edge.from, { x: a.x + a.width / 2, y: a.y });
+      assert.deepStrictEqual(edge.to, { x: b.x - b.width / 2, y: b.y });
+      assert.deepStrictEqual(edge.waypoints, []);
     });
 
     it("preserves edge labels", () => {
@@ -855,7 +859,7 @@ describe("attached records (DD-048)", () => {
       assert.ok(edge.labelBox.x >= from.x + from.width / 2 && edge.labelBox.x + edge.labelBox.width <= to.x - to.width / 2, `${a}: ${JSON.stringify(edge.labelBox)}`);
       assert.deepStrictEqual(checkLayout(r), []);
     }
-    // No more room than the label needs, 30 px beside its own width (DD-063): the lanes are as wide as without the label, but for what it lacks
+    // No more room than the label needs, 30 px beside its own width (DD-146): the lanes are as wide as without the label, but for what it lacks
     const plain = layout(parse(`S = Sales\nA = Accounting\nS: Ask --> A: Check\n${record}`));
     const labeled = layout(parse(`S = Sales\nA = Accounting\nS: Ask --${label}--> A: Check\n${record}`));
     const gap = (r) => nodeOf(r, "A:Check").x - nodeOf(r, "A:Check").width / 2 - (nodeOf(r, "S:Ask").x + nodeOf(r, "S:Ask").width / 2);
@@ -863,21 +867,16 @@ describe("attached records (DD-048)", () => {
     assert.ok(gap(plain) < needed && gap(labeled) >= needed && gap(labeled) <= needed + 30, `${gap(plain)} ${gap(labeled)} ${needed}`);
   });
 
-  it("leaves line in sight before and after the label of a straight arrow (DD-063)", () => {
+  it("leaves line in sight before and after the label of a straight arrow (DD-146)", () => {
     for (const label of ["yes", "差戻し", "a label that is rather long for the gap", "（担当者の確認が必要）"]) {
       for (const orientation of ["vertical", "horizontal"]) {
         for (const second of ["A: t", "B: t"]) {
           const { result: r, effort } = layoutWithEffort(parse(`A = a\nB = b\nA: r --> A: s --${label}--> ${second}`), { orientation });
           const name = `${label} ${orientation} ${second}`;
           assert.strictEqual(effort.passes, 1, name);
-          const { from, to, waypoints, labelBox } = r.edges[1];
-          assert.ok(waypoints.length === 0 && (from.x === to.x || from.y === to.y), `${name}: ${JSON.stringify([from, waypoints, to])}`);
-          const [axis, size, across, thick] = from.y === to.y ? ["x", "width", "y", "height"] : ["y", "height", "x", "width"];
-          const [start, end] = [from[axis], to[axis]].sort((p, q) => p - q);
-          assert.ok(labelBox[across] < from[across] && labelBox[across] + labelBox[thick] > from[across], `${name}: beside its line`);
-          const [before, after] = [labelBox[axis] - start, end - labelBox[axis] - labelBox[size]];
-          // The label is on the line, 10 px of it are bare on both sides, and the head has its own 10
-          assert.ok(before >= 10 && after >= 10 && before + after >= 30, `${name}: ${before} ${after}`);
+          const { arrows: [, arrow], whole } = evaluate(r);
+          // 10 px before the text and 10 after it; the head has its own 10
+          assert.deepStrictEqual([arrow.corners, arrow.textBare >= 20, whole.textsHideLine], [0, true, 0], `${name}: ${arrow.textBare}`);
         }
       }
     }

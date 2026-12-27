@@ -1,5 +1,5 @@
 # Keeps the development dependencies and the workflows' actions current
-# (DD-060): one grouped pull request per kind and month. The library itself
+# (DD-060): one grouped pull request per folder, kind and month. The library itself
 # has no runtime dependencies to update (DD-001).
 version: 2
 updates:
@@ -19,6 +19,15 @@ updates:
       # (DD-060)
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+  # The packer of the VS Code extension has a package.json and a lock file
+  # of its own
+  - package-ecosystem: npm
+    directory: /tools/packer
+    schedule:
+      interval: monthly
+    groups:
+      packer:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

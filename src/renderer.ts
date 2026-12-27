@@ -20,10 +20,23 @@ import type {
 } from "./types.js";
 /** The options of {@link render}, for those who import this module itself */
 export type { ColorTheme, RendererOptions } from "./types.js";
-import { commentText, escapeXml, getTextEm } from "./utils.js";
+import { commentText, escapeXml } from "./helpers.js";
+import { getTextEm } from "./utils.js";
+import {
+  DEFAULT_FONT_SIZE,
+  EVENT_ICON_ROOM,
+  HEADING_RULE,
+  LINE_HEIGHT_RATIO,
+  PHASE_PADDING,
+  SUBPROCESS_SIDE,
+  noteSpacing,
+} from "./metrics.js";
+import { HEAD_LENGTH } from "./labelsizes.js";
 import { CROSSING_GAP, lineMarks, tiePieces } from "./linemarks.js";
 import { accessibleTitle, changeWord, defaultTitle, describeDiagram, describeSteps, hasChanges } from "./accessibility.js";
 import { checkRendererOptions, stated } from "./options.js";
+import { CONNECTOR_STUB, TAG_LINK_OPACITY, TAG_LINK_WIDTH, connectorStubs, length, linkBoxes, tagPlace, tagRoom } from "./connectortags.js";
+import type { Box, TagRoom } from "./connectortags.js";
 
 // Rendering constants
 /**
@@ -186,249 +199,6 @@ interface BadgeRoom {
   readonly boxes: readonly Box[];
   /** Every piece of every arrow's line, with its arrow */
   readonly pieces: readonly { readonly edge: PositionedEdge; readonly a: Point; readonly b: Point }[];
-}
-
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** The box of a step; a decision fills only the diamond in it, and stubs of its sides can end beside that */
-interface StepBox extends Box {
-  readonly diamond: boolean;
-}
-
-/** What the places of connector tags are chosen by (DD-049) */
-interface TagRoom {
-  /** The drawing below (or beside) the lane names */
-  readonly area: Box;
-  /** The steps, which are drawn over the tags: a tag never lies on one */
-  readonly steps: readonly StepBox[];
-  /** The lines drawn in full, the labels, and the tags placed so far with their links */
-  readonly others: Box[];
-  /** The tags placed so far: a link crosses none */
-  readonly tags: Box[];
-  /** The labels of the lines drawn in full: a link avoids them */
-  readonly labels: readonly Box[];
-  /** The stubs of all connectors */
-  readonly stubs: readonly Box[];
-}
-
-/**
- * Where connector tags may go (DD-049): the drawing without the lane names,
- * the band of the phase titles (DD-075), and the band of the title (DD-081).
- */
-function tagArea(r: LayoutResult): Box {
-  const phases = r.phaseHeaderSize ?? 0;
-  if (r.orientation === "horizontal") {
-    // Below the band of the title (DD-081) and that of the phase titles
-    const top = (r.offsetY ?? 0) + (r.title?.size ?? 0) + phases;
-    return { x: r.headerHeight, y: top, width: r.width - r.headerHeight, height: r.height - top };
-  }
-  const left = r.offsetX + phases;
-  return { x: left, y: r.headerHeight, width: r.width - left, height: r.height - r.headerHeight };
-}
-
-/** A piece of a line as a thin box */
-function pieceBox(a: Point, b: Point): Box {
-  return { x: Math.min(a.x, b.x) - 1, y: Math.min(a.y, b.y) - 1, width: Math.abs(b.x - a.x) + 2, height: Math.abs(b.y - a.y) + 2 };
-}
-
-/** Collects what connector tags must not cover (DD-049), and where they may go */
-function tagRoom(r: LayoutResult): TagRoom {
-  const others: Box[] = [];
-  for (const e of r.edges) {
-    if (e.connector) continue;
-    const points = [e.from, ...e.waypoints, e.to];
-    for (let i = 1; i < points.length; i++) others.push(pieceBox(points[i - 1], points[i]));
-    if (e.labelBox) others.push(e.labelBox);
-  }
-  return {
-    area: tagArea(r),
-    steps: r.nodes.map((n) => ({ x: n.x - n.width / 2, y: n.y - n.height / 2, width: n.width, height: n.height, diamond: n.type === "decision" })),
-    others,
-    tags: [],
-    labels: r.edges.flatMap((e) => (e.connector || !e.labelBox ? [] : [e.labelBox])),
-    stubs: r.edges.filter((e) => e.connector).flatMap((e) => {
-      const { sourceEnd, targetStart } = connectorStubs(e);
-      return [pieceBox(e.from, sourceEnd), pieceBox(targetStart, e.to)];
-    }),
-  };
-}
-
-/** The ends of a connector's two stubs (DD-049), and the ways from the steps out to them */
-function connectorStubs(edge: PositionedEdge): { sourceEnd: Point; out: Point; targetStart: Point; back: Point } {
-  const points = [edge.from, ...edge.waypoints, edge.to];
-  const stub = (a: Point, b: Point): { end: Point; d: Point } => {
-    const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-    const d = { x: (b.x - a.x) / (length || 1), y: (b.y - a.y) / (length || 1) };
-    const drawn = Math.min(CONNECTOR_STUB, length);
-    return { end: { x: a.x + d.x * drawn, y: a.y + d.y * drawn }, d };
-  };
-  const source = stub(points[0], points[1]);
-  const target = stub(points[points.length - 1], points[points.length - 2]);
-  return { sourceEnd: source.end, out: source.d, targetStart: target.end, back: target.d };
-}
-
-/**
- * Chooses the place of a connector's tag (DD-049), always inside the area:
- *
- * 1. ahead of the stub, else at one of four places beside it: the first that
- *    is free of steps, lines, labels, and other tags;
- * 2. the same five, each moved into the area, with a link where that took it
- *    away from the stub and there is a way for one;
- * 3. the places of a grid around the stub's end, up to `TAG_REACH` from it,
- *    that keep `TAG_MARGIN` to every step: those with a way for a link from
- *    the stub's end (`tagLink`) before those without; of them the one that
- *    covers the least of lines, labels, stubs, and other tags (nothing, where
- *    there is such a place), of those the nearest to the stub's end, then to
- *    the place ahead;
- * 4. the same with twice the reach, and so on over the whole area.
- *
- * So a tag lies on a step only where no place of its size in the whole area
- * is clear of the steps. A tag at one of the usual places has no link.
- *
- * @param at - End of the stub, away from its step
- * @param d - Unit vector from the step to that end
- */
-function tagPlace(at: Point, d: Point, w: number, h: number, room: TagRoom): { readonly place: Point; readonly link?: readonly Point[] } {
-  const { area } = room;
-  const ahead = { x: d.x > 0 ? at.x + 2 : d.x < 0 ? at.x - 2 - w : at.x - w / 2, y: d.y > 0 ? at.y + 2 : d.y < 0 ? at.y - 2 - h : at.y - h / 2 };
-  const mid = { x: at.x - (d.x * CONNECTOR_STUB) / 2, y: at.y - (d.y * CONNECTOR_STUB) / 2 };
-  const beside =
-    d.x !== 0
-      ? [{ x: mid.x - w / 2, y: mid.y - 4 - h }, { x: mid.x - w / 2, y: mid.y + 4 }, { x: ahead.x, y: at.y - 4 - h }, { x: ahead.x, y: at.y + 4 }]
-      : [{ x: mid.x - 4 - w, y: mid.y - h / 2 }, { x: mid.x + 4, y: mid.y - h / 2 }, { x: at.x - 4 - w, y: ahead.y }, { x: at.x + 4, y: ahead.y }];
-  /** How much of a box, grown by a margin, a tag at a place covers */
-  const covered = (p: Point, b: Box, margin = 0): number =>
-    Math.max(0, Math.min(p.x + w, b.x + b.width + margin) - Math.max(p.x, b.x - margin)) *
-    Math.max(0, Math.min(p.y + h, b.y + b.height + margin) - Math.max(p.y, b.y - margin));
-  const free = (p: Point): boolean => ![room.steps, room.others].some((boxes) => boxes.some((b) => covered(p, b) > 0));
-  // Inside the drawing, or the tag is cut off at its edge
-  const inside = (p: Point): boolean => p.x >= area.x && p.x + w <= area.x + area.width && p.y >= area.y && p.y + h <= area.y + area.height;
-  const clamp = (p: Point): Point => ({
-    x: Math.max(area.x, Math.min(p.x, area.x + area.width - w)),
-    y: Math.max(area.y, Math.min(p.y, area.y + area.height - h)),
-  });
-  const usual = [ahead, ...beside];
-  const near = usual.find((p) => inside(p) && free(p));
-  if (near) return { place: near };
-  const moved = usual.map(clamp).find(free);
-  if (moved) {
-    // As near to the stub as the usual places are, it needs no link
-    const stub = pieceBox(at, { x: at.x - d.x * CONNECTOR_STUB, y: at.y - d.y * CONNECTOR_STUB });
-    return { place: moved, link: covered(moved, stub, TAG_MARGIN) > 0 ? undefined : tagLink(at, d, { ...moved, width: w, height: h }, room.steps, room.tags, room.labels) };
-  }
-
-  for (let reach = TAG_REACH; ; reach *= 2) {
-    const from = clamp({ x: at.x - reach - w, y: at.y - reach - h });
-    const to = clamp({ x: at.x + reach, y: at.y + reach });
-    // Only what a place within this reach can meet
-    const met = (b: Box): boolean =>
-      b.x < to.x + w + TAG_MARGIN && b.x + b.width > from.x - TAG_MARGIN && b.y < to.y + h + TAG_MARGIN && b.y + b.height > from.y - TAG_MARGIN;
-    const steps = room.steps.filter(met);
-    const others = [...room.others, ...room.stubs].filter(met);
-    const tags = room.tags.filter(met);
-    const labels = room.labels.filter(met);
-    /** The best place with a way for the link, and the best of all until there is one */
-    let linked: { p: Point; over: number; gap: number; move: number; link: readonly Point[] } | undefined;
-    let plain: { p: Point; over: number; gap: number; move: number } | undefined;
-    for (let y = from.y; y <= to.y; y += TAG_GRID) {
-      const level = (b: Box): boolean => y < b.y + b.height + TAG_MARGIN && b.y - TAG_MARGIN < y + h;
-      const rowSteps = steps.filter(level);
-      const rowOthers = others.filter(level);
-      for (let x = from.x; x <= to.x; x += TAG_GRID) {
-        const p = { x, y };
-        const gap = Math.hypot(Math.max(x - at.x, 0, at.x - x - w), Math.max(y - at.y, 0, at.y - y - h));
-        const move = Math.hypot(x - ahead.x, y - ahead.y);
-        const nearer = !linked || gap < linked.gap || (gap === linked.gap && move < linked.move);
-        // No better than a place that has its link and covers nothing
-        if (linked?.over === 0 && !nearer) continue;
-        if (rowSteps.some((b) => covered(p, b, TAG_MARGIN) > 0)) continue;
-        const most = linked ? linked.over : Infinity;
-        let over = 0;
-        for (let i = 0; i < rowOthers.length && over <= most; i++) over += covered(p, rowOthers[i], TAG_MARGIN);
-        if (over > most || (over === most && !nearer)) continue;
-        const link = tagLink(at, d, { x, y, width: w, height: h }, steps, tags, labels);
-        // What the link covers of labels counts as covered by the tag
-        if (link) over += TAG_LINK_WIDTH * h * labels.filter((b) => crosses(link, b, 0)).length;
-        if (link && (over > most || (over === most && !nearer))) continue;
-        if (link) linked = { p, over, gap, move, link };
-        else if (!linked && (!plain || over < plain.over || (over === plain.over && (gap < plain.gap || (gap === plain.gap && move < plain.move))))) plain = { p, over, gap, move };
-      }
-    }
-    if (linked) return { place: linked.p, link: linked.link };
-    if (plain) return { place: plain.p };
-    if (reach > area.width + area.height) return { place: clamp(ahead) };
-  }
-}
-
-/**
- * The way of the thin line that joins a stub's end to a tag away from it
- * (DD-049): straight to the nearest point of the tag's outline, else with one
- * bend, first the way the stub goes on, and clear of labels where one of these
- * is. A way that turns back along the stub is none.
- *
- * @param at - End of the stub, away from its step
- * @param d - Unit vector from the step to that end
- * @returns The points of the way, just `at` where the tag touches the stub's
- *   end, or undefined where every way crosses a step or another tag
- */
-function tagLink(at: Point, d: Point, tag: Box, steps: readonly StepBox[], tags: readonly Box[], labels: readonly Box[]): readonly Point[] | undefined {
-  const r = tag.height / 2;
-  // The nearest point of the line between the centers of the tag's round ends
-  const core = { x: Math.max(tag.x + r, Math.min(at.x, tag.x + tag.width - r)), y: tag.y + r };
-  const apart = Math.hypot(at.x - core.x, at.y - core.y);
-  if (apart <= r) return [at];
-  const ways: Point[][] = [[at, { x: core.x + ((at.x - core.x) * r) / apart, y: core.y + ((at.y - core.y) * r) / apart }]];
-  const across = [at, { x: core.x, y: at.y }, { x: core.x, y: core.y + (at.y < core.y ? -r : r) }];
-  const along = [at, { x: at.x, y: core.y }, { x: core.x + (at.x < core.x ? -r : r), y: core.y }];
-  if (at.x !== core.x) {
-    if (Math.abs(at.y - core.y) > r && (core.x - at.x) * d.x >= 0) ways.push(across);
-    if (Math.abs(at.x - core.x) > r && (core.y - at.y) * d.y >= 0) ways.splice(d.y === 0 ? ways.length : 1, 0, along);
-  }
-  const open = ways.filter((way) => !steps.some((s) => crosses(way, s, TAG_LINK_MARGIN, s.diamond)) && !tags.some((t) => crosses(way, t, TAG_LINK_MARGIN)));
-  return open.find((way) => !labels.some((l) => crosses(way, l, 0))) ?? open[0];
-}
-
-/** Whether a way passes through a box grown by a margin, or through the diamond in that box */
-function crosses(way: readonly Point[], box: Box, margin: number, diamond = false): boolean {
-  return way.slice(1).some((b, i) => crossesBox(way[i], b, box, margin, diamond));
-}
-
-/** Whether a straight line passes through a box grown by a margin, or through the diamond in that box */
-function crossesBox(a: Point, b: Point, box: Box, margin: number, diamond: boolean): boolean {
-  const rx = box.width / 2 + margin;
-  const ry = box.height / 2 + margin;
-  /** A point from the middle of the box, whose half sides are 1 */
-  const scaled = (p: Point): Point => ({ x: (p.x - box.x - box.width / 2) / rx, y: (p.y - box.y - box.height / 2) / ry });
-  const p = scaled(a);
-  const q = scaled(b);
-  // The sides of the box, or of the diamond, are where these reach -1 and 1
-  const ranges = diamond ? [[p.x + p.y, q.x + q.y], [p.x - p.y, q.x - q.y]] : [[p.x, q.x], [p.y, q.y]];
-  let from = 0;
-  let to = 1;
-  for (const [start, end] of ranges) {
-    if (start === end) {
-      if (Math.abs(start) >= 1) return false;
-      continue;
-    }
-    from = Math.max(from, Math.min((-1 - start) / (end - start), (1 - start) / (end - start)));
-    to = Math.min(to, Math.max((-1 - start) / (end - start), (1 - start) / (end - start)));
-  }
-  return from < to;
-}
-
-/** A tag's link as thin boxes, a slanted line in short pieces, for the tags placed after it */
-function linkBoxes(link: readonly Point[]): Box[] {
-  return link.slice(1).flatMap((b, i) => {
-    const a = link[i];
-    const n = a.x === b.x || a.y === b.y ? 1 : Math.ceil(length(a, b) / TAG_GRID);
-    const point = (k: number): Point => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
-    return Array.from({ length: n }, (_, k) => pieceBox(point(k), point(k + 1)));
-  });
 }
 
 /**
@@ -759,7 +529,7 @@ function pathMembership(
       const k = stack.pop()!;
       if (seen.has(k)) continue;
       seen.add(k);
-      stack.push(...next[k]);
+      for (const n of next[k]) stack.push(n);
     }
     return seen;
   };
@@ -800,8 +570,8 @@ function renderDefs(ctx: Context, used: ReadonlySet<string>): string {
     `    <marker id="${ctx.markerId}${suffix}" markerUnits="userSpaceOnUse" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto">
       <path class="suiren-arrowhead" d="${d}" fill="${fill}" />
     </marker>`;
-  const markers = [marker("", 10, 8, 10, "M 0 0 L 10 4 L 0 8 z")];
-  if (used.has("start")) markers.push(marker("-start", 10, 8, 0, "M 10 0 L 0 4 L 10 8 z"));
+  const markers = [marker("", HEAD_LENGTH, 8, HEAD_LENGTH, `M 0 0 L ${HEAD_LENGTH} 4 L 0 8 z`)];
+  if (used.has("start")) markers.push(marker("-start", HEAD_LENGTH, 8, 0, `M ${HEAD_LENGTH} 0 L 0 4 L ${HEAD_LENGTH} 8 z`));
   // A thick line ends THICK_TRIM before the tip, under the head
   if (used.has("thick")) markers.push(marker("-thick", 13, 10, 13 - THICK_TRIM, "M 0 0 L 13 5 L 0 10 z"));
   if (used.has("thick-start")) markers.push(marker("-thick-start", 13, 10, THICK_TRIM, "M 13 0 L 0 5 L 13 10 z"));
@@ -979,11 +749,6 @@ function edgeBadgeCenter(edge: PositionedEdge, ctx: Context): Point {
   return candidates.find((p) => clear(p) && offLines(p)) ?? candidates[0];
 }
 
-/** The length of an axis-parallel piece of a line */
-function length(a: Point, b: Point): number {
-  return Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-}
-
 /** The point `d` along an axis-parallel piece from `a` toward `b` */
 function toward(a: Point, b: Point, d: number): Point {
   const len = length(a, b) || 1;
@@ -1022,14 +787,14 @@ function renderLane(lane: PositionedLane, height: number, index: number, ctx: Co
   const bgColor = index % 2 === 0 ? ctx.colors.laneFill : ctx.colors.laneAltFill;
   const textX = lane.x + lane.width / 2;
   // The title sits on its rule, like a column heading
-  const textY = ctx.headerHeight - LANE_TAB_HEIGHT - ctx.fontSize * 0.7;
+  const textY = ctx.headerHeight - HEADING_RULE - ctx.fontSize * 0.7;
 
   // A thick rule under each lane title, with a gap between lanes
   const tabInset = Math.min(LANE_TAB_INSET, lane.width / 4);
   return `  <!-- Lane: ${commentText(lane.displayName)} -->
   <rect class="suiren-lane${index % 2 === 0 ? "" : " suiren-lane-alt"}" x="${lane.x}" y="0" width="${lane.width}" height="${height}" fill="${bgColor}" />
   <rect class="suiren-lane-header" x="${lane.x}" y="0" width="${lane.width}" height="${ctx.headerHeight}" fill="${ctx.colors.headerFill}" />
-  <rect class="suiren-lane-tab${laneRemoved(lane)}" x="${lane.x + tabInset}" y="${ctx.headerHeight - LANE_TAB_HEIGHT}" width="${lane.width - 2 * tabInset}" height="${LANE_TAB_HEIGHT}" ${tabPaint(lane, ctx)} />
+  <rect class="suiren-lane-tab${laneRemoved(lane)}" x="${lane.x + tabInset}" y="${ctx.headerHeight - HEADING_RULE}" width="${lane.width - 2 * tabInset}" height="${HEADING_RULE}" ${tabPaint(lane, ctx)} />
 ${index === 0 ? "" : `  <line class="suiren-separator" x1="${lane.x}" y1="${ctx.headerHeight}" x2="${lane.x}" y2="${height}" stroke="${ctx.colors.separator}" stroke-width="1"${separatorDash(lane.x, ctx)} />\n`}  <text class="suiren-lane-title" ${titleContent(lane, textX, textY, ctx)}</text>${laneBadge(lane, { x: textX, y: ctx.headerHeight }, ctx)}`;
 }
 
@@ -1080,13 +845,13 @@ function renderRowLane(lane: PositionedLane, index: number, ctx: Context): strin
   const tabInset = Math.min(LANE_TAB_INSET, height / 4);
   const lines = lane.titleLines?.length ?? 1;
   // In the middle of the lanes' part of the column, beside the names of the groups if there are any
-  const textX = ctx.groupHeader + (header - ctx.groupHeader - LANE_TAB_HEIGHT) / 2;
+  const textX = ctx.groupHeader + (header - ctx.groupHeader - HEADING_RULE) / 2;
   // The last line's baseline, so that the lines sit in the middle of the row
   const textY = y + height / 2 + ((lines - 1) * ctx.lineHeight) / 2 + ctx.fontSize * 0.35;
   return `  <!-- Lane: ${commentText(lane.displayName)} -->
   <rect class="suiren-lane${index % 2 === 0 ? "" : " suiren-lane-alt"}" x="${lane.x}" y="${y}" width="${lane.width}" height="${height}" fill="${bgColor}" />
   <rect class="suiren-lane-header" x="0" y="${y}" width="${header}" height="${height}" fill="${ctx.colors.headerFill}" />
-  <rect class="suiren-lane-tab${laneRemoved(lane)}" x="${header - LANE_TAB_HEIGHT}" y="${y + tabInset}" width="${LANE_TAB_HEIGHT}" height="${height - 2 * tabInset}" ${tabPaint(lane, ctx)} />
+  <rect class="suiren-lane-tab${laneRemoved(lane)}" x="${header - HEADING_RULE}" y="${y + tabInset}" width="${HEADING_RULE}" height="${height - 2 * tabInset}" ${tabPaint(lane, ctx)} />
 ${index === 0 ? "" : `  <line class="suiren-separator" x1="${header}" y1="${y}" x2="${right}" y2="${y}" stroke="${ctx.colors.separator}" stroke-width="1"${separatorDash(y, ctx)} />
 `}  <text class="suiren-lane-title" ${titleContent(lane, textX, textY, ctx)}</text>${laneBadge(lane, { x: header, y: y + height / 2 }, ctx)}`;
 }
@@ -1114,12 +879,12 @@ function renderLaneGroups(layoutResult: LayoutResult, ctx: Context): string {
     parts.push(`    <!-- Group: ${commentText(group.name)} -->`);
     parts.push(
       h
-        ? `    <rect class="suiren-group-rule" x="${band - LANE_TAB_HEIGHT}" y="${along}" width="${LANE_TAB_HEIGHT}" height="${length}" fill="${ctx.colors.nodeStroke}" />`
-        : `    <rect class="suiren-group-rule" x="${along}" y="${band - LANE_TAB_HEIGHT}" width="${length}" height="${LANE_TAB_HEIGHT}" fill="${ctx.colors.nodeStroke}" />`
+        ? `    <rect class="suiren-group-rule" x="${band - HEADING_RULE}" y="${along}" width="${HEADING_RULE}" height="${length}" fill="${ctx.colors.nodeStroke}" />`
+        : `    <rect class="suiren-group-rule" x="${along}" y="${band - HEADING_RULE}" width="${length}" height="${HEADING_RULE}" fill="${ctx.colors.nodeStroke}" />`
     );
     // Like a lane's name: on its rule above the lanes, in the middle of its rows beside them
-    const x = h ? (band - LANE_TAB_HEIGHT) / 2 : group.start + group.size / 2;
-    const last = h ? group.start + group.size / 2 + ((lines.length - 1) * ctx.lineHeight) / 2 + ctx.fontSize * 0.35 : band - LANE_TAB_HEIGHT - ctx.fontSize * 0.7;
+    const x = h ? (band - HEADING_RULE) / 2 : group.start + group.size / 2;
+    const last = h ? group.start + group.size / 2 + ((lines.length - 1) * ctx.lineHeight) / 2 + ctx.fontSize * 0.35 : band - HEADING_RULE - ctx.fontSize * 0.7;
     const first = last - (lines.length - 1) * ctx.lineHeight;
     const attrs = `${ctx.fontAttrs} font-size="${ctx.fontSize}" font-weight="bold" fill="${ctx.colors.headerText}" text-anchor="middle"`;
     const content =
@@ -1159,7 +924,7 @@ function renderPhases(layoutResult: LayoutResult, ctx: Context, bandOnly: boolea
   // The band starts at the edge of the drawing, and its rule is on the side of the lanes
   const edge = h ? offsetY : offsetX;
   const parts = [`  <g class="suiren-phases">`, `    ${rect("suiren-phase-header", 0, edge, h ? width : height, band, ctx.colors.headerFill)}`];
-  const inset = Math.round((PHASE_TITLE_INSET * ctx.fontSize) / 14);
+  const inset = Math.round((PHASE_PADDING * ctx.fontSize) / DEFAULT_FONT_SIZE);
   const far = h ? height : width;
   for (const phase of bandOnly ? [] : phases) {
     const lines = phase.titleLines ?? [phase.name];
@@ -1170,14 +935,14 @@ function renderPhases(layoutResult: LayoutResult, ctx: Context, bandOnly: boolea
       const [x1, y1, x2, y2] = h ? [phase.start, edge, phase.start, far] : [edge, phase.start, far, phase.start];
       parts.push(`    <line class="suiren-phase-line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ctx.colors.separator}" stroke-width="1" />`);
     }
-    parts.push(`    ${rect("suiren-phase-rule", phase.start + ruleInset, edge + band - LANE_TAB_HEIGHT, phase.size - 2 * ruleInset, LANE_TAB_HEIGHT, ctx.colors.nodeStroke)}`);
+    parts.push(`    ${rect("suiren-phase-rule", phase.start + ruleInset, edge + band - HEADING_RULE, phase.size - 2 * ruleInset, HEADING_RULE, ctx.colors.nodeStroke)}`);
     // The baseline of a line of text in the middle of its line's height
     const baseline = ctx.lineHeight / 2 + ctx.fontSize * 0.35;
     const [x, first] = h
       ? // Above the band: from its beginning, the last line on the rule
-        [phase.start + inset, edge + band - LANE_TAB_HEIGHT - inset - lines.length * ctx.lineHeight + baseline]
+        [phase.start + inset, edge + band - HEADING_RULE - inset - lines.length * ctx.lineHeight + baseline]
       : // Beside the band: in the middle of the column, from the band's beginning down
-        [edge + (band - LANE_TAB_HEIGHT) / 2, phase.start + inset + baseline];
+        [edge + (band - HEADING_RULE) / 2, phase.start + inset + baseline];
     const attrs = `${ctx.fontAttrs} font-size="${ctx.fontSize}" font-weight="bold" fill="${ctx.colors.headerText}" text-anchor="${h ? "start" : "middle"}"`;
     const content =
       lines.length < 2
@@ -1223,10 +988,8 @@ function nameLine(node: PositionedNode, line: string, first: boolean): string {
  */
 function renderNodeText(node: PositionedNode, ctx: Context, dy = 0): string {
   const notes = node.noteLines ?? [];
-  // The note's sizes, derived from the font sizes as the layout derives them:
-  // a gap above and below the hairline and between two paragraphs
-  const noteLineHeight = Math.round(ctx.labelFontSize * NOTE_LINE_HEIGHT_RATIO);
-  const gap = Math.round(NOTE_GAP * (ctx.fontSize / 14));
+  // The note's distances, by which the layout has kept room for it
+  const { gap, lineHeight: noteLineHeight } = noteSpacing(ctx.fontSize, ctx.labelFontSize);
   const noteBlock = notes.length === 0 ? 0 : (notes.length + 1) * gap + notes.flat().length * noteLineHeight;
   const textY = node.y + dy - noteBlock / 2 + ctx.fontSize / 3;
   const linked = node.link !== undefined;
@@ -1359,7 +1122,7 @@ function shapeLook(node: PositionedNode, ctx: Context): ShapeLook {
   const { width: w, height: h, type } = node;
   const x = node.x - w / 2;
   const y = node.y - h / 2;
-  const scale = ctx.fontSize / 14;
+  const scale = ctx.fontSize / DEFAULT_FONT_SIZE;
   const { nodeFill, nodeStroke } = ctx.colors;
   const box = (rx: number): string => `x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"`;
   const thin = `stroke="${nodeStroke}" stroke-width="${NODE_STROKE_WIDTH}"`;
@@ -1380,7 +1143,7 @@ function shapeLook(node: PositionedNode, ctx: Context): ShapeLook {
       return { word: type === "end" ? "End" : "Start", cls: `suiren-${type}`, tag: "rect", geometry: box(r), fill: removed ? nodeFill : ctx.colors.terminalFill, details: type === "end" ? [ring] : [] };
     }
     case "subprocess": {
-      const side = Math.min(8 * scale, w / 4);
+      const side = Math.min(SUBPROCESS_SIDE * scale, w / 4);
       const details = [x + side, x + w - side].map((at) => `  <line class="suiren-node-detail" x1="${at}" y1="${y}" x2="${at}" y2="${y + h}" ${thin} />`);
       return { word: "Subprocess", cls: "suiren-subprocess", tag: "rect", geometry: box(2), fill: nodeFill, details };
     }
@@ -1399,7 +1162,7 @@ function shapeLook(node: PositionedNode, ctx: Context): ShapeLook {
     }
     case "timer":
     case "message": {
-      const room = Math.round(24 * scale);
+      const room = Math.round(EVENT_ICON_ROOM * scale);
       const cx = x + room / 2 + 6 * scale;
       const cy = node.y;
       const icon =
@@ -1511,7 +1274,7 @@ function nodeBadgeCenter(node: PositionedNode, ctx: Context): Point {
       return node.height > node.width ? { x: node.x, y: node.y - hh } : { x: node.x - hw, y: node.y };
     case "datastore":
       // Where the side meets the cap
-      return { x: node.x - hw, y: node.y - hh + Math.min(6 * (ctx.fontSize / 14), node.height / 4) };
+      return { x: node.x - hw, y: node.y - hh + Math.min(6 * (ctx.fontSize / DEFAULT_FONT_SIZE), node.height / 4) };
     default:
       return { x: node.x - hw, y: node.y - hh };
   }
@@ -1581,19 +1344,6 @@ const DOTTED_DASH = "1 3.5";
 const THICK_STROKE_WIDTH = 3;
 /** How far a thick line ends before its arrow tip, under the head */
 const THICK_TRIM = 4;
-/** Length of a connector's stubs (DD-049) */
-const CONNECTOR_STUB = 18;
-/** How far from the stub's end a tag is looked a place for first, when the usual places are taken (DD-049) */
-const TAG_REACH = 120;
-/** What such a place keeps clear of all else, as the places beside a stub do */
-const TAG_MARGIN = 4;
-/** Distance between the places tried */
-const TAG_GRID = 6;
-/** What a tag's link keeps clear of steps and other tags */
-const TAG_LINK_MARGIN = 2;
-/** Width and opacity of a tag's link: less than an arrow's, which it is not */
-const TAG_LINK_WIDTH = 1;
-const TAG_LINK_OPACITY = 0.6;
 /** Legend (DD-048): margin around it, height of a row, length of a sample line, space between entries */
 const LEGEND_MARGIN = 16;
 const LEGEND_ROW = 24;
@@ -1601,6 +1351,9 @@ const LEGEND_SAMPLE = 40;
 const LEGEND_SPACING = 24;
 /** Radius of the dot where one arrow's line joins or leaves another one's (DD-048) */
 const JUNCTION_RADIUS = 3;
+/** What a connector's tag (DD-049) adds to the width of its text and to its font size, for the room around the text */
+const TAG_PADDING_WIDTH = 14;
+const TAG_PADDING_HEIGHT = 6;
 /** Radius of rounded bends */
 const CORNER_RADIUS = 6;
 const EDGE_STROKE_WIDTH = 1.5;
@@ -1611,21 +1364,13 @@ const MARKED_STROKE_WIDTH = 2.5 * NODE_STROKE_WIDTH;
 const MARKED_HIGHLIGHT_STROKE_WIDTH = 4.5;
 /** Hairline between a step's name and its note (DD-078) */
 const NOTE_RULE_WIDTH = 0.75;
-/** Room above and below that hairline at font size 14, as the layout gives it (metrics.ts) */
-const NOTE_GAP = 5;
-/** Distance between the lines of a note, relative to its font size, as the layout gives it */
-const NOTE_LINE_HEIGHT_RATIO = 1.3;
 /** Corner radius of normal nodes */
 const NODE_CORNER_RADIUS = 3;
 /** Offset of the hard shadow below nodes */
 const SHADOW_OFFSET = 3;
-/** Height of the rule under each lane title */
-const LANE_TAB_HEIGHT = 4;
 /** Gap between a lane's title rule and the lane's sides */
 const LANE_TAB_INSET = 8;
 
-/** Free space between the edge of a phase's band and its title, at font size 14 (the layout makes room for it, DD-075) */
-const PHASE_TITLE_INSET = 12;
 /** Dash pattern of the lines between lanes */
 const SEPARATOR_DASH = "2 4";
 /** Radius of the badge that marks a linked node */
@@ -1839,8 +1584,8 @@ function renderConnector(edge: PositionedEdge, ctx: Context): string {
   const target = ctx.nodeNames.get(edge.target)!;
   const source = ctx.nodeNames.get(edge.source)!;
   const tag = (at: Point, d: Point, text: string, other: string): string => {
-    const h = ctx.labelFontSize + 6;
-    const w = Math.ceil(getTextEm(text) * ctx.labelFontSize) + 14;
+    const h = ctx.labelFontSize + TAG_PADDING_HEIGHT;
+    const w = Math.ceil(getTextEm(text) * ctx.labelFontSize) + TAG_PADDING_WIDTH;
     const { place: { x, y }, link = [] } = tagPlace(at, d, w, h, ctx.tagRoom);
     const box = { x, y, width: w, height: h };
     ctx.tagRoom.tags.push(box);
@@ -1890,7 +1635,7 @@ export function render(layoutResult: LayoutResult, options: RendererOptions = {}
     fontSize: layoutResult.fontSize,
     labelFontSize: layoutResult.labelFontSize,
     headerHeight: layoutResult.headerHeight,
-    lineHeight: layoutResult.lineHeight ?? Math.round(layoutResult.fontSize * 1.3),
+    lineHeight: layoutResult.lineHeight ?? Math.round(layoutResult.fontSize * LINE_HEIGHT_RATIO),
     markerId: `${prefix}-arrowhead`,
     interactive: options.interactive ?? false,
     barCrossings: barCrossings(nodes, edges.filter((e) => !e.connector)),

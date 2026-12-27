@@ -64,3 +64,7 @@ fails before it creates anything.
 code it guards changed. The workflow's YAML was parsed and each of its shell steps
 run locally from a copy of the working tree with a tag `v<version>`, except the one that
 creates the release.
+
+**Note, 2026-12-27**: point 4 has one job that installs, builds and creates the release. They are two
+(DD-153): `build` may only read, and `publish`, which has `contents: write`, checks out and installs
+nothing.

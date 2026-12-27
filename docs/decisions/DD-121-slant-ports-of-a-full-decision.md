@@ -14,7 +14,7 @@ A trace of the router's ports showed why. Of the diamond's 16 ports, the 4 tips 
 the 4 slant ports nearest the side tips (±10 px) reach the grid; the 8 slant ports at
 ±16 and ±32 px on its long sides never do. A port's stub runs to the first grid line
 beyond it, and an unusable line (a point inside a step's clearance) is passed over only
-within `NODE_CLEARANCE` + 0.5 px of the port (DD-057, finding 6). A slant port lies
+within `BOX_CLEARANCE` + 0.5 px of the port (DD-057, finding 6). A slant port lies
 inside the corner of the diamond's box: at 16 px it is 6.67 px inside the box edge, so
 its own box's clearance reaches 10.67 px beyond it. A line at 5.67 px (another port's
 line) was inside that clearance and not passed over, and the port was dropped. With

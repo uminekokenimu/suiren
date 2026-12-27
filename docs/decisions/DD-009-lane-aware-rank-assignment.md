@@ -7,3 +7,5 @@
 - Allow overlapping cells → Nodes are drawn on top of each other
 
 **Rationale**: Every node gets its own cell, so node positions follow directly from (lane, rank) and the layout stays simple. The cost is extra rows in diagrams with many parallel branches in one lane. A consequence used by the router: an edge always points to a strictly higher rank.
+
+**Note, 2026-12-27**: a handoff to another lane stays on the same row, so an edge no longer always points to a strictly higher rank ([DD-017](DD-017-same-row-handoffs-and-roomier-defaults.md)).

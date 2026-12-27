@@ -9,7 +9,7 @@ import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { layout } from "../dist/layout.js";
 import { parse } from "../dist/parser.js";
-import { routeEdges } from "../dist/router.js";
+import { routeChecked as route } from "./requestcheck.js";
 import { labelsAfterSlide } from "../dist/labels.js";
 import { slide } from "../dist/routeslide.js";
 import { readability } from "../tools/readability.mjs";
@@ -21,30 +21,32 @@ import { samples } from "./tiers.js";
 const BOUNDARY = 200;
 
 /** Five rows of steps, 100 wide and 40 high, in two lanes that meet at x = 200: l0 to l4, and r0 to r4 beside them */
-const step = (id, x, row) => ({ id, label: id, lane: id[0], type: "process", x, y: 110 + 100 * row, width: 100, height: 40 });
+const step = (id, x, row) => ({ id, group: id[0], x, y: 110 + 100 * row, width: 100, height: 40 });
 const STEPS = [0, 1, 2, 3, 4].flatMap((row) => [step(`l${row}`, 100, row), step(`r${row}`, 300, row)]);
 
 const input = (arrows, { offsets = [-36, -12, 12, 36], steps = STEPS } = {}) => ({
-  nodes: steps,
-  edges: arrows.split(", ").map((arrow) => {
+  boxes: steps,
+  links: arrows.split(", ").map((arrow) => {
     const [from, to] = arrow.split(" > ");
-    return { from, to, loop: false, labeled: false, kind: "solid|end" };
+    return { from, to };
   }),
-  trackXs: offsets.map((o) => ({ position: BOUNDARY + o, preference: Math.round(Math.abs(o) / 12) - 1, boundary: BOUNDARY })),
-  trackYs: [60, 160, 260, 360, 460].map((position) => ({ position, preference: 0 })),
+  lines: {
+    down: offsets.map((o) => ({ at: BOUNDARY + o, choice: Math.round(Math.abs(o) / 12) - 1, about: BOUNDARY })),
+    across: [60, 160, 260, 360, 460].map((at) => ({ at })),
+  },
 });
 
 /** Where the inner pieces of each line along the flow stand, from the boundary */
 const places = (lines) => lines.map((line) => line.slice(1, -2).flatMap((a, k) => (a.x === line[k + 2].x ? [a.x - BOUNDARY] : [])));
 
 /** Slides lines without labels, or with those given and what they do after a move */
-const slid = (lines, { edges, nodes, trackXs }, boxes = lines.map(() => null), carry = (move) => move.was.boxes) => slide({ lines, boxes }, edges, nodes, trackXs, carry);
+const slid = (lines, { boxes: steps, links, lines: { down } }, boxes = lines.map(() => null), carry = (move) => move.was.boxes) => slide({ lines, boxes }, links, steps, down, carry);
 
 /** Routes "l0 > l2, ..." with tracks at some distances from the boundary, and gives the places before and after the slide */
 function both(arrows, options) {
   const given = input(arrows, options);
-  const { routes } = routeEdges(given);
-  return { before: places(routes), after: places(slid(routes, given).lines) };
+  const { lines } = route(given);
+  return { before: places(lines), after: places(slid(lines, given).lines) };
 }
 
 /** A line out of a step at `y1` over a track to a step at `y2` */
@@ -98,7 +100,7 @@ describe("the slide of a finished line (DD-136)", () => {
     assert.deepStrictEqual(places(slid([own, line(150, -24, 150, 190, 230)], given).lines)[0], [-36]);
     assert.deepStrictEqual(places(slid([own, [{ x: 250, y: 210 }, { x: 180, y: 210 }]], given).lines)[0], [-36]);
     assert.deepStrictEqual(places(slid([own, line(150, -24, 150, 430, 450)], given).lines)[0], [-12]);
-    const between = { ...given, nodes: [...STEPS, { ...step("l9", 180, 2), width: 16 }] };
+    const between = { ...given, boxes: [...STEPS, { ...step("l9", 180, 2), width: 16 }] };
     assert.deepStrictEqual(places(slid([own], between).lines)[0], [-36]);
   });
 
@@ -108,7 +110,7 @@ describe("the slide of a finished line (DD-136)", () => {
     // The joining line begins right after the end of the other one
     assert.deepStrictEqual(places(slid([lines[0], line(150, -12, 250, 420, 490)], given).lines), [[-12], [12]]);
     // Not where the other side has one already
-    const third = { ...given, edges: [...given.edges, { ...given.edges[1], from: "l2", to: "r4" }] };
+    const third = { ...given, links: [...given.links, { ...given.links[1], from: "l2", to: "r4" }] };
     assert.deepStrictEqual(places(slid([lines[0], line(150, -12, 250, 420, 490), line(150, 12, 250, 440, 480)], third).lines)[0], [-36]);
   });
 

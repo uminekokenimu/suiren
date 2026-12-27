@@ -70,7 +70,7 @@ with them 1.9% and 1.7% more crossings. None of the 42 samples differs in either
   uneven instead of 5,499
 - The other order kept beside the slide → most of the four modules, for the pairs above
 
-**Implementation**: `slide` in `routeslide.ts`, called by `layoutWithMetrics` in `layout.ts` when the
-drawing is asked for; `labelsAfterSlide` in `labels.ts`. Gone: `routeorder.ts`, `rerouting.ts`,
+**Implementation**: `slide` in `routeslide.ts`, called by `even` in `labelling.ts` when the layout asks for
+the drawing it chose (DD-142); `labelsAfterSlide` in `labels.ts`. Gone: `routeorder.ts`, `rerouting.ts`,
 `routebalance.ts`, `routereplay.ts`, and the inputs `moves`, `balance`, and `watch` of the router. Tests
 in `test/slide.test.js`, the counts in `test/lines.js`.

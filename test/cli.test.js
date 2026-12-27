@@ -4,7 +4,7 @@
 
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -439,6 +439,51 @@ describe("cli: pipes, JSON, and watching (DD-069)", () => {
   });
 });
 
+describe("cli: watching is asked for as every option is read (DD-069)", () => {
+  /** Whether the program, run with these arguments, stays to watch (it is then stopped) or ends */
+  const watches = (args) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [cli, ...args], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+      let err = "";
+      const limit = setTimeout(() => child.kill(), 10000);
+      child.stderr.on("data", (text) => {
+        err += text;
+        if (err.includes("watching 1 file")) child.kill();
+      });
+      child.on("close", () => {
+        clearTimeout(limit);
+        resolve(err.includes("watching 1 file"));
+      });
+    });
+
+  it("watches when -w is written together with another short option, and not for a file named -w", async () => {
+    for (const name of ["a.swim", "-w"]) writeFileSync(join(dir, name), SWIM);
+    assert.strictEqual(await watches(["a.swim", "-wo", "x.svg"]), true);
+    assert.strictEqual(await watches(["a.swim", "-w"]), true);
+    assert.strictEqual(await watches(["-o", "y.svg", "--", "-w"]), false);
+  });
+});
+
+describe("cli: a Markdown file given to the drawing command", () => {
+  const HINT = "; diagrams in a Markdown file are drawn by suiren markdown";
+
+  it("says beside the error that suiren markdown draws them, in both languages, and draws a .md that is a diagram", () => {
+    const texts = { "a.md": "# Doc\n\nText.\n", "b.markdown": "# Only a heading\n" };
+    for (const [name, text] of Object.entries(texts)) {
+      writeFileSync(join(dir, name), text);
+      const r = suiren(join(dir, name));
+      assert.strictEqual(r.code, 1);
+      assert.ok(r.err.endsWith(HINT), r.err);
+      assert.ok(suiren(join(dir, name), "--locale", "ja").err.endsWith("。Markdown ファイルの中の図は suiren markdown で描きます"));
+    }
+    writeFileSync(join(dir, "diagram.md"), SWIM);
+    assert.strictEqual(suiren(join(dir, "diagram.md")).code, 0);
+    // Another name gets the error alone, and so does a diagram that is read and cannot be drawn
+    writeFileSync(join(dir, "c.swim"), texts["a.md"]);
+    assert.ok(!suiren(join(dir, "c.swim")).err.includes("suiren markdown"));
+  });
+});
+
 describe("cli: the fixes in the JSON of check (DD-086)", () => {
   const FRAME = "C = Customer\nS = Sales\nW = Warehouse\n";
 
@@ -637,6 +682,14 @@ describe("cli: ids of steps (DD-130)", () => {
     assert.strictEqual(readFileSync(a, "utf8"), PLAIN);
     assert.deepStrictEqual(ids(SHORT, "-", "--remove"), { code: 0, text: PLAIN, lines: [], err: ["<stdin>: 2 ids dropped"] });
     assert.deepStrictEqual(ids(PLAIN.replaceAll("\n", "\r\n"), "-", "--short").text, SHORT.replaceAll("\n", "\r\n"));
+  });
+
+  it("writes a file of more steps than one call takes arguments", () => {
+    const steps = 150_000;
+    const a = file("a.swim", `A = L\n${Array.from({ length: steps }, (_, i) => `A: s${i}\n`).join("")}`);
+    const { code, text } = ids(undefined, a);
+    assert.strictEqual(code, 0);
+    assert.ok(text.endsWith(`A@${steps}: s${steps - 1}\n`));
   });
 
   it("writes files back with --write, and says what became of each", () => {

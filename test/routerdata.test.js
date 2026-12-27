@@ -8,30 +8,29 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { buildGrid, closeLines, nodePorts, anchorPort } from "../dist/routegrid.js";
+import { buildGrid, closeLines, portsOfBox, anchorPort } from "../dist/routegrid.js";
 import { newQueue, queuePush, queuePop } from "../dist/routequeue.js";
 import { growTree } from "../dist/routesearch.js";
 import { rng } from "./generators.js";
 
-const node = (id, x, y, width, height, type = "normal") => ({ id, x, y, width, height, type, label: id });
+const box = (id, x, y, width, height, shape = {}) => ({ id, x, y, width, height, ...shape });
 
-/** A small diagram's nodes and tracks: steps, a decision, a bar, tracks closer than 14 px */
+/** A small request: plain boxes, a diamond, a thin bar, lines closer than 14 px */
 function smallInput() {
-  const nodes = [
-    node("A:One", 100, 60, 120, 40),
-    node("A:Two?", 100, 160, 100, 60, "decision"),
-    node("B:Bar", 260, 240, 200, 6, "parallel"),
-    node("B:Three", 300, 340, 120, 40),
-    node("A:Four", 100, 340, 120, 40),
+  const boxes = [
+    box("A:One", 100, 60, 120, 40),
+    box("A:Two?", 100, 160, 100, 60, { outline: "diamond" }),
+    box("B:Bar", 260, 240, 200, 6, { thin: true }),
+    box("B:Three", 300, 340, 120, 40),
+    box("A:Four", 100, 340, 120, 40),
     // Close beside the first step: stubs between them reach no point
-    node("A:Tiny", 175, 60, 20, 20),
+    box("A:Tiny", 175, 60, 20, 20),
   ];
-  const tracks = (list) => list.map((position, k) => ({ position, preference: k % 3 }));
+  const lines = (list) => list.map((at, k) => ({ at, choice: k % 3 }));
   return {
-    nodes,
-    edges: [],
-    trackXs: tracks([20, 30, 180, 190, 200, 380, 393, 420]),
-    trackYs: tracks([10, 110, 120, 200, 210, 240, 290, 300, 400, 413]),
+    boxes,
+    links: [],
+    lines: { down: lines([20, 30, 180, 190, 200, 380, 393, 420]), across: lines([10, 110, 120, 200, 210, 240, 290, 300, 400, 413]) },
   };
 }
 
@@ -74,7 +73,7 @@ describe("the grid's precomputed lines and moves (DD-091)", () => {
 
   it("allows exactly the moves that the points, the blocked segments, and the bars allow", () => {
     const input = smallInput();
-    const ports = input.nodes.flatMap((n) => nodePorts(n));
+    const ports = input.boxes.flatMap((b) => portsOfBox(b));
     const grid = buildGrid(input, ports);
     const nx = grid.xs.length;
     const ny = grid.ys.length;
@@ -108,17 +107,17 @@ describe("the grid's precomputed lines and moves (DD-091)", () => {
 describe("where a port meets the grid, once per port (DD-091)", () => {
   it("gives what it gives without remembering, for every side use, and remembers ports that reach nothing", () => {
     const input = smallInput();
-    const ports = input.nodes.flatMap((n) => nodePorts(n));
+    const ports = input.boxes.flatMap((b) => portsOfBox(b));
     const grid = buildGrid(input, ports);
     const reaches = new Map();
-    const sideUses = [new Map(), new Map(input.nodes.flatMap((n) => [0, 1, 2, 3].map((side) => [`${n.id}|${side}`, new Set(["in", "out"])])))];
+    const sideUses = [new Map(), new Map(input.boxes.flatMap((b) => [0, 1, 2, 3].map((side) => [`${b.id}|${side}`, new Set(["in", "out"])])))];
     let none = 0;
     for (const sideUse of sideUses) {
       for (const isSource of [true, false]) {
-        for (const loop of [false, true]) {
+        for (const back of [false, true]) {
           for (const port of ports) {
-            const fresh = anchorPort(port, grid, input.nodes, isSource, sideUse, loop);
-            assert.deepStrictEqual(anchorPort(port, grid, input.nodes, isSource, sideUse, loop, reaches), fresh, port.key);
+            const fresh = anchorPort(port, grid, isSource, sideUse, back);
+            assert.deepStrictEqual(anchorPort(port, grid, isSource, sideUse, back, reaches), fresh, port.key);
             if (fresh === null) none++;
           }
         }
@@ -128,15 +127,15 @@ describe("where a port meets the grid, once per port (DD-091)", () => {
     assert.ok(none > 0 && [...reaches.values()].includes(null), `${none} ports reach no point`);
     // What is remembered is used: a port remembered as reaching nothing reaches nothing
     const port = ports.find((p) => reaches.get(p) !== null);
-    assert.notStrictEqual(anchorPort(port, grid, input.nodes, true, new Map(), false, reaches), null);
-    assert.strictEqual(anchorPort(port, grid, input.nodes, true, new Map(), false, new Map([[port, null]])), null);
+    assert.notStrictEqual(anchorPort(port, grid, true, new Map(), false, reaches), null);
+    assert.strictEqual(anchorPort(port, grid, true, new Map(), false, new Map([[port, null]])), null);
   });
 });
 
 describe("the trunks of bundles per point (DD-091)", () => {
   it("counts a point once for a bundle when its second arrow passes it, and not again for a third", () => {
     const grid = { xs: [0, 10, 20, 30], ys: [0, 10, 20] };
-    const port = { node: node("A:S", 0, -20, 10, 10), side: 1, point: { x: 0, y: -15 }, key: "A:S|1|0", offCenter: false };
+    const port = { box: box("A:S", 0, -20, 10, 10), side: 1, point: { x: 0, y: -15 }, key: "A:S|1|0", offCenter: false };
     const anchor = { port, point: 0, stubLength: 15, cost: 0 };
     const route = (points) => ({ source: anchor, target: anchor, points, cost: 0 });
     const tree = { points: new Map(), runs: new Map(), count: new Map() };

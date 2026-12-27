@@ -37,7 +37,7 @@ shows.
    (`width`), not the lanes; a word wider than two lines is cut where the basic
    line-breaking rules allow, as in a name (see Verification for why).
 5. **Everything else keeps its coordinates.** The layout adds the title after the
-   width fit (`withTitle` in `layout.ts`, `titleBand` in `metrics.ts`): `offsetY`
+   width fit (`withTitle` in `finishing.ts`, `titleBand` in `metrics.ts`): `offsetY`
    reaches further up by the band's height, for vertical lanes too, where it was
    absent; `LayoutResult.title` (`PositionedTitle`: text, lines, font size, line
    height, padding, size) carries the rest. A diagram without a `title` line is drawn

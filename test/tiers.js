@@ -106,7 +106,7 @@ export const heavySeeds = (name) => SEEDS[name].filter((seed) => !FAST[name].inc
 function drawsCleanly(parsed, source, labels, optionSets) {
   for (const options of optionSets) {
     const result = layout(parsed, options);
-    assert.deepStrictEqual(checkLayout(result), [], `${JSON.stringify(options)}:\n${source}`);
+    assert.deepStrictEqual(checkLayout(result, {}, parsed), [], `${JSON.stringify(options)}:\n${source}`);
     assert.deepStrictEqual(svgProblems(renderLayout(result, options), { expectLabels: labels, expectInteractive: options.interactive }), []);
   }
 }
@@ -191,7 +191,7 @@ export function titleCase(seed) {
     const result = layout(parsed, options);
     const befores = untitledLayouts(parse(plain.source), options);
     const before = befores.find((b) => JSON.stringify(rest(b)) === JSON.stringify(rest(result))) ?? befores[0];
-    assert.deepStrictEqual(checkLayout(result), [], `${JSON.stringify(options)}:\n${source}`);
+    assert.deepStrictEqual(checkLayout(result, {}, parsed), [], `${JSON.stringify(options)}:\n${source}`);
     assert.deepStrictEqual(rest(result), rest(before), `${JSON.stringify(options)}`);
     assert.ok(result.width >= before.width && result.offsetY === (before.offsetY ?? 0) - result.title.size);
     const svg = renderLayout(result, { ...options, title: "option" });

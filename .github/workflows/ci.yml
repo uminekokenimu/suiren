@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# Every job needs to read the repository and nothing more, so it is said once
+# for the workflow (release.yml and pages.yml name it per job, where the jobs
+# differ; DD-153)
+permissions:
+  contents: read
+
 jobs:
   test:
     # Fast tier only; the heavy tier (scale, many random diagrams, the large
@@ -16,6 +22,8 @@ jobs:
         node-version: [22, 24, 26]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}

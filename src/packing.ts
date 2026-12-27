@@ -6,8 +6,8 @@
  */
 
 import type { ParseResult, Node, Edge } from "./types.js";
-import { TRACK_PITCH, TRACK_MARGIN, nodeSize } from "./metrics.js";
-import type { Metrics } from "./metrics.js";
+import { TRACK_MARGIN, TRACK_PITCH } from "./spacing.js";
+import type { Metrics, StepWidths } from "./metrics.js";
 
 /**
  * At least this many equivalent sibling steps in one lane are packed side by
@@ -110,15 +110,15 @@ export function withRecordSides(
  * Horizontal distance between the columns of a packed group and the width
  * of its widest member.
  */
-export function packGeometry(group: PackGroup, nodeById: ReadonlyMap<string, Node>, m: Metrics): { width: number; pitch: number } {
-  const width = group.columnWidth || Math.max(...group.members.map((id) => nodeSize(nodeById.get(id)!, m).width));
+export function packGeometry(group: PackGroup, steps: StepWidths, m: Metrics): { width: number; pitch: number } {
+  const width = group.columnWidth || group.members.reduce((max, id) => Math.max(max, steps.get(id)!.width), -Infinity);
   // Each gap carries the comb out of one column and the comb into the next
   return { width, pitch: width + Math.max(m.lanePadding, PACK_GAP) };
 }
 
 /** Width a packed group needs for all its columns. */
-export function packWidth(group: PackGroup, nodeById: ReadonlyMap<string, Node>, m: Metrics): number {
-  const { width, pitch } = packGeometry(group, nodeById, m);
+export function packWidth(group: PackGroup, steps: StepWidths, m: Metrics): number {
+  const { width, pitch } = packGeometry(group, steps, m);
   return (group.columns - 1) * pitch + width;
 }
 
@@ -133,6 +133,7 @@ export function sideGap(m: Metrics): number {
  */
 export function sideWidths(
   nodes: readonly Node[],
+  steps: StepWidths,
   packs: ReadonlyMap<string, PackSlot>,
   m: Metrics
 ): Map<string, number[]> {
@@ -144,7 +145,7 @@ export function sideWidths(
     const lane = nodeById.get(id)!.lane;
     if (!widths.has(lane)) widths.set(lane, []);
     const list = widths.get(lane)!;
-    list[slot.side] = Math.max(list[slot.side] ?? 0, packWidth(slot.group, nodeById, m));
+    list[slot.side] = Math.max(list[slot.side] ?? 0, packWidth(slot.group, steps, m));
   }
   return widths;
 }
@@ -165,6 +166,7 @@ export function sideTotal(widths: readonly number[], m: Metrics): number {
  * @param nodes - All nodes
  * @param edges - All edges
  * @param backEdges - Indices of loop-closing edges
+ * @param steps - The widths of the steps
  * @param m - Layout metrics (for the grid's proportions)
  * @param side - Groups of one lane will sit side by side (DD-038): make each
  *   narrower, so that the groups together are about as wide as they are tall
@@ -174,6 +176,7 @@ export function findPackGroups(
   nodes: readonly Node[],
   edges: ParseResult["edges"],
   backEdges: ReadonlySet<number>,
+  steps: StepWidths,
   m: Metrics,
   side = false
 ): Map<string, PackSlot> {
@@ -288,7 +291,7 @@ export function findPackGroups(
   // One column width per lane
   const laneColumn = new Map<string, number>();
   for (const { members } of candidates) {
-    const widest = Math.max(...members.map((n) => nodeSize(n, m).width));
+    const widest = members.reduce((max, n) => Math.max(max, steps.get(n.id)!.width), -Infinity);
     laneColumn.set(members[0].lane, Math.max(laneColumn.get(members[0].lane) ?? 0, widest));
   }
   for (const { members, intoKit, key } of candidates) {
@@ -331,19 +334,4 @@ export function findPackGroups(
  */
 export function barExcluded(packs: ReadonlyMap<string, PackSlot>): Set<string> {
   return new Set([...packs].filter(([, slot]) => slot.group.comb || slot.group.feedsKit).map(([id]) => id));
-}
-
-/**
- * Numbers the packed groups, for the router: arrows of one group into the
- * same node may merge.
- */
-export function packGroupNumbers(packs: ReadonlyMap<string, PackSlot>): Map<string, number> {
-  const numbers = new Map<PackGroup, number>();
-  const result = new Map<string, number>();
-  for (const [id, slot] of packs) {
-    if (!slot.group.comb) continue;
-    if (!numbers.has(slot.group)) numbers.set(slot.group, numbers.size);
-    result.set(id, numbers.get(slot.group)!);
-  }
-  return result;
 }

@@ -12,8 +12,9 @@ import { readFileSync } from "node:fs";
 import { layout, parse } from "../dist/index.js";
 import { flowNumbers } from "../dist/flows.js";
 import { findPackGroups, barExcluded } from "../dist/packing.js";
-import { assignRanksAroundBars, buildAdjacencyList, buildPredecessorList, findBackEdges, phaseStages } from "../dist/ranks.js";
-import { resolveMetrics } from "../dist/metrics.js";
+import { findBackEdges, phaseStages } from "../dist/loops.js";
+import { assignRanksAroundBars, buildAdjacencyList, buildPredecessorList, firstFreeRow, takeBlock, takeRow } from "../dist/ranks.js";
+import { resolveMetrics, stepShapes } from "../dist/metrics.js";
 import { checkLayout } from "./invariants.js";
 import { randomDiagram, richDiagram } from "./generators.js";
 import { samples } from "./tiers.js";
@@ -25,9 +26,12 @@ function rowsById(parsed) {
   const stages = phaseStages(parsed);
   const back = findBackEdges(nodes, edges, stages);
   const forward = edges.filter((_, i) => !back.has(i));
-  const packs = findPackGroups(nodes, edges, back, resolveMetrics({}));
+  const m = resolveMetrics({});
+  const packs = findPackGroups(nodes, edges, back, stepShapes(nodes, m), m);
   const laneIndex = new Map(lanes.map((l, i) => [l.alias, i]));
-  const ranks = assignRanksAroundBars(nodes, buildAdjacencyList(forward), buildPredecessorList(forward), false, laneIndex, packs, null, stages, flowNumbers(nodes, edges));
+  const { ranks } = assignRanksAroundBars({
+    nodes, adjacency: buildAdjacencyList(forward), predecessors: buildPredecessorList(forward), staircase: false, laneIndex, packs, stages, flows: flowNumbers(nodes, edges),
+  });
   return { ranks, packs };
 }
 
@@ -209,5 +213,31 @@ describe("flows that share no arrow (DD-133)", () => {
     // The rows as the ranking gave them before DD-133 (written with that build). After a change
     // that is meant to move steps, or a new sample, take the numbers of the failure
     assert.deepStrictEqual({ checked, count, rows: hash.digest("hex").slice(0, 16) }, { checked: 41, count: 881, rows: "eafce7fadb714018" });
+  });
+});
+
+describe("the grid that the steps get their rows in", () => {
+  const lane = (at) => ({ lo: at, hi: at });
+
+  it("gives the first row that is free in every lane asked for", () => {
+    const grid = new Map();
+    takeRow(grid, lane(0), 0);
+    takeRow(grid, { lo: 1, hi: 2 }, 1);
+    assert.deepStrictEqual([0, 1, 2, 3].map((at) => firstFreeRow(grid, lane(at), 0)), [1, 0, 0, 0]);
+    assert.strictEqual(firstFreeRow(grid, { lo: 0, hi: 2 }, 0), 2);
+    assert.strictEqual(firstFreeRow(grid, lane(0), 4), 4);
+  });
+
+  it("puts groups beside each other in the places they may take, else below, and never beside a step alone", () => {
+    const grid = new Map();
+    takeRow(grid, lane(0), 0);
+    assert.deepStrictEqual(takeBlock(grid, 0, 2, 0, 2), { row: 1, side: 0 });
+    assert.deepStrictEqual(takeBlock(grid, 0, 1, 0, 2), { row: 1, side: 1 });
+    // Row 2 has a place left at the right, row 1 has none
+    assert.deepStrictEqual(takeBlock(grid, 0, 2, 0, 2), { row: 2, side: 1 });
+    // Where only the leftmost place will do, row 3 is the first that has it free
+    assert.deepStrictEqual(takeBlock(grid, 0, 1, 0, 1), { row: 3, side: 0 });
+    assert.strictEqual(firstFreeRow(grid, lane(0), 0), 4);
+    assert.deepStrictEqual(takeBlock(grid, 1, 1, 0, 1), { row: 0, side: 0 });
   });
 });

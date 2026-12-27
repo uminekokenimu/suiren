@@ -60,7 +60,9 @@ import {
   renderDiff,
   diffDiagrams,
   diffText,
+  layout,
   parse,
+  renderLayout,
   markdownItSuiren,
   remarkSuiren,
 } from "../dist/index.js";
@@ -713,6 +715,34 @@ describe("escaping in every output", () => {
     assert.deepStrictEqual(links, GOOD_TARGETS, "the links work as written, once the entities are decoded");
     assert.deepStrictEqual(scan(renderScrollable(source)).links.filter((link) => link.element === "a").map((link) => link.value), GOOD_TARGETS);
     assert.ok(tally.links > 100, `many links were read: ${tally.links}`);
+  });
+
+  it("holds a link in content or in a drawing made by hand to the rule of the language", () => {
+    const bare = parse("swimlane\nA = Lane\nA: X --> A: Y\n");
+    const linked = (data, link) => ({ ...data, nodes: data.nodes.map((node, i) => (i === 0 ? { ...node, link } : node)) });
+    const read = (target) => {
+      try {
+        return parse(withTarget(target)).nodes.find((n) => n.link !== undefined)?.link;
+      } catch {
+        return undefined;
+      }
+    };
+    for (const target of [...BAD_TARGETS, ...GOOD_TARGETS]) {
+      const [content, drawing] = [() => renderLayout(layout(linked(bare, target))), () => renderLayout(linked(layout(bare), target))].map((draw) => {
+        try {
+          return draw();
+        } catch (e) {
+          assert.match(e.message, /nodes\[0\]\.link' must be a relative path or an http\(s\) or mailto address/, JSON.stringify(target));
+          return null;
+        }
+      });
+      assert.strictEqual(content === null, drawing === null, JSON.stringify(target));
+      // What the language reads as this very link is drawn from content too
+      if (read(target) === target) assert.ok(content !== null, JSON.stringify(target));
+      for (const drawn of [content, drawing].filter((svg) => svg !== null)) {
+        for (const link of scan(drawn).links.filter((l) => l.element === "a")) assert.ok(["", ...ALLOWED_SCHEMES].includes(schemeOf(link.value)), `${JSON.stringify(target)} becomes a link`);
+      }
+    }
   });
 
   it("shows the error messages of broken blocks as text", () => {

@@ -6,7 +6,8 @@
  * some hundreds, the dense ones of DD-091 among them
  * (`heavy/fingerprints.test.js`). After a change that is meant to alter
  * drawings, write them again: `SUIREN_UPDATE_FINGERPRINTS=1 node --test
- * test/fingerprints.test.js test/heavy/fingerprints.test.js`.
+ * test/fingerprints.test.js test/heavy/fingerprints.test.js`. Where the
+ * environment says CI, nothing is written and the run fails.
  */
 
 import assert from "node:assert";
@@ -71,6 +72,8 @@ export function fingerprint(render, c) {
 export function checkFingerprints(render, tier, file) {
   const found = Object.fromEntries(fingerprintCases(tier).map((c) => [c.name, fingerprint(render, c)]));
   if (process.env.SUIREN_UPDATE_FINGERPRINTS) {
+    // A run that rewrites compares nothing, so it would pass whatever is drawn
+    assert.ok(!process.env.CI, "fingerprints are not written in CI (CI is set): unset SUIREN_UPDATE_FINGERPRINTS there");
     writeFileSync(file, `${JSON.stringify(found, null, 1)}\n`);
     return 0;
   }

@@ -39,3 +39,5 @@ ignored by others (`--strict` on a render, `--theme` on `scenarios`, `--horizont
 its own for a render (`suiren --help` is that help, with every option); printing the
 whole help after a usage error (the reason scrolls away, and an agent pays for the
 lines).
+
+**Note, 2026-12-27**: the command `scenarios`, named above, was removed ([DD-135](DD-135-rules-and-scenarios-leave.md)).

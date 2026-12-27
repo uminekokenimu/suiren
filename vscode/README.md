@@ -84,7 +84,8 @@ While you write:
   written two ways, `-->` for `->` or `→`, a label between pipes moved into its arrow,
   half-width brackets and aliases, a start `(Name)` or an end `((Name))` for a loose
   end, and the removal of a lane without steps.
-- **Saving**: the SVG is the file that `suiren file.swim` writes (its colors follow the
+- **Saving**: the SVG is the file that `suiren file.swim --locale en` writes (`--locale ja` where
+  VS Code is in Japanese; its colors follow the
   reader's light or dark mode unless `suiren.theme` names one); the PNG is light unless
   `suiren.theme` is `dark`, at twice the size for sharp screens and print
   (`suiren.export.pngScale`). The file is proposed next to the `.swim` file.
@@ -94,7 +95,7 @@ While you write:
 
 The DSL is described in [docs/DSL.md](https://github.com/uminekokenimu/suiren/blob/main/docs/DSL.md).
 GitHub cannot run this extension: to show the diagrams there as images, run
-`npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz markdown README.md` (see the
+`npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz markdown README.md` (see the
 [guide](https://github.com/uminekokenimu/suiren/blob/main/docs/GUIDE.md#writing-diagrams-inside-markdown)).
 
 ## Settings
@@ -117,8 +118,11 @@ display language is Japanese, otherwise in English.
 
 ## Building from source
 
+The packer (`@vscode/vsce`) is not installed by `npm install`: `npm run vscode` installs it
+from its own lock file in `tools/packer/`.
+
 ```
 npm install
 npm run vscode      # build, copy the library into vscode/dist/, and package suiren-swimlane-<version>.vsix
-code --install-extension vscode/suiren-swimlane-0.3.1.vsix
+code --install-extension vscode/suiren-swimlane-0.3.2.vsix
 ```

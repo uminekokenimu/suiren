@@ -159,6 +159,72 @@ describe("one rule for every option (DD-108)", () => {
   });
 });
 
+describe("the dark colors, which are written into a style sheet (DD-108, DD-152)", () => {
+  const COLORS = [
+    "red", "RebeccaPurple", "#f00", "#ff000080", "rgb(0 0 0 / 50%)", "rgba(0, 0, 0, .5)", "hsl(210deg 40% 98%)", "oklch(0.7 0.1 200)", "color-mix(in srgb, red 40%, white)",
+    "light-dark(white, black)", "var(--name)", "var(--name, #fff)", "url(#gradient)", "url(#gradient) red", "currentColor", "transparent", "none", "Canvas",
+  ];
+  const ENDS_A_VALUE = [
+    "red } body { display: none", "red; fill: blue", "red}", "{red", "red</style><script>", "a > b", 'url("#gradient")', "url('#gradient')", "red\\3b ", "red /* the rest", "red\nblue", "red\r", "red\u0000", "red\u007f",
+    "rgb(", "var(--a, rgb(0 0 0)", ")red(",
+    "[", "red [a", "][", "var(--a, [)", "([)]", "{", "red {a",
+  ];
+
+  it("takes every form of a CSS color, under every theme", () => {
+    for (const theme of ["light", "dark", "auto"]) {
+      for (const color of COLORS) assert.doesNotThrow(() => render(SOURCE, { theme, colors: { nodeFill: color }, darkColors: { nodeFill: color } }), `${theme}: ${color}`);
+    }
+    for (const color of COLORS) assert.ok(render(SOURCE, { theme: "auto", darkColors: { nodeFill: color } }).includes(` { fill: ${color}; `), color);
+  });
+
+  it("takes brackets that are closed", () => {
+    for (const color of ["red [a]", "var(--a, [b])", "var(--a, ([1]))"]) assert.ok(render(SOURCE, { theme: "auto", darkColors: { nodeFill: color } }).includes(` { fill: ${color}; `), color);
+  });
+
+  it("refuses a value that could end the declaration, the rule, or the style sheet", () => {
+    for (const theme of ["dark", "auto"]) {
+      for (const color of ENDS_A_VALUE) {
+        for (const call of [(o) => render(SOURCE, o), (o) => renderLayout(layout(parse(SOURCE)), o), (o) => renderScrollable(SOURCE, o), (o) => renderMarkdown(PAGE, o)]) {
+          refuses(() => call({ theme, darkColors: { laneFill: color } }), `Option 'darkColors.laneFill' must be a CSS color without quotes, a backslash, ";", "{", "}", "<", ">", "/*", an unclosed "(" or "[", or a line break, got ${JSON.stringify(color)}`);
+        }
+      }
+    }
+  });
+});
+
+describe("the light colors, which are written into attributes alone (DD-152)", () => {
+  // Every part that takes a color: a title, a group, phases, a note, a record, a link, a decision, both ends
+  const EVERYTHING = `swimlane numbered
+title T
+A = One
+B = Two
+C = Three
+group A, B = G
+phase P
+A: (Start) --> A: <OK?>
+A: <OK?> --yes--> B: [= Join =]
+phase Q
+A: <OK?> --no--> C: [(Record)]
+B: [= Join =] --> C: [(Record)] --> C: ((End))
+note C: [(Record)] = kept
+link C: ((End)) = https://example.com/`;
+  const KEYS = Object.keys(index.DEFAULT_COLORS);
+  const colors = Object.fromEntries(KEYS.map((key) => [key, `q"}{(${key}`]));
+
+  it("never reach the style sheet, under any theme", () => {
+    for (const theme of ["light", "dark", "auto"]) {
+      for (const more of [{}, { interactive: true }, { orientation: "horizontal" }]) {
+        const svg = render(EVERYTHING, { ...more, theme, colors });
+        // (the theme "dark" draws with the dark colors alone)
+        assert.strictEqual(svg.includes("q&quot;}{("), theme !== "dark", theme);
+        for (const [sheet] of svg.matchAll(/<style>[\s\S]*?<\/style>/g)) assert.doesNotMatch(sheet, /q(&quot;|")\}/, `${theme}: a style sheet`);
+        const outside = svg.replace(/ [\w:-]+="[^"]*"/g, "");
+        assert.doesNotMatch(outside, /q(&quot;|")\}/, `${theme}: outside an attribute`);
+      }
+    }
+  });
+});
+
 describe("the bounds of the numeric options (DD-108)", () => {
   it("draws at every bound and refuses a value just outside it", () => {
     for (const [name, bounds] of Object.entries(NUMBER_BOUNDS)) {

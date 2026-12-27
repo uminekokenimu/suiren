@@ -244,7 +244,7 @@ write(JSON.stringify({ touched, changed }));
     assert.strictEqual(manifest.sideEffects, false);
   });
 
-  it("reaches every module but the command line from its entries, and the command line from none", () => {
+  it("reaches every module from its entries but the command line, its words, and the forms that are types alone, and the command line from none", () => {
     const reached = new Set();
     const queue = Object.values(manifest.exports).filter((e) => typeof e === "object").map((e) => e.default.slice(2));
     while (queue.length > 0) {
@@ -257,7 +257,10 @@ write(JSON.stringify({ touched, changed }));
       for (const m of text.matchAll(/^import\s+"([^"]+)"/gm)) assert.fail(`${file} imports ${m[1]} for its effect`);
     }
     assert.ok(!reached.has("dist/cli.js"), "the command line has effects: no entry may reach it");
-    assert.deepStrictEqual([...reached].sort(), modules().sort());
+    // No entry needs these: the forms are types alone, and the words of the command line are its own.
+    // Together with what is reached they are all modules, so one that comes into use has to leave this list
+    const apart = ["dist/cliwords.js", "dist/forms.js"];
+    assert.deepStrictEqual([...reached, ...apart].sort(), modules().sort());
   });
 
   it("has modules whose top-level statements only declare things", () => {

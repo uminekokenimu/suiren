@@ -39,15 +39,15 @@ Mermaid でもスイムレーン図を描けます。[同じ流れを両方で�
 
 ```sh
 # writes flow.svg next to it
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz flow.swim
 ```
 
-`flow.swim` と同じ場所に `flow.svg` ができます。使われるのは、ビルド済みの[リリース](https://github.com/uminekokenimu/suiren/releases) (英語)です。`npx github:uminekokenimu/suiren#v0.3.1 flow.swim` と書くと、同じ版をソースから動かします。こちらはダウンロードが大きく、最初に手元でビルドします。`#v0.3.1` を付けないと、最新の `main` になります。
+`flow.swim` と同じ場所に `flow.svg` ができます。使われるのは、ビルド済みの[リリース](https://github.com/uminekokenimu/suiren/releases) (英語)です。`npx github:uminekokenimu/suiren#v0.3.2 flow.swim` と書くと、同じ版をソースから動かします。こちらはダウンロードが大きく、最初に手元でビルドします。`#v0.3.2` を付けないと、最新の `main` になります。
 
 **コマンド `suiren` を入れる**（同じファイルから、1 回だけ）:
 
 ```sh
-npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz
+npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz
 suiren flow.swim --watch    # again whenever the file changes
 suiren check flow.swim      # likely mistakes that still draw
 suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
@@ -121,11 +121,11 @@ const svg = render(source, { theme: "auto" });   // an SVG string; throws Swimla
 
 ```
 npm install
-npm test                # builds, then runs the fast tests (about 30 s on four cores)
+npm test                # builds, then runs the fast tests (about 45 s on four cores)
 npm run examples        # regenerates the sample SVGs and the diagrams in the documents
 ```
 
-`npm test` はビルドしてから速いテストを実行します（4 コアで約 30 秒）。`npm run examples` は、サンプルの SVG と文書の図を作り直します。ほかのコマンド（時間のかかるテスト、Chromium での見た目の確認、PNG と PDF への書き出し、VS Code 拡張機能のパッケージ作成）は、[CONTRIBUTING.md](CONTRIBUTING.md) (英語)と `package.json` のスクリプトにあります。ローカルの Web サーバー（`npx serve .`）で `examples/browser-example.html` を開くと、書いたそばから図になるエディターをブラウザーで使えます。[プレイグラウンド](https://uminekokenimu.github.io/suiren/)と同じページです (DD-122)。
+`npm test` はビルドしてから速いテストを実行します（4 コアで約 45 秒）。`npm run examples` は、サンプルの SVG と文書の図を作り直します。ほかのコマンド（時間のかかるテスト、Chromium での見た目の確認、PNG と PDF への書き出し、VS Code 拡張機能のパッケージ作成）は、[CONTRIBUTING.md](CONTRIBUTING.md) (英語)と `package.json` のスクリプトにあります。ローカルの Web サーバー（`npx serve .`）で `examples/browser-example.html` を開くと、書いたそばから図になるエディターをブラウザーで使えます。[プレイグラウンド](https://uminekokenimu.github.io/suiren/)と同じページです (DD-122)。
 
 ## ライセンス
 

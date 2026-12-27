@@ -62,3 +62,6 @@ their rect and text now have classes that the dark style sets.
 **Rationale**: Seeing the diagram next to its source turns writing a swimlane into a
 quick loop, and it reuses the markdown-it plugin unchanged; the reproduction in Chromium
 keeps the parts that could break (policy, script, theme, scroll sync) under test.
+
+**Note, 2026-12-27**: point 1 has the packer fetched by `npx`. It is installed from a lock file of its own in
+`tools/packer/` (DD-153).

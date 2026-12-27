@@ -5,13 +5,17 @@
  * (layout.ts runs the stages).
  */
 
-import type { ParseResult, Node, Orientation, Mode, PositionedTitle } from "./types.js";
-import { evenCeil, getTextEm } from "./utils.js";
+import type { ParseResult, Node, PositionedTitle } from "./types.js";
+import type { LayoutOptions } from "./forms.js";
+import { TRACK_MARGIN, TRACK_PITCH } from "./spacing.js";
+import { evenCeil } from "./helpers.js";
+import { getTextEm, widestEm } from "./utils.js";
 import { wrapText } from "./wrap.js";
 import type { TextMeasureOptions } from "./utils.js";
-import { LABEL_FONT_SIZE_DELTA, LABEL_PADDING_Y } from "./labels.js";
+import { LABEL_FONT_SIZE_DELTA, labelHeight } from "./labelsizes.js";
 
 // Defaults (all sizes are for the default font size and scale with it)
+/** The font size that the sizes are given for */
 export const DEFAULT_FONT_SIZE = 14;
 
 const DEFAULT_LANE_PADDING = 50;
@@ -42,7 +46,7 @@ const DECISION_MIN_ASPECT = 1.6;
 const TITLE_WRAP_RATIO = 1.25;
 
 /** Distance between lines of wrapped text, relative to the font size */
-const LINE_HEIGHT_RATIO = 1.3;
+export const LINE_HEIGHT_RATIO = 1.3;
 
 /** Fonts recognized as monospace by name, for {@link LayoutOptions.textMetrics} */
 const MONOSPACE_FONT_PATTERN = /mono|courier|consolas|menlo|monaco/i;
@@ -70,18 +74,11 @@ const BAR_WIDTH = 140;
 
 const BAR_HEIGHT = 8;
 
-/** Width of each inner side band of a subprocess box */
-const SUBPROCESS_SIDE = 8;
+/** Width of each inner side band of a subprocess box, at the default font size */
+export const SUBPROCESS_SIDE = 8;
 
 /** Extra height of a data store for its elliptical caps */
 const DATASTORE_CAP = 10;
-
-// Routing constants
-/** Distance between parallel routing tracks */
-export const TRACK_PITCH = 12;
-
-/** Minimum distance between a routing track and a node outline */
-export const TRACK_MARGIN = 12;
 
 /**
  * Room above and below the hairline between a step's name and its note
@@ -89,8 +86,8 @@ export const TRACK_MARGIN = 12;
  */
 const NOTE_GAP = 5;
 
-/** Width a timer's clock or a message's envelope adds to its box (DD-048) */
-const EVENT_ICON_ROOM = 24;
+/** Width a timer's clock or a message's envelope adds to its box (DD-048), at the default font size */
+export const EVENT_ICON_ROOM = 24;
 
 /**
  * Room between the last row of a phase and the first row of the next one
@@ -99,11 +96,14 @@ const EVENT_ICON_ROOM = 24;
  */
 export const PHASE_GAP = 2 * TRACK_PITCH;
 
-/** Free space around a phase's title, on each side, at the default font size (the renderer puts the title this far in) */
-const PHASE_PADDING = 12;
+/** Free space around a phase's title, on each side, at the default font size: the renderer puts the title this far in */
+export const PHASE_PADDING = 12;
 
-/** Thickness of the rule beside the phase titles, at every font size like the rule under a lane's name */
-const PHASE_RULE = 4;
+/**
+ * Thickness of the rule of a heading, at every font size: under a lane's
+ * name, and beside the titles of phases and of groups of lanes
+ */
+export const HEADING_RULE = 4;
 
 /**
  * Phase titles of vertical lanes stand in a column at the left, whose
@@ -125,144 +125,32 @@ const GROUP_PADDING = 12;
  * The visible title (DD-081) is bold and this much larger than the names of
  * steps (rounded to whole pixels: 19 px at the default 14)
  */
-export const TITLE_SIZE_RATIO = 4 / 3;
+const TITLE_SIZE_RATIO = 4 / 3;
 
 /** Free space around the visible title, at the default font size: above, below, and before its lines */
 const TITLE_PADDING = 12;
 
-/**
- * Limits for drawing text that nobody has checked, such as what visitors of
- * a site send (DD-073). A diagram with more lanes, steps (`nodes`), or
- * arrows (`edges`) is refused with a LayoutError before any work is done.
- * `work` bounds the routing, counted in steps of the router's search, so
- * that the same text is refused or drawn on every machine: a diagram that
- * takes more before its first drawing exists is refused; once one exists,
- * the search for a better one (more room, a narrower fit) ends when the
- * work is used up, and the best so far is returned. A diagram of thirty
- * steps takes ten to twenty thousand steps, the 1000-part sample five
- * million; a million steps take about a second.
- */
-export interface LayoutLimits {
-  /** Most lanes */
-  readonly lanes?: number;
-  /** Most steps */
-  readonly nodes?: number;
-  /** Most arrows */
-  readonly edges?: number;
-  /** Most routing work, in steps of the router's search (about a million a second) */
-  readonly work?: number;
-}
-
-/**
- * Options that change the size of the layout.
- */
-export interface LayoutOptions {
-  /** Font size of node and lane text in px (default 14; labels use 2 px less) */
-  readonly fontSize?: number;
-  /** Minimum free space on each side of the widest node of a lane in px (default 50) */
-  readonly lanePadding?: number;
-  /** Vertical distance between rows in px (default 100 at font size 14; scales with it) */
-  readonly rowHeight?: number;
-  /**
-   * Put every step one row below its predecessor, also when it moves to
-   * another lane (default false: handoffs to another lane stay on the same
-   * row and are drawn as straight horizontal arrows).
-   */
-  readonly staircase?: boolean;
-  /**
-   * Where the diagram is read (DD-049): "document" (PDF, print, images; the
-   * default), "screen" (one step per row, even rows, close rows, the width
-   * fitted to a screen, and connectors for arrows whose ends are more than a
-   * screen apart), or "overview" (packed groups side by side and narrower
-   * text, for very large diagrams; the layout of "document" where that is
-   * smaller, DD-126). Options given explicitly override the
-   * mode. Default: the mode on the first line (`swimlane screen`), else
-   * "document".
-   */
-  readonly mode?: Mode;
-  /**
-   * Mode for diagrams whose first line names none, when `mode` is not given
-   * (DD-052): for tools whose setting should not override what a file says,
-   * such as an editor preview. Default: "document".
-   */
-  readonly defaultMode?: Mode;
-  /** Every row as tall as the tallest, so steps follow at equal distances (DD-049) */
-  readonly evenRows?: boolean;
-  /**
-   * Lane order: "source" keeps the order of the lane definitions (default);
-   * "auto" reorders lanes so that lanes with many handoffs sit close together
-   * (see suggestLaneOrder, DD-022).
-   */
-  readonly laneOrder?: "source" | "auto";
-  /**
-   * How text widths are estimated (DD-029, DD-046): "proportional"
-   * (per-character widths of Helvetica-like sans-serif fonts), "wide"
-   * (per-character widths of Verdana-like fonts), or "monospace" (0.6 em
-   * per half-width character). Default: "monospace" when `fontFamily` names
-   * a monospace font, "wide" when it starts with Verdana, DejaVu Sans,
-   * Bitstream Vera Sans, or Geneva, otherwise "proportional".
-   */
-  readonly textMetrics?: "proportional" | "wide" | "monospace";
-  /**
-   * Multiplies the estimated width of half-width characters (Latin letters,
-   * digits, punctuation) for fonts wider or narrower than the text metrics
-   * assume, such as 1.25 for Arial Black (DD-046). Full-width characters
-   * (CJK) are not affected. Default 1.
-   */
-  readonly textWidthScale?: number;
-  /** Font family of the SVG; only used to choose the default text metrics */
-  readonly fontFamily?: string;
-  /**
-   * Maximum width of a line of node text in px before it wraps (DD-034);
-   * default 12 em (168 px at font size 14). Decisions wrap at about two
-   * thirds of it. 0 turns wrapping off.
-   */
-  readonly wrapWidth?: number;
-  /**
-   * Uniform grid (DD-035): every node of a shape family (boxes, decisions,
-   * start/end) gets the same size, every lane the same width, and every row
-   * the same height, so the diagram reads like a table. Default false.
-   */
-  readonly uniform?: boolean;
-  /**
-   * Target width of the drawing in px (DD-035). When the diagram is wider,
-   * the layout tries narrower text wrapping and tighter lane padding and
-   * keeps the first result that fits (or the narrowest one). Useful where
-   * diagrams are shrunk to the page width, such as GitHub's Markdown.
-   */
-  readonly maxWidth?: number;
-  /**
-   * Where packed groups of one lane go when they would take the same rows
-   * (DD-038): "stack" puts them one below the other (default); "side" puts
-   * them side by side, which makes very large diagrams wider and much
-   * shorter.
-   */
-  readonly packedGroups?: "stack" | "side";
-  /**
-   * Direction of the flow (DD-043): "vertical" (lanes are columns, the flow
-   * runs down) or "horizontal" (lanes are rows with their names on the left,
-   * the flow runs from left to right). Default: the `swimlane horizontal`
-   * header of the source, otherwise "vertical".
-   */
-  readonly orientation?: Orientation;
-  /** Largest diagram and most routing work to accept (DD-073); default: no limits */
-  readonly limits?: LayoutLimits;
-  /**
-   * Number the steps (DD-079): every step of the work (not starts, ends,
-   * bars, data stores, and documents) gets "N." before its name, counted
-   * in the order in which the steps are first written. Default: the word
-   * `numbered` on the first line (`swimlane numbered`), else false.
-   */
-  readonly numbered?: boolean;
-}
-
 /** A group of lanes in a layout (DD-076). */
-export interface GroupLanes {
+interface GroupLanes {
   readonly name: string;
   /** Aliases of its lanes */
   readonly lanes: readonly string[];
   /** The lines of its name */
   readonly lines: readonly string[];
+}
+
+/** The widths of the steps by their ids: known before the lanes are placed, unlike the heights (see {@link stepSizes}). */
+export type StepWidths = ReadonlyMap<string, { readonly width: number }>;
+
+/** The size of a step's shape in flow space, its name wrapped as names are. */
+interface StepShape {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The size of a step in flow space as it is placed, and the width in em at which its name wraps. */
+export interface StepSize extends StepShape {
+  readonly wrapEm: number;
 }
 
 /** The rows of one phase in a layout (DD-075). */
@@ -275,7 +163,11 @@ export interface PhaseRows {
   readonly lines: readonly string[];
 }
 
-/** Resolved sizes used throughout one layout pass. */
+/**
+ * The sizes of a layout: what follows from the options and the texts alone.
+ * What the planning finds out about the rows is no part of them: each step
+ * of it returns that, and whatever needs it takes it (positions.ts, DD-148).
+ */
 export interface Metrics {
   readonly fontSize: number;
   readonly labelFontSize: number;
@@ -289,44 +181,22 @@ export interface Metrics {
   readonly headerHeight: number;
   readonly labelHeight: number;
   readonly lanePadding: number;
+  /** Height of a row by the options; the height that the rows get is in their plan */
   readonly rowHeight: number;
   /** Maximum line width of node text in em (Infinity: no wrapping) */
   readonly wrapEm: number;
   /** Distance between lines of wrapped text in px */
   readonly lineHeight: number;
-  /**
-   * Vertical lanes: the width in em at which the name of each step across
-   * lanes wraps, the width of its box (DD-124); absent before the lanes are
-   * placed, and for horizontal lanes, where the box is no wider than a step
-   */
-  readonly spanWrapEm?: ReadonlyMap<string, number>;
   /** Wrapped lines per text, shared by all passes of one layout */
   readonly lineCache: Map<string, string[]>;
-  /** Height of the tallest node in each row (rows with taller nodes grow) */
-  readonly rowTallest: readonly number[];
-  /** Top of each row, computed from the row sizes for one pass */
-  readonly rowTops: readonly number[];
-  /**
-   * Room added below a row and to a lane's width for the label of a straight
-   * arrow between neighbors (DD-063); see {@link withLabelRoom}
-   */
-  readonly rowGapAfter: readonly number[];
-  readonly laneExtra: ReadonlyMap<string, number>;
   /** The groups of lanes (DD-076); empty without groups */
   readonly laneGroups: readonly GroupLanes[];
   /** Thickness of the part of `headerHeight` that holds the names of the groups; 0 without groups */
   readonly groupHeader: number;
-  /** The rows of each phase, in order (DD-075); empty without phases */
-  readonly phaseRows: readonly PhaseRows[];
-  /**
-   * By row: where the line to the next phase is, below a row that a phase
-   * ends with. Computed with the tops of the rows for one pass
-   */
-  readonly phaseLineAfter: readonly (number | undefined)[];
   /** The number of each numbered step (DD-079); empty when the steps are not numbered */
   readonly numbers: ReadonlyMap<string, number>;
   /** Uniform mode: one size per shape family (DD-035) */
-  readonly uniformSizes: ReadonlyMap<string, { width: number; height: number }> | null;
+  readonly uniform: boolean;
   /**
    * Horizontal lanes (DD-043): the layout works in flow space, where the
    * flow always runs down, with every node's width and height swapped; the
@@ -366,28 +236,22 @@ export function resolveMetrics(options: LayoutOptions): Metrics {
     diamondExtraWidth: Math.round(DIAMOND_EXTRA_WIDTH * scale),
     diamondExtraHeight,
     headerHeight: Math.round(HEADER_HEIGHT * scale),
-    labelHeight: labelFontSize + 2 * LABEL_PADDING_Y,
+    labelHeight: labelHeight(labelFontSize),
     lanePadding: Math.max(minLanePadding, lanePadding),
     rowHeight: Math.max(minRowHeight, rowHeight),
     wrapEm: wrapWidth === undefined ? WRAP_EM : wrapWidth === 0 ? Infinity : wrapWidth / fontSize,
     lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO),
     lineCache: new Map(),
-    rowTallest: [],
-    rowTops: [],
-    rowGapAfter: [],
-    laneExtra: new Map(),
     laneGroups: [],
     groupHeader: 0,
-    phaseRows: [],
-    phaseLineAfter: [],
     numbers: new Map(),
-    uniformSizes: null,
+    uniform: false,
     transposed: false,
   };
 }
 
 /** Chooses how text is measured from the options (DD-029, DD-046). */
-function textMeasure(options: LayoutOptions): TextMeasureOptions {
+export function textMeasure(options: LayoutOptions): TextMeasureOptions {
   const metrics = options.textMetrics;
   const family = options.fontFamily ?? "";
   const chosen = metrics ?? (MONOSPACE_FONT_PATTERN.test(family) ? "monospace" : WIDE_FONT_PATTERN.test(family) ? "wide" : "proportional");
@@ -407,25 +271,61 @@ function sizeFamily(type: Node["type"]): string {
 }
 
 /**
- * Computes the uniform size of every shape family: the largest member.
+ * Measures every step, its name wrapped as names are. In uniform mode each
+ * step but a bar has the size of the largest of its shape family (DD-035).
  *
  * @param nodes - All nodes
- * @param m - Layout metrics (without uniform sizes)
- * @returns Size per family
+ * @param m - Layout metrics
+ * @returns The shapes by the steps' ids
  */
-export function uniformSizes(nodes: readonly Node[], m: Metrics): Map<string, { width: number; height: number }> {
-  const sizes = new Map<string, { width: number; height: number }>();
+export function stepShapes(nodes: readonly Node[], m: Metrics): Map<string, StepShape> {
+  const shapes = new Map(nodes.map((n) => [n.id, flowShape(n, m.wrapEm, m)]));
+  if (!m.uniform) return shapes;
+  const largest = new Map<string, StepShape>();
   for (const node of nodes) {
     if (node.type === "parallel") continue;
     const family = sizeFamily(node.type);
-    const size = nodeSize(node, m);
-    const current = sizes.get(family);
-    sizes.set(family, {
-      width: Math.max(current?.width ?? 0, size.width),
-      height: Math.max(current?.height ?? 0, size.height),
-    });
+    const { width, height } = shapes.get(node.id)!;
+    const known = largest.get(family) ?? { width: 0, height: 0 };
+    largest.set(family, { width: Math.max(known.width, width), height: Math.max(known.height, height) });
   }
-  return sizes;
+  return new Map(nodes.map((n) => [n.id, largest.get(sizeFamily(n.type)) ?? shapes.get(n.id)!]));
+}
+
+/**
+ * Whether the name of a step wraps at the width of its box over several
+ * lanes (DD-124): not beside horizontal lanes, where the box is no wider
+ * than a step, and not where nothing wraps or all sizes are the same.
+ *
+ * @param node - A step
+ * @param m - Layout metrics
+ */
+export function wrapsInBox(node: Node, m: Metrics): boolean {
+  return node.lanes !== undefined && !m.transposed && !m.uniform && m.wrapEm !== Infinity;
+}
+
+/**
+ * The sizes of the steps as they are placed. A step whose name wraps in its
+ * box over several lanes is as high as those lines need, and keeps the width
+ * of a step wrapped as usual: that is what it adds beside its outer lanes'
+ * lines (DD-124).
+ *
+ * @param nodes - All nodes
+ * @param shapes - What {@link stepShapes} gives for them
+ * @param boxes - The width in px of the box of each step that wraps in it ({@link wrapsInBox})
+ * @param m - Layout metrics
+ * @returns The sizes by the steps' ids
+ */
+export function stepSizes(nodes: readonly Node[], shapes: ReadonlyMap<string, StepShape>, boxes: ReadonlyMap<string, number>, m: Metrics): Map<string, StepSize> {
+  return new Map(
+    nodes.map((node) => {
+      const { width, height } = shapes.get(node.id)!;
+      const box = boxes.get(node.id);
+      if (box === undefined) return [node.id, { width, height, wrapEm: m.wrapEm }];
+      const wrapEm = spanWrapWidth(node, box, m);
+      return [node.id, { width, height: flowShape(node, wrapEm, m).height, wrapEm }];
+    })
+  );
 }
 
 /** How a node's name is measured: bold when the step is marked (DD-080) */
@@ -445,6 +345,24 @@ function numberPrefixEm(number: number, bold: boolean, text: TextMeasureOptions)
   return getTextEm(`${number}.`, { ...text, bold: true }) + getTextEm(" ", bold ? { ...text, bold: true } : text);
 }
 
+/** A word that is this much wider than its box, in px, still fits in it: widths are rounded to pixels */
+const LINE_SLACK = 0.5;
+
+/**
+ * The width in em up to which the words of a name stay whole, or undefined
+ * for the usual one (DD-034): a step grows with a long word. Names wrap
+ * wider than usual only in a box over several lanes ({@link spanWrapWidth}),
+ * and that is as wide as its lanes make it: a word stays whole while it fits
+ * inside the box, also where it reaches into the padding (DD-155).
+ *
+ * @param em - Width of a line of the name, beside the step's number
+ * @param wrapEm - Width at which the name wraps
+ * @param m - Layout metrics
+ */
+function wordWidth(em: number, wrapEm: number, m: Metrics): number | undefined {
+  return wrapEm > m.wrapEm ? em + (2 * m.nodePadding + LINE_SLACK) / m.fontSize : undefined;
+}
+
 /**
  * Wraps a node's label into lines (DD-034). Decisions wrap narrower; bars
  * show no text. A numbered step's name wraps in the width left beside its
@@ -452,13 +370,13 @@ function numberPrefixEm(number: number, bold: boolean, text: TextMeasureOptions)
  * name is measured bold (DD-080).
  *
  * @param node - Node to wrap
+ * @param wrapEm - Width to wrap at, in em
  * @param m - Layout metrics
  * @returns Lines of the label, without the number
  */
-export function nodeLines(node: Node, m: Metrics): string[] {
+export function nodeLines(node: Node, wrapEm: number, m: Metrics): string[] {
   if (node.type === "parallel") return [node.label];
   const number = m.numbers.get(node.id);
-  const wrapEm = (node.lanes && m.spanWrapEm?.get(node.id)) || m.wrapEm;
   const key = `${node.type === "decision" ? "d" : "n"}|${wrapEm}|${node.marked ? "b" : ""}|${number ?? ""}|${node.label}`;
   let lines = m.lineCache.get(key);
   if (!lines) {
@@ -467,7 +385,7 @@ export function nodeLines(node: Node, m: Metrics): string[] {
     // The number takes room from every line, so that it never stands alone on
     // one; at a tiny wrap width half of it is left, or nothing would wrap at all
     const em = Math.max(wrapEm / 2, wrapEm - prefix);
-    lines = node.type === "decision" ? decisionLines(node.label, em, prefix, options, m) : wrapText(node.label, em, options);
+    lines = node.type === "decision" ? decisionLines(node.label, em, prefix, options, m) : wrapText(node.label, em, options, wordWidth(em, wrapEm, m));
     m.lineCache.set(key, lines);
   }
   return lines;
@@ -495,25 +413,42 @@ export function noteLines(node: Node, m: Metrics): string[][] {
   });
 }
 
-/** Distance between the lines of a note (DD-078), in px. */
-function noteLineHeight(m: Metrics): number {
-  return Math.round(m.labelFontSize * LINE_HEIGHT_RATIO);
+/** The distances inside a note (DD-078), in px. */
+export interface NoteSpacing {
+  /** Room above and below the hairline, and between two paragraphs */
+  readonly gap: number;
+  /** Distance between the lines of the note */
+  readonly lineHeight: number;
+}
+
+/**
+ * The distances inside a note (DD-078): the layout keeps room by them and
+ * the renderer draws the note with them.
+ *
+ * @param fontSize - Font size of the names of steps
+ * @param labelFontSize - Font size of the note
+ * @returns The gap and the line height in px
+ */
+export function noteSpacing(fontSize: number, labelFontSize: number): NoteSpacing {
+  return {
+    gap: Math.round(NOTE_GAP * (fontSize / DEFAULT_FONT_SIZE)),
+    lineHeight: Math.round(labelFontSize * LINE_HEIGHT_RATIO),
+  };
 }
 
 /**
  * Height a note adds below a step's name (DD-078): a gap, the hairline, a
  * gap, and its lines, with a gap between two paragraphs. The renderer draws
- * them with the same sizes, which it derives from the font sizes of the
- * layout in the same way.
+ * them by the same {@link noteSpacing}.
  *
  * @param paragraphs - The lines of each paragraph of the note
  * @param m - Layout metrics
  * @returns The height in px; 0 without a note
  */
-export function noteHeight(paragraphs: readonly (readonly string[])[], m: Metrics): number {
+function noteHeight(paragraphs: readonly (readonly string[])[], m: Metrics): number {
   if (paragraphs.length === 0) return 0;
-  const gap = Math.round(NOTE_GAP * (m.fontSize / DEFAULT_FONT_SIZE));
-  return (paragraphs.length + 1) * gap + paragraphs.flat().length * noteLineHeight(m);
+  const { gap, lineHeight } = noteSpacing(m.fontSize, m.labelFontSize);
+  return (paragraphs.length + 1) * gap + paragraphs.flat().length * lineHeight;
 }
 
 /**
@@ -521,16 +456,17 @@ export function noteHeight(paragraphs: readonly (readonly string[])[], m: Metric
  * of its name (the first with its number, DD-079) or its note (DD-078).
  *
  * @param node - Node to measure
+ * @param wrapEm - Width at which its name wraps, in em
  * @param m - Layout metrics
  * @returns The width of the widest line
  */
-export function nodeTextWidth(node: Node, m: Metrics): number {
-  const lines = nodeLines(node, m);
+export function nodeTextWidth(node: Node, wrapEm: number, m: Metrics): number {
+  const lines = nodeLines(node, wrapEm, m);
   const options = nameText(node, m);
   const number = m.numbers.get(node.id);
-  const name = Math.max(...lines.map((line) => getTextEm(line, options))) * m.fontSize;
+  const name = widestEm(lines, options) * m.fontSize;
   const first = number === undefined ? 0 : (getTextEm(lines[0], options) + numberPrefixEm(number, node.marked === true, m.text)) * m.fontSize;
-  const note = Math.max(0, ...noteLines(node, m).flat().map((line) => getTextEm(line, m.text))) * m.labelFontSize;
+  const note = Math.max(0, widestEm(noteLines(node, m).flat(), m.text)) * m.labelFontSize;
   return Math.max(name, first, note);
 }
 
@@ -548,7 +484,7 @@ function decisionLines(label: string, wrapEm: number, prefix: number, options: T
   let best: { lines: string[]; area: number } | null = null;
   for (const ratio of DECISION_WRAP_RATIOS) {
     const lines = wrapText(label, wrapEm * ratio, options);
-    const textWidth = Math.max(...lines.map((line, k) => getTextEm(line, options) + (k === 0 ? prefix : 0))) * m.fontSize;
+    const textWidth = Math.max(getTextEm(lines[0], options) + prefix, widestEm(lines, options)) * m.fontSize;
     const extra = (lines.length - 1) * m.lineHeight;
     const height = m.nodeHeight + m.diamondExtraHeight + 2 * extra;
     const free = 1 - (m.fontSize * DIAMOND_TEXT_HEIGHT_RATIO + extra) / height;
@@ -591,9 +527,9 @@ export function withLaneGroups(groups: ParseResult["groups"], m: Metrics): Metri
     lines: wrapText(g.name, m.wrapEm * TITLE_WRAP_RATIO * (m.transposed ? 1 : g.lanes.length), { ...m.text, bold: true }),
   }));
   const scale = m.fontSize / DEFAULT_FONT_SIZE;
-  const widest = Math.max(...laneGroups.flatMap((g) => g.lines.map((line) => getTextEm(line, { ...m.text, bold: true }))));
+  const widest = widestEm(laneGroups.flatMap((g) => g.lines), { ...m.text, bold: true });
   const groupHeader = m.transposed
-    ? evenCeil(widest * m.fontSize) + 2 * Math.round(GROUP_PADDING * scale) + PHASE_RULE
+    ? evenCeil(widest * m.fontSize) + 2 * Math.round(GROUP_PADDING * scale) + HEADING_RULE
     : Math.round(GROUP_HEADER * scale) + (Math.max(...laneGroups.map((g) => g.lines.length)) - 1) * m.lineHeight;
   return { ...m, laneGroups, groupHeader, headerHeight: m.headerHeight + groupHeader };
 }
@@ -613,7 +549,7 @@ export function phaseLines(name: string, m: Metrics): string[] {
 
 /** Width of a phase title's widest line, in px. */
 function phaseTitleWidth(lines: readonly string[], m: Metrics): number {
-  return evenCeil(Math.max(0, ...lines.map((line) => getTextEm(line, { ...m.text, bold: true }))) * m.fontSize);
+  return evenCeil(Math.max(0, widestEm(lines, { ...m.text, bold: true })) * m.fontSize);
 }
 
 /**
@@ -622,15 +558,16 @@ function phaseTitleWidth(lines: readonly string[], m: Metrics): number {
  * horizontal lanes a strip as high as the title with the most lines; each
  * with free space around the text and a rule on the side of the lanes.
  *
- * @param m - Layout metrics with the phases' rows
+ * @param phases - The rows of each phase
+ * @param m - Layout metrics
  * @returns The thickness in px; 0 without phases
  */
-export function phaseHeaderSize(m: Metrics): number {
-  const titles = m.phaseRows.filter((rows) => rows.name !== null).map((rows) => rows.lines);
+export function phaseHeaderSize(phases: readonly PhaseRows[], m: Metrics): number {
+  const titles = phases.filter((rows) => rows.name !== null).map((rows) => rows.lines);
   if (titles.length === 0) return 0;
   const scale = m.fontSize / DEFAULT_FONT_SIZE;
-  const text = m.transposed ? Math.max(...titles.map((lines) => lines.length)) * m.lineHeight : Math.max(...titles.map((lines) => phaseTitleWidth(lines, m)));
-  return text + 2 * Math.round(PHASE_PADDING * scale) + PHASE_RULE;
+  const text = m.transposed ? titles.reduce((most, lines) => Math.max(most, lines.length), 0) * m.lineHeight : titles.reduce((most, lines) => Math.max(most, phaseTitleWidth(lines, m)), 0);
+  return text + 2 * Math.round(PHASE_PADDING * scale) + HEADING_RULE;
 }
 
 /**
@@ -665,7 +602,7 @@ export function titleBand(text: string, width: number, m: Metrics): { title: Pos
   const lineHeight = Math.round(fontSize * LINE_HEIGHT_RATIO);
   const bold = { ...m.text, bold: true };
   const lines = wrapText(text, (width - 2 * padding) / fontSize, bold);
-  const widest = evenCeil(Math.max(...lines.map((line) => getTextEm(line, bold))) * fontSize);
+  const widest = evenCeil(widestEm(lines, bold) * fontSize);
   return {
     title: { text, lines, fontSize, lineHeight, padding, size: lines.length * lineHeight + 2 * padding },
     width: Math.max(width, widest + 2 * padding),
@@ -683,32 +620,16 @@ export function titleBand(text: string, width: number, m: Metrics): { title: Pos
 export function headerHeightFor(lanes: ParseResult["lanes"], m: Metrics): number {
   if (m.transposed) {
     // Horizontal lanes: a column as wide as the widest title line
-    const widest = Math.max(
-      0,
-      ...lanes.flatMap((l) => titleLines(l.displayName, m).map((line) => getTextEm(line, { ...m.text, bold: true })))
-    );
+    const widest = Math.max(0, widestEm(lanes.flatMap((l) => titleLines(l.displayName, m)), { ...m.text, bold: true }));
     return evenCeil(widest * m.fontSize) + m.nodePadding * 4;
   }
   const lines = Math.max(1, ...lanes.map((l) => titleLines(l.displayName, m).length));
   return m.headerHeight + (lines - 1) * m.lineHeight;
 }
 
-/**
- * Calculates the drawn size of a node from its label.
- * Decision nodes get extra room because the diamond is narrower than its
- * bounding box away from the center line.
- *
- * @param node - Node to measure
- * @param m - Layout metrics
- * @returns Width and height of the node's shape
- */
-export function nodeSize(node: Node, m: Metrics): { width: number; height: number } {
-  const uniform = m.uniformSizes?.get(sizeFamily(node.type));
-  if (uniform) return uniform;
-  // A step across lanes wrapped at its box's width keeps the width of a
-  // step wrapped as usual: that is what it adds beside its outer lanes' lines (DD-124)
-  if (node.lanes && m.spanWrapEm?.has(node.id)) return { width: shapeSize(node, { ...m, spanWrapEm: undefined }).width, height: shapeSize(node, m).height };
-  const size = shapeSize(node, m);
+/** The size of a node's shape in flow space, its name wrapped at a width in em. */
+function flowShape(node: Node, wrapEm: number, m: Metrics): StepShape {
+  const size = shapeSize(node, wrapEm, m);
   // Flow space of horizontal lanes (DD-043): across the flow is down the
   // page. A bar lies across the flow in either orientation, so it keeps its
   // flow-space shape
@@ -731,13 +652,14 @@ export function spanWrapWidth(node: Node, boxWidth: number, m: Metrics): number 
 }
 
 /**
- * The drawn size of a node's shape (see {@link nodeSize}, which gives it in
- * flow space).
+ * The drawn size of a node's shape, from its texts (see {@link flowShape},
+ * which gives it in flow space). Decisions get extra room because the diamond
+ * is narrower than its bounding box away from the center line.
  */
-function shapeSize(node: Node, m: Metrics): { width: number; height: number } {
+function shapeSize(node: Node, wrapEm: number, m: Metrics): StepShape {
   const scale = m.fontSize / DEFAULT_FONT_SIZE;
-  const lines = nodeLines(node, m);
-  const textWidth = evenCeil(nodeTextWidth(node, m));
+  const lines = nodeLines(node, wrapEm, m);
+  const textWidth = evenCeil(nodeTextWidth(node, wrapEm, m));
   const boxWidth = Math.max(m.minNodeWidth, textWidth + m.nodePadding * 2);
   // Every line after the first adds one line height, and a note its own height (DD-078)
   const extra = (lines.length - 1) * m.lineHeight + noteHeight(noteLines(node, m), m);

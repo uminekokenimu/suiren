@@ -4,14 +4,17 @@ name: Release
 # checks the tag against package.json, vscode/package.json, and CHANGELOG.md
 # before it builds anything, runs the fast tier, and creates the GitHub release
 # with the changelog's section as its notes and the VS Code extension (.vsix)
-# and the package tarball (npm pack) attached. Locally:
+# and the package tarball (npm pack) attached. The job "build" runs what comes
+# from a registry and may write nothing; the job "publish" may write, and only
+# uploads what "build" made (DD-153). Locally:
 #   node tools/release-notes.mjs v0.1.0
 #
 # Without a terminal (DD-098): Actions, Release, "Run workflow" with a version
 # and a commit. The job "tag" checks them with tools/release-tag.mjs from this
 # workflow's own commit and creates the tag; a tag made with the workflow's
-# token starts no workflow, so the job "release" then runs here, the same job
-# that a pushed tag runs. A dry run (the default) creates and publishes nothing.
+# token starts no workflow, so the jobs "build" and "publish" then run here, the
+# same jobs that a pushed tag runs. A dry run (the default) creates and
+# publishes nothing.
 on:
   push:
     tags: ["v*"]
@@ -73,15 +76,15 @@ jobs:
           SHA: ${{ steps.check.outputs.sha }}
         run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --silent
 
-  # The steps of a release, for a pushed tag and for the button alike
-  release:
+  # The steps of a release, for a pushed tag and for the button alike. This job
+  # installs and runs packages, so it may only read
+  build:
     needs: tag
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.tag.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Creating the release needs contents: write
     permissions:
-      contents: write
+      contents: read
     env:
       TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
     steps:
@@ -90,6 +93,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.tag.outputs.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -102,23 +106,51 @@ jobs:
         run: npm run vscode
       - name: Pack the package
         run: npm pack
+      - name: Gather what the release holds
+        run: |
+          mkdir release
+          cp vscode/*.vsix suiren-*.tgz "$RUNNER_TEMP/notes.md" release/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  # Creating the release needs contents: write, so this job checks out nothing
+  # and installs nothing
+  publish:
+    needs: [tag, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
       - name: Show what a release would hold (dry run)
         if: ${{ inputs.dry_run }}
+        env:
+          SHA: ${{ needs.tag.outputs.sha }}
         run: |
           {
-            echo "## Dry run: $TAG on $(git rev-parse HEAD)"
+            echo "## Dry run: $TAG on $SHA"
             echo
             echo "No tag was created and nothing was published. Files:"
             echo
-            ls -l vscode/*.vsix suiren-*.tgz | sed 's/^/    /'
+            ls -l release/*.vsix release/*.tgz | sed 's/^/    /'
             echo
-            cat "$RUNNER_TEMP/notes.md"
+            cat release/notes.md
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Create the release
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
-          gh release create "$TAG" --verify-tag
-          --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          vscode/*.vsix suiren-*.tgz
+          gh release create "$TAG" --verify-tag --repo "$GITHUB_REPOSITORY"
+          --title "$TAG" --notes-file release/notes.md
+          release/*.vsix release/*.tgz

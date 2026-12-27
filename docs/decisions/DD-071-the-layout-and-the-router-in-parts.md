@@ -60,3 +60,5 @@ time. They can be read in one piece now that their files hold nothing else.
 **Rationale**: The split follows the list of steps that `ARCHITECTURE.md` already
 gave for the layout. Nothing was rewritten, so the proof is a comparison, not a
 review: the same drawings and the same count of search steps before and after.
+
+**Note, 2026-12-27**: the table no longer says where things are done: the types, `LayoutOptions` among them, stand in `src/forms.ts` ([DD-138](DD-138-the-parts-and-who-may-use-whom.md)); positions in `src/positions.ts` and the turn for horizontal lanes in `src/finishing.ts` ([DD-140](DD-140-the-placed-diagram.md)); the routing tracks are set by `src/asking.ts` ([DD-141](DD-141-the-request-to-the-routing.md)); retries, modes and width fitting are run by `src/integrating.ts`, and `layout.ts` is the entrance ([DD-143](DD-143-the-integrating-part.md)).

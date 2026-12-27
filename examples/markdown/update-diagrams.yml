@@ -20,8 +20,9 @@ jobs:
           node-version: 22
       # A released version, by the address of its file: this job may write to your
       # repository, so what it runs changes only when you change the version here
+      # It takes every .md file that git tracks, in any folder (with none, nothing runs)
       - name: Render diagrams
-        run: npx --yes https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz markdown README.md docs/*.md
+        run: git ls-files -z -- '*.md' | xargs -0 -r npx --yes https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz markdown
       - name: Commit updated diagrams
         run: |
           git config user.name "github-actions[bot]"

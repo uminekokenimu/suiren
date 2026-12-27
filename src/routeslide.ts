@@ -4,13 +4,13 @@
  * that share it, goes to a better track of the gap between two lanes where
  * nothing is in between. Nothing is routed again.
  *
- * Called by layout.ts once, for the layout that is drawn; the labels follow
- * through a function that it hands over (labels.ts).
+ * Called by labelling.ts, once for the layout that is drawn; the labels
+ * follow each move through a function that it hands over (labels.ts).
  */
 
-import type { Point, PositionedNode, Rect } from "./types.js";
-import type { RouteRequest, Track } from "./routegrid.js";
-import { CLOSE_RUN_GAP, CLOSE_RUN_LENGTH } from "./routemend.js";
+import type { Point, Rect } from "./types.js";
+import type { Drawn, RouteBox, RouteLine, RouteLink } from "./forms.js";
+import { CLOSE_RUN_GAP, CLOSE_RUN_LENGTH } from "./spacing.js";
 
 /** A line keeps this far from the ends of others on its track, and from arrowheads */
 const NEAR = 16;
@@ -21,15 +21,9 @@ const ROOM = 4;
 /** Lines this near to a boundary are seen as standing about it */
 const BESIDE = 80;
 
-/** The lines of the arrows and the boxes of their labels, both by arrow. */
-export interface LabeledLines {
-  readonly lines: readonly (readonly Point[])[];
-  readonly boxes: readonly (Rect | null)[];
-}
-
 /** A stretch that moved across the flow. */
 export interface Slid {
-  readonly was: LabeledLines;
+  readonly was: Drawn;
   /** All lines after the move */
   readonly lines: readonly (readonly Point[])[];
   /** The arrows that moved */
@@ -68,7 +62,7 @@ interface Gap {
   /** Where it begins and ends across the flow, with the room that lines keep beside it */
   readonly first: number;
   readonly last: number;
-  readonly nodes: readonly PositionedNode[];
+  readonly nodes: readonly RouteBox[];
   /** The arrows with a piece there; moves within the gap leave them the same */
   readonly arrows: readonly number[];
   /** Their pieces there, as they are now */
@@ -190,18 +184,18 @@ function unevenness(lines: readonly (readonly Point[])[], { boundary, arrows }: 
  *
  * @param drawn - The lines of the arrows and their labels
  * @param edges - The arrows
- * @param nodes - The steps
- * @param trackXs - The tracks, those between two lanes with their boundary
+ * @param nodes - The boxes of the steps
+ * @param down - The tracks, those between two lanes with the boundary they stand about
  * @param carry - Gives the labels after a move, or null when one of them has no place
  * @returns The lines and the labels, moved where that is free and better
  */
 export function slide(
-  drawn: LabeledLines,
-  edges: readonly RouteRequest[],
-  nodes: readonly PositionedNode[],
-  trackXs: readonly Track[],
+  drawn: Drawn,
+  edges: readonly Pick<RouteLink, "from" | "to">[],
+  nodes: readonly RouteBox[],
+  down: readonly RouteLine[],
   carry: (move: Slid) => readonly (Rect | null)[] | null
-): LabeledLines {
+): Drawn {
   let now = drawn;
   const nodeX = new Map(nodes.map((n) => [n.id, n.x]));
 
@@ -270,8 +264,8 @@ export function slide(
     return false;
   };
 
-  for (const boundary of new Set(trackXs.flatMap((t) => (t.boundary === undefined ? [] : [t.boundary])))) {
-    const tracks = trackXs.filter((t) => t.boundary === boundary).map((t) => t.position);
+  for (const boundary of new Set(down.flatMap((t) => (t.about === undefined ? [] : [t.about])))) {
+    const tracks = down.filter((t) => t.about === boundary).map((t) => t.at);
     const [first, last] = [Math.min(...tracks) - NEAR, Math.max(...tracks) + NEAR];
     const pieces = piecesOf(now.lines, now.lines.keys(), first, last);
     const gap: Gap = {

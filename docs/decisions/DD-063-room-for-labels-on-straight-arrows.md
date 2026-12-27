@@ -13,13 +13,13 @@ were doubled text widths or a large font. 43 of 9,000 random layouts under mixed
 options had a label over a step, and each retry was a full routing pass that made the
 whole drawing larger for the sake of one gap.
 
-**Decision** (`withLabelRoom()`, in `placement.ts` since DD-071):
+**Decision** (`withLabelRoom()` in `positions.ts`):
 1. **The gap is made as long as the label needs, before routing.** For every labeled
    arrow between two steps of one lane with no step of that lane between them, the
    gap below the upper one grows by what is missing (`rowGapAfter`); for two steps on
    one row with no step between them, both their lanes widen by what is missing
    (`laneExtra`), so that the steps, which stay in the middle of their lanes, move
-   apart. What a label needs is `labelRoom()` in `labels.ts`: its extent along the line,
+   apart. What a label needs is `labelRoom()` in `labelsizes.ts`: its extent along the line,
    10 px of bare line before it and 10 after it, and 10 px for the arrowhead (item 6).
 2. **Where rows must stay the same distance apart** (even rows, uniform mode), the row
    height grows by the largest missing amount instead.
@@ -44,6 +44,8 @@ whole drawing larger for the sake of one gap.
    30 px, so that 20 px of the line are bare. Labelling is as it was: it still puts a
    label on any stretch that is 16 px longer than the label, since a label on a tight
    stretch is better than one beside it, where it can be read as another arrow's.
+   When a label hides its line, and how that is counted, is
+   [DD-146](DD-146-a-text-that-hides-its-line.md).
 
 Result on 5,000 fresh seeds (30,000 layouts, 2,000 of the seeds never seen while the
 rules were made): no layout with a label over a step, over another label, or outside
@@ -99,3 +101,8 @@ routed: both steps, the lanes, and the rows are fixed. Computing the room remove
 fault and the retries at once, and puts the extra space where it is used. For the
 labels that cannot be planned for (they depend on how the arrow was routed), the last
 resort decides: it used to be a fixed place, and is now a search for a free one.
+
+**Note, 2026-12-27**: the names in the code. The room below a row and in a lane (`rowGapAfter`, `laneExtra`, point 1)
+is what `withLabelRoom()` returns, a plan of the rows (`RoomyRowPlan`, DD-148), and no part of the sizes. The free
+spots of points 4 and 5 are made by `spotsAround()` in `labels.ts` and tried by `placeLabel()`; `freeSpot()` is
+no longer there. What is tried, and in which order, is as described.

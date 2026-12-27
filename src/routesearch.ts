@@ -1,15 +1,16 @@
 /**
  * The search of one route on the router's grid (routegrid.ts): A* over
  * points and directions, with costs for bends, crossings, running close to
- * another line, and sharing a stretch with arrows of the same merge or
- * fan-out; and the trees that such arrows grow together (DD-019, DD-033).
+ * another line, and sharing a stretch with links of the same merge or
+ * fan-out; and the trees that such links grow together (DD-019, DD-033).
  */
 
 import { SwimlaneProcessingError } from "./types.js";
-import { DX, DY, bandEdgeCost } from "./routegrid.js";
+import { DX, DY, dirBetween, tieEdgeCost } from "./routegrid.js";
 import type { Dir, Grid, Occupancy, Anchor } from "./routegrid.js";
 import { queuePop, queuePush } from "./routequeue.js";
 import type { Queue } from "./routequeue.js";
+import type { RouteBox, RouteLink } from "./forms.js";
 import type { Point } from "./types.js";
 
 // Search costs (in pixels of route length)
@@ -18,46 +19,46 @@ const BEND_COST = 30;
 const CROSSING_COST = 25;
 
 /**
- * Crossing an arrow that leaves or enters one of this arrow's own two steps
- * (DD-074): two branches of a decision that cross right below it, or the
- * way into a step crossing the way out of it, can nearly always take sides
+ * Crossing a link that leaves or enters one of this link's own two boxes
+ * (DD-074): two branches of a diamond that cross right below it, or the
+ * way into a box crossing the way out of it, can nearly always take sides
  * that do not cross, at the price of a longer way round
  */
 const KIN_CROSSING_COST = 250;
 
-/** Extra cost per pixel of running close and parallel to another edge */
+/** Extra cost per pixel of running close and parallel to another link */
 const PROXIMITY_COST_PER_PX = 1;
 
 /**
- * In a second search (DD-095): crossing an arrow that the first search
+ * In a second search (DD-095): crossing a link that the first search
  * crossed twice, or ran close against in the opposite direction
  */
-export const WRONGED_CROSSING_COST = 250;
+const WRONGED_CROSSING_COST = 250;
 
-/** In a second search (DD-095): per pixel of running close beside such an arrow */
-export const WRONGED_PROXIMITY_COST_PER_PX = 1;
+/** In a second search (DD-095): per pixel of running close beside such a link */
+const WRONGED_PROXIMITY_COST_PER_PX = 1;
 
-/** Crossing another edge where it leaves its step, or on the run where its label goes */
+/** Crossing another link where it leaves its box, or on the run where its label goes */
 const ANCHOR_CROSSING_COST = 300;
 
 /**
- * Crossing another edge right before its arrowhead: nobody can tell there
- * which line the head belongs to. Worse than crossing two arrows of one's
- * own steps (DD-074)
+ * Crossing another link right before its arrowhead: nobody can tell there
+ * which line the head belongs to. Worse than crossing two links of one's
+ * own boxes (DD-074)
  */
 const HEAD_CROSSING_COST = 600;
 
 /**
- * A run that ends right next to another edge's collinear run looks like one
+ * A run that ends right next to another link's collinear run looks like one
  * continuous line, so it is discouraged (but not treated as a conflict).
  */
 const NEAR_CONTINUATION_COST = 400;
 
-/** Extra cost per pixel of moving upward on a normal (non-loop) edge; the flow runs down */
+/** Extra cost per pixel of moving upward on a normal (non-back) link; the flow runs down */
 const UPWARD_COST_PER_PX = 1;
 
-/** Following the path of an arrow into the same node costs this fraction of the length (merging) */
-export const MERGE_LENGTH_FACTOR = 0.5;
+/** Following the path of a link into the same box costs this fraction of the length (merging) */
+const MERGE_LENGTH_FACTOR = 0.5;
 
 /**
  * Cost of a conflict (a shared segment or touching bends) on small diagrams.
@@ -66,7 +67,7 @@ export const MERGE_LENGTH_FACTOR = 0.5;
  */
 export const CONFLICT_COST = 10000;
 
-/** Tells whether an occupancy owner is another edge that must be avoided. */
+/** Tells whether an occupancy owner is another link that must be avoided. */
 export type Foe = (owner: number) => boolean;
 
 /** Result of searching one route. */
@@ -106,7 +107,7 @@ export interface SearchBuffers {
   readonly hStamp: Uint32Array;
   /** Per grid point: the heuristic value of the search {@link hStamp} names */
   readonly hValue: Float64Array;
-  /** Relations of the owners on the grid to the arrow being searched (see relations()) */
+  /** Relations of the owners on the grid to the link being searched (see relations()) */
   foe: Uint8Array;
   kin: Uint8Array;
   /**
@@ -135,22 +136,22 @@ export function isWorkLimitError(error: unknown): boolean {
 }
 
 /**
- * Routed arrows that later arrows may branch off (same fan-out bundle) or
+ * Routed links that later links may branch off (same fan-out bundle) or
  * join (same merge group), as in a tree: the search then starts or ends
- * anywhere on them instead of at the shared node, so it stays near the
- * arrow's other end (DD-039).
+ * anywhere on them instead of at the shared box, so it stays near the
+ * link's other end (DD-039).
  */
 export interface Tree {
-  /** Grid points on the tree, each with the first routed arrow through it */
+  /** Grid points on the tree, each with the first routed link through it */
   readonly points: Map<number, TreePoint>;
   /** Straight runs of the tree (for the search heuristic), keyed by their ends */
   readonly runs: Map<string, Run>;
-  /** How many routed arrows pass each point */
+  /** How many routed links pass each point */
   readonly count: Map<number, number>;
 }
 
 /**
- * The part of a tree that one arrow may branch off or join: the points it
+ * The part of a tree that one link may branch off or join: the points it
  * may use, in the order of the tree's map, and all the tree's runs. A list
  * rather than a copy of the map, since nothing looks a point up in it
  * (DD-091).
@@ -161,32 +162,28 @@ export interface TreePart {
 }
 
 /**
- * Adds a routed arrow to a tree. Following the tree costs what merging
+ * Adds a routed link to a tree. Following the tree costs what merging
  * along it costs in the search.
  *
  * @param tree - Tree to grow
- * @param route - The routed arrow
+ * @param route - The routed link
  * @param shared - Which end is shared: "source" (bundle) or "target" (group)
  * @param grid - Routing grid
  * @param trunks - For a bundle's tree: per grid point, how many bundles
- *   have two or more arrows through it, raised where this tree's count
+ *   have two or more links through it, raised where this tree's count
  *   reaches two
  */
-export function growTree(tree: Tree, route: SearchResult, edge: number, shared: "source" | "target", grid: Grid, trunks?: Int32Array): void {
+export function growTree(tree: Tree, route: SearchResult, link: number, shared: "source" | "target", grid: Grid, trunks?: Int32Array): void {
   const { xs, ys } = grid;
   const nx = xs.length;
   const pts = route.points;
   const at = (idx: number): Point => ({ x: xs[idx % nx], y: ys[Math.floor(idx / nx)] });
-  const between = (a: number, b: number): Dir => {
-    if (b % nx !== a % nx) return b % nx > a % nx ? 0 : 2;
-    return b > a ? 1 : 3;
-  };
   const step = (a: number, b: number): number =>
     (Math.abs(at(a).x - at(b).x) + Math.abs(at(a).y - at(b).y)) * MERGE_LENGTH_FACTOR;
   const anchor = shared === "source" ? route.source : route.target;
   const add = (k: number, dir: Dir, cost: number): void => {
     const known = tree.points.get(pts[k]);
-    if (!known || cost < known.cost) tree.points.set(pts[k], { route, edge, at: k, dir, cost });
+    if (!known || cost < known.cost) tree.points.set(pts[k], { route, link, at: k, dir, cost });
     const count = (tree.count.get(pts[k]) ?? 0) + 1;
     tree.count.set(pts[k], count);
     if (trunks && count === 2) trunks[pts[k]]++;
@@ -195,19 +192,19 @@ export function growTree(tree: Tree, route: SearchResult, edge: number, shared: 
     let cost = anchor.stubLength + anchor.cost;
     for (let k = 0; k < pts.length; k++) {
       if (k > 0) cost += step(pts[k - 1], pts[k]);
-      add(k, k === 0 ? anchor.port.side : between(pts[k - 1], pts[k]), cost);
+      add(k, k === 0 ? anchor.port.side : dirBetween(pts[k - 1], pts[k], nx), cost);
     }
   } else {
     let cost = anchor.stubLength + anchor.cost;
     for (let k = pts.length - 1; k >= 0; k--) {
       if (k < pts.length - 1) cost += step(pts[k], pts[k + 1]);
-      add(k, k === pts.length - 1 ? (((anchor.port.side + 2) % 4) as Dir) : between(pts[k], pts[k + 1]), cost);
+      add(k, k === pts.length - 1 ? (((anchor.port.side + 2) % 4) as Dir) : dirBetween(pts[k], pts[k + 1], nx), cost);
     }
   }
   // Straight runs between bends
   let first = 0;
   for (let k = 1; k <= pts.length; k++) {
-    if (k < pts.length && (k < 2 || between(pts[k - 2], pts[k - 1]) === between(pts[k - 1], pts[k]))) continue;
+    if (k < pts.length && (k < 2 || dirBetween(pts[k - 2], pts[k - 1], nx) === dirBetween(pts[k - 1], pts[k], nx))) continue;
     const a = at(pts[first]);
     const b = at(pts[k - 1]);
     const run = { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
@@ -219,14 +216,14 @@ export function growTree(tree: Tree, route: SearchResult, edge: number, shared: 
 /** A point of a tree. */
 export interface TreePoint {
   readonly route: SearchResult;
-  /** Index of the arrow the route belongs to */
-  readonly edge: number;
+  /** Index of the link the route belongs to */
+  readonly link: number;
   /** Index of the point in the route's points */
   readonly at: number;
   /**
    * Branching off: the direction the route arrives in and the cost from
-   * the shared node to here; joining: the direction it leaves in and the
-   * cost from here to the shared node
+   * the shared box to here; joining: the direction it leaves in and the
+   * cost from here to the shared box
    */
   readonly dir: Dir;
   readonly cost: number;
@@ -249,8 +246,40 @@ export interface Window {
 }
 
 /**
- * Tells whether a grid element owned by another edge may be shared: arrows
- * into the same node merge (same group), and arrows of one fan-out bundle
+ * The window around some grid points, widened by a margin as far as the
+ * grid goes.
+ *
+ * @param points - Grid points, at least one
+ * @param grid - Routing grid
+ * @param margin - Extra grid lines on every side
+ * @returns The window
+ */
+export function windowAround(points: readonly number[], grid: Grid, margin: number): Window {
+  const nx = grid.xs.length;
+  const ny = grid.ys.length;
+  let i0 = nx;
+  let i1 = 0;
+  let j0 = ny;
+  let j1 = 0;
+  for (const point of points) {
+    const i = point % nx;
+    const j = Math.floor(point / nx);
+    i0 = Math.min(i0, i);
+    i1 = Math.max(i1, i);
+    j0 = Math.min(j0, j);
+    j1 = Math.max(j1, j);
+  }
+  return {
+    i0: Math.max(0, i0 - margin),
+    i1: Math.min(nx - 1, i1 + margin),
+    j0: Math.max(0, j0 - margin),
+    j1: Math.min(ny - 1, j1 + margin),
+  };
+}
+
+/**
+ * Tells whether a grid element owned by another link may be shared: links
+ * into the same box merge (same group), and links of one fan-out bundle
  * share their trunk.
  */
 export function sharable(occ: Occupancy, owner: number, group: string, bundle: string | null): boolean {
@@ -258,11 +287,11 @@ export function sharable(occ: Occupancy, owner: number, group: string, bundle: s
 }
 
 /**
- * Returns the owner that stands for a stretch shared by the arrows of one
+ * Returns the owner that stands for a stretch shared by the links of one
  * fan-out bundle, or of one merge group (DD-061). A grid element has one
- * owner; left to the arrow that took it last, a trunk would look like that
- * one arrow, and an arrow that may merge with it (or leave its step with
- * it) would run along the whole trunk, beside arrows it has nothing in
+ * owner; left to the link that took it last, a trunk would look like that
+ * one link, and a link that may merge with it (or leave its box with
+ * it) would run along the whole trunk, beside links it has nothing in
  * common with. The trunk's owner shares only what the trunk shares: a
  * bundle's trunk belongs to no merge group, a merge's trunk to no bundle.
  */
@@ -272,7 +301,7 @@ export function trunkOwner(occ: Occupancy, sharing: "bundle" | "group", key: str
   if (owner === undefined) {
     owner = occ.group.length;
     occ.trunks.set(name, owner);
-    // A group no arrow has (edge groups start with a node id, which has a colon)
+    // A group no link has (the groups of links start with the number of a box)
     occ.group.push(sharing === "group" ? key : `trunk of ${key}`);
     occ.bundle.push(sharing === "bundle" ? key : null);
   }
@@ -280,7 +309,7 @@ export function trunkOwner(occ: Occupancy, sharing: "bundle" | "group", key: str
 }
 
 /**
- * Who another arrow is to the arrow being searched, by owner number plus
+ * Who another link is to the link being searched, by owner number plus
  * one (index 0 stands for a free element, -1): 1 for a foe, which must be
  * avoided, else 0; and whether a foe is kin (DD-074). Filled once per
  * search instead of comparing merge groups and bundles at every step.
@@ -333,7 +362,7 @@ function pointCost(
 /**
  * The part of the cost of bending at a point that does not depend on the
  * way out: the bend, a conflict there, and a run that ends right before
- * another edge's run on the way in. {@link pointCost} adds the way out; the
+ * another link's run on the way in. {@link pointCost} adds the way out; the
  * search computes this once for both turns of a step (DD-091).
  */
 function turnCost(grid: Grid, occ: Occupancy, idx: number, i: number, j: number, inDir: Dir, foe: Uint8Array): number {
@@ -343,7 +372,7 @@ function turnCost(grid: Grid, occ: Occupancy, idx: number, i: number, j: number,
 
 /**
  * Cost of moving along the grid segment (i,j)-(ni,nj) close and parallel to
- * another edge on a neighbouring grid line (any edge, own merges included),
+ * another link on a neighbouring grid line (any link, own merges included),
  * where that line is close ({@link Grid.closeX}, {@link Grid.closeY}).
  */
 function proximityCost(grid: Grid, occ: Occupancy, i: number, j: number, ni: number, nj: number, wronged: Uint8Array | null): number {
@@ -388,7 +417,7 @@ function besidePerPx(owner: number, wronged: Uint8Array | null): number {
 /**
  * Cost of a run that ends at point (i, j) while travelling in direction
  * `dir`: penalized when the next point in that direction belongs to another
- * edge running along the same line.
+ * link running along the same line.
  */
 function nearContinuationCost(grid: Grid, occ: Occupancy, i0: number, j0: number, dir: Dir, foe: Uint8Array): number {
   const nx = grid.xs.length;
@@ -402,10 +431,15 @@ function nearContinuationCost(grid: Grid, occ: Occupancy, i0: number, j0: number
 }
 
 /**
- * Fills the relations of every owner on the grid to one arrow, in buffers
+ * Fills the relations of every owner on the grid to one link, in buffers
  * that grow with the owners.
  */
-function relations(buffers: SearchBuffers, occ: Occupancy, myGroup: string, myBundle: string | null, kin: Foe): Relations {
+function relations(buffers: SearchBuffers, occ: Occupancy, index: number): Relations {
+  const myGroup = occ.group[index];
+  const myBundle = occ.bundle[index];
+  const ends = occ.ends[index];
+  // Links and trunks that have a box in common with this link (DD-074)
+  const isKin: Foe = (owner) => (occ.ends[owner] ?? []).some((k) => ends.includes(k));
   const owners = occ.group.length;
   if (buffers.foe.length < owners + 1) {
     buffers.foe = new Uint8Array(2 * (owners + 1));
@@ -415,41 +449,67 @@ function relations(buffers: SearchBuffers, occ: Occupancy, myGroup: string, myBu
   foe[0] = 0;
   for (let o = 0; o < owners; o++) foe[o + 1] = sharable(occ, o, myGroup, myBundle) ? 0 : 1;
   kinOf.fill(0, 0, owners + 1);
-  return { foe, kin: kinOf, isKin: kin, wronged: buffers.wronged };
+  return { foe, kin: kinOf, isKin, wronged: buffers.wronged };
+}
+
+/** What the search of one link's route needs besides the places to start and to end. */
+export interface SearchTask {
+  readonly grid: Grid;
+  readonly occ: Occupancy;
+  readonly buffers: SearchBuffers;
+  /** The link: its number as an owner on the grid */
+  readonly index: number;
+  /** Whether the link leads back, against the flow: climbing then costs nothing extra */
+  readonly back: boolean;
+  /** The link's own bars, by their numbers: the route may not run through them (DD-036; see {@link barsOf}) */
+  readonly ownBars: ReadonlySet<number>;
+  /** The part of the grid to search, or null for all of it */
+  readonly area: Window | null;
+  /** Routed links that the route may branch off, or null */
+  readonly startTree: TreePart | null;
+  /** Routed links that the route may join, or null */
+  readonly joinTree: TreePart | null;
+}
+
+/**
+ * The boxes of a link that other links may run through (bars, and boxes
+ * across bands with thin parts), but it may not itself: for
+ * {@link SearchTask.ownBars}.
+ *
+ * @param link - The link
+ * @param boxOf - Boxes by ID
+ * @param numberOf - Their numbers
+ * @returns The numbers of those boxes
+ */
+export function barsOf(link: RouteLink, boxOf: ReadonlyMap<string, RouteBox>, numberOf: ReadonlyMap<string, number>): Set<number> {
+  return new Set([boxOf.get(link.from)!, boxOf.get(link.to)!].filter((n) => n.thin || n.parts).map((n) => numberOf.get(n.id)!));
 }
 
 /**
  * Searches the cheapest route between any free source port and any free
  * target port.
+ *
+ * @param sources - Where the route may start
+ * @param targets - Where the route may end
+ * @param task - The link, the grid, and what the route may use of it
+ * @returns The route, or null when there is none (or the search stopped, see {@link SearchBuffers.stopAt})
  */
-export function searchRoute(
-  sources: readonly Anchor[],
-  targets: readonly Anchor[],
-  grid: Grid,
-  occ: Occupancy,
-  myGroup: string,
-  myBundle: string | null,
-  loop: boolean,
-  buffers: SearchBuffers,
-  area: Window | null,
-  ownBars: ReadonlySet<number>,
-  startTree: TreePart | null = null,
-  joinTree: TreePart | null = null,
-  ends: readonly number[] = [],
-  kin: Foe = () => false
-): SearchResult | null {
+export function searchRoute(sources: readonly Anchor[], targets: readonly Anchor[], task: SearchTask): SearchResult | null {
+  // Read once into locals: the loop below is hot
+  const { grid, occ, buffers, index, back, ownBars, area, startTree, joinTree } = task;
   const { xs, ys } = grid;
-  /** Bending on another packed node's reserved stub end (DD-044) */
+  const ends = occ.ends[index];
+  /** Bending on another comb box's reserved stub end (DD-044) */
   const reservedBend = (idx: number): number => {
     const owner = grid.reserved[idx];
     return owner >= 0 && !ends.includes(owner) ? RESERVED_BEND_COST : 0;
   };
-  /** Passing over the stub end of another packed node's fixed way in (DD-095) */
+  /** Passing over the stub end of another comb box's fixed way in (DD-095) */
   const reservedPass = (idx: number): number => {
     const owner = grid.reservedIn[idx];
     return owner >= 0 && !ends.includes(owner) ? RESERVED_PASS_COST : 0;
   };
-  const rel = relations(buffers, occ, myGroup, myBundle, kin);
+  const rel = relations(buffers, occ, index);
   const foe = rel.foe;
   const nx = xs.length;
   const ny = ys.length;
@@ -488,8 +548,8 @@ export function searchRoute(
     return i >= i0 && i <= i1 && j >= j0 && j <= j1;
   };
 
-  // Joining the arrows into the same node: every point of them is a goal,
-  // and following them on to the node costs what merging costs
+  // Joining the links into the same box: every point of them is a goal,
+  // and following them on to the box costs what merging costs
   const joinGoals: TreePoint[] = [];
   const joinsAt = new Map<number, number>();
   const runs: Run[] = [];
@@ -543,7 +603,7 @@ export function searchRoute(
       queuePush(queue, g + heuristic(s.point), g, state, -1, -1);
     }
   });
-  // Branching off the arrows of the same bundle: start anywhere on them,
+  // Branching off the links of the same bundle: start anywhere on them,
   // at the cost of following them there
   const branchStarts: TreePoint[] = [];
   if (startTree) {
@@ -583,13 +643,16 @@ export function searchRoute(
       if (start >= sources.length) {
         // Started on a branch: its path up to there comes first
         const { route, at: k } = branchStarts[start - sources.length];
-        points.unshift(...route.points.slice(0, k));
+        // Put before the others, from the back: a spread into a call has a limit of its arguments
+        points.reverse();
+        for (let i = k - 1; i >= 0; i--) points.push(route.points[i]);
+        points.reverse();
         source = route.source;
       }
       if (goal >= targets.length) {
         // Joined a branch: its path from there on comes last
         const { route, at: k } = joinGoals[goal - targets.length];
-        points.push(...route.points.slice(k + 1));
+        for (let i = k + 1; i < route.points.length; i++) points.push(route.points[i]);
         return { source, target: route.target, points, cost: g };
       }
       return { source, target: targets[goal], points, cost: g };
@@ -636,7 +699,7 @@ export function searchRoute(
     const open = moves[idx];
     for (let turn = 0; turn < 3; turn++) {
       const next = (turn === 0 ? dir : turn === 1 ? (dir + 1) % 4 : (dir + 3) % 4) as Dir;
-      // Off the grid, into a step, through a node, or sideways in a bar (Grid.moves)
+      // Off the grid, into a box, or sideways in a bar (Grid.moves)
       if (!(open & (1 << next))) continue;
       const ni = i + DX[next];
       const nj = j + DY[next];
@@ -644,7 +707,7 @@ export function searchRoute(
       const nidx = nj * nx + ni;
       const horizontal = next === 0 || next === 2;
       const segIdx = horizontal ? j * nx + (i < ni ? i : ni) : (j < nj ? j : nj) * nx + i;
-      // Not through the arrow's own bar (DD-036)
+      // Not through the link's own bar (DD-036)
       const crossedBar = horizontal ? -1 : vBar[segIdx];
       if (crossedBar >= 0 && ownBars.has(crossedBar)) continue;
       const length = horizontal
@@ -662,9 +725,9 @@ export function searchRoute(
         (segUsed ? conflictCost : 0) +
         proximityCost(grid, occ, i, j, ni, nj, rel.wronged) +
         (next === dir ? (reservedIn[idx] >= 0 && next !== 3 ? reservedPass(idx) : 0) : reservedBend(idx)) +
-        (!loop && next === 3 ? length * UPWARD_COST_PER_PX : 0) +
+        (!back && next === 3 ? length * UPWARD_COST_PER_PX : 0) +
         // Charged once per bar: when the segment that starts outside it crosses it
-        (crossedBar >= 0 && barAt[idx] < 0 ? (grid.bands.has(crossedBar) ? BAND_CROSSING_COST + bandEdgeCost(grid, crossedBar, xs[i]) : BAR_CROSSING_COST) : 0);
+        (crossedBar >= 0 && barAt[idx] < 0 ? (grid.ties.has(crossedBar) ? TIE_CROSSING_COST + tieEdgeCost(grid, crossedBar, xs[i]) : BAR_CROSSING_COST) : 0);
       const nstate = nidx * 4 + next;
       const ng = g + cost;
       if (ng < bestOf(nstate)) {
@@ -676,18 +739,18 @@ export function searchRoute(
   return null;
 }
 
-/** Bending where a packed node's fixed port ends its stub (DD-044) */
+/** Bending where a comb box's fixed port ends its stub (DD-044) */
 const RESERVED_BEND_COST = 400;
 
 /**
- * Passing straight over where another packed node's fixed way in ends its
- * stub (DD-095): the arrow into that node, routed later, would have to
+ * Passing straight over where another comb box's fixed way in ends its
+ * stub (DD-095): the link into that box, routed later, would have to
  * cross this one to reach its stub
  */
 const RESERVED_PASS_COST = 15;
 
-/** Passing through a fork/join bar that is not the arrow's own (DD-036) */
+/** Passing through a fork/join bar that is not the link's own (DD-036) */
 const BAR_CROSSING_COST = 150;
 
-/** Crossing the thin part of a step across lanes that are not neighbours (DD-124): as crossing an arrow */
-const BAND_CROSSING_COST = CROSSING_COST;
+/** Crossing the thin part of a box across bands that are not neighbours (DD-124): as crossing a link */
+const TIE_CROSSING_COST = CROSSING_COST;

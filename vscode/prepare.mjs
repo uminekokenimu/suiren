@@ -18,9 +18,12 @@ function writeWhole(path, content) {
   renameSync(temporary, path);
 }
 
+/** The command line and its words: only Node runs them, and nothing of the extension uses them */
+const COMMAND_LINE = new Set(["cli.js", "cliwords.js"]);
+
 /**
  * Fills vscode/dist/ with the ES modules the extension needs (all of the
- * library except the CLI) and two classic scripts made from
+ * library except the command line) and two classic scripts made from
  * suiren/interactive, suiren's anchors (DD-055), and the zoom both previews
  * share (zoom.js, DD-094): preview.js for the
  * Markdown preview (with preview-main.js), and webview.js for the preview of
@@ -34,7 +37,7 @@ export function prepareExtension() {
   mkdirSync(target, { recursive: true });
   const written = new Set(["package.json", "preview.js", "webview.js"]);
   for (const file of readdirSync(source)) {
-    if (file.endsWith(".js") && file !== "cli.js") {
+    if (file.endsWith(".js") && !COMMAND_LINE.has(file)) {
       writeWhole(target + file, readFileSync(source + file));
       written.add(file);
     }

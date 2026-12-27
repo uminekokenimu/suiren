@@ -30,3 +30,5 @@ twice, the second drawing silently replacing the first.
 **Rejected**: naming clashing outputs apart (`x.svg`, `x-2.svg`): the names would depend
 on the order of the arguments, and links to them would break silently. Writing several
 drawings to standard output one after another: no reader takes that as SVG.
+
+**Note, 2026-12-27**: the commands `scenarios` and `policy` were removed ([DD-135](DD-135-rules-and-scenarios-leave.md)).

@@ -80,8 +80,8 @@ without a diagram checked nothing. The sizes had no upper bound: `fontSize`,
 5. **The overflow** was no recursion: `corridorTracks` (and the gutters beside it) added a
    corridor's tracks with `push(...tracks)`, and a call takes about 120,000 arguments.
    Inside the bounds a tall note in even rows still made such a corridor (20,000 words
-   at font size 72), so the tracks are appended one by one (`appendTracks` in
-   `placement.ts`); the drawings are the same byte for byte.
+   at font size 72), so the tracks are appended one by one (`appendLines` in
+   `asking.ts`); the drawings are the same byte for byte.
 
 6. **`namePrefix`** may hold only what a block's name may: letters, digits, `_`, and
    `-` (the command line makes its prefix of the file's name in the same way). The names
@@ -157,3 +157,11 @@ any locale but `"ja"`. The guide's table gives the bounds, and a test holds them
 `NUMBER_BOUNDS`. Found on the way, not changed: `titleProblems` in `test/invariants.js`
 measures the title without `textWidthScale`, so it reports a title wider than the
 drawing for scales below 1 where the layout measured it narrower.
+
+**Note, 2026-12-27**: the rule goes on to data that is no option, content and drawings made or changed by hand
+(DD-152), whose messages begin with `Argument` in place of `Option`. A color of `darkColors` is checked for
+more than being a text: under the theme `"auto"` it is written into a style sheet, so one that holds `;`, `{`,
+`}`, `<`, `>`, a quote, a backslash, `/*`, a line break, or another control character is refused.
+
+**Note, 2026-12-27**: a color of `darkColors` with a `(` that is not closed is refused too: in the style
+sheet it would swallow the rules behind it.

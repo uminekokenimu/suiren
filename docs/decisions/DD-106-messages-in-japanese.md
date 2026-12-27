@@ -71,3 +71,8 @@ date`) are lines about files and stay English. Layout errors (the limits of DD-0
 are English. A third language is a third table in each module.
 
 The glossary of the Japanese texts and the rules for their quotes, colons, and spaces are DD-120.
+
+**Note of 2026-12-27**: the tables now stand in files of their own, one beside each module that
+has messages ([DD-149](DD-149-the-words-in-files-of-their-own.md)).
+
+**Note, 2026-12-27**: the scenarios, the results of a policy, `readPolicy` and `checkPolicy` were removed ([DD-135](DD-135-rules-and-scenarios-leave.md)).

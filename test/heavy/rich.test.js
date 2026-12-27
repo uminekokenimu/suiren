@@ -94,7 +94,7 @@ describe(`rich random diagrams (${SEEDS} seeds after ${BASE})`, () => {
           else throw e;
           continue;
         }
-        for (const p of checkLayout(result)) failures.push(`${name}: ${p}`);
+        for (const p of checkLayout(result, {}, parsed)) failures.push(`${name}: ${p}`);
         const svg = renderLayout(result, options);
         for (const p of svgProblems(svg, { expectLabels: labels, expectInteractive: options.interactive })) failures.push(`${name}: ${p}`);
       }
@@ -120,7 +120,7 @@ describe(`rich random diagrams (${SEEDS} seeds after ${BASE})`, () => {
         const result = layout(parsed, options);
         if ((result.phases ?? []).length > 1) phased++;
         if ((result.laneGroups ?? []).length > 0) grouped++;
-        for (const p of checkLayout(result)) failures.push(`${name}: ${p}`);
+        for (const p of checkLayout(result, {}, parsed)) failures.push(`${name}: ${p}`);
         for (const p of svgProblems(renderLayout(result, options), { expectLabels: labels, expectInteractive: options.interactive })) failures.push(`${name}: ${p}`);
       }
     }
@@ -142,7 +142,7 @@ describe(`rich random diagrams (${SEEDS} seeds after ${BASE})`, () => {
         const name = `seed ${seed} ${JSON.stringify(options)}`;
         const result = layout(parsed, options);
         if (result.nodes.some((n) => n.noteLines)) noted++;
-        for (const p of checkLayout(result)) failures.push(`${name}: ${p}`);
+        for (const p of checkLayout(result, {}, parsed)) failures.push(`${name}: ${p}`);
         for (const p of svgProblems(renderLayout(result, options), { expectLabels: labels, expectInteractive: options.interactive })) failures.push(`${name}: ${p}`);
       }
     }
@@ -167,7 +167,7 @@ describe(`rich random diagrams (${SEEDS} seeds after ${BASE})`, () => {
         const before = befores.find((b) => rest(b) === rest(result));
         if (before === undefined) failures.push(`${name}: the title moved something`);
         else if (result.width > before.width) wider++;
-        for (const p of checkLayout(result)) failures.push(`${name}: ${p}`);
+        for (const p of checkLayout(result, {}, parsed)) failures.push(`${name}: ${p}`);
         for (const p of svgProblems(renderLayout(result, options), { expectLabels: labels, expectInteractive: options.interactive })) failures.push(`${name}: ${p}`);
       }
     }

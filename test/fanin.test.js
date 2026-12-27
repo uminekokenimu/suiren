@@ -16,9 +16,10 @@ describe("many arrows into one step", () => {
     it(`seed ${seed}: lays out cleanly and quickly`, () => {
       const source = hubDiagram(seed);
       const started = performance.now();
-      const result = layout(parse(source));
+      const parsed = parse(source);
+      const result = layout(parsed);
       const elapsed = performance.now() - started;
-      assert.deepStrictEqual(checkLayout(result), [], `seed ${seed}:\n${source}`);
+      assert.deepStrictEqual(checkLayout(result, {}, parsed), [], `seed ${seed}:\n${source}`);
       assert.ok(elapsed < 5000, `seed ${seed} took ${elapsed.toFixed(0)} ms`);
       assert.strictEqual(render(source), render(source));
     });
@@ -27,8 +28,9 @@ describe("many arrows into one step", () => {
   it("merges 40 arrows from six lanes into a few entry points", () => {
     const lines = ["swimlane", ...Array.from({ length: 6 }, (_, i) => `L${i} = Lane ${i}`), "L0: (Start)"];
     for (let k = 0; k < 40; k++) lines.push(`L0: (Start) --> L${k % 6}: Step ${k} --> L3: Assemble`);
-    const result = layout(parse(lines.join("\n")));
-    assert.deepStrictEqual(checkLayout(result), []);
+    const parsed = parse(lines.join("\n"));
+    const result = layout(parsed);
+    assert.deepStrictEqual(checkLayout(result, {}, parsed), []);
     const entries = new Set(
       result.edges.filter((e) => e.target === "L3:Assemble").map((e) => `${e.to.x},${e.to.y}`)
     );
@@ -38,8 +40,9 @@ describe("many arrows into one step", () => {
   it("bundles a fan-out of 30 plain arrows into at most two exits", () => {
     const lines = ["swimlane", "A = Planning", "B = Shop floor"];
     for (let k = 0; k < 30; k++) lines.push(`A: Release --> B: Job ${k} --> A: ((Closed))`);
-    const result = layout(parse(lines.join("\n")));
-    assert.deepStrictEqual(checkLayout(result), []);
+    const parsed = parse(lines.join("\n"));
+    const result = layout(parsed);
+    assert.deepStrictEqual(checkLayout(result, {}, parsed), []);
     const exits = new Set(result.edges.filter((e) => e.source === "A:Release").map((e) => `${e.from.x},${e.from.y}`));
     assert.ok(exits.size <= 2, `${exits.size} exits`);
   });
@@ -48,8 +51,9 @@ describe("many arrows into one step", () => {
     const lines = ["swimlane", "P = Purchasing", "R = Receiving", "W = Warehouse"];
     for (let k = 0; k < 30; k++) lines.push(`P: Order --> R: Part ${k} --> W: [= Kit =]`);
     lines.push("W: [= Kit =] --> W: ((Kitted))");
-    const result = layout(parse(lines.join("\n")));
-    assert.deepStrictEqual(checkLayout(result), []);
+    const parsed = parse(lines.join("\n"));
+    const result = layout(parsed);
+    assert.deepStrictEqual(checkLayout(result, {}, parsed), []);
     const parts = result.nodes.filter((n) => n.id.startsWith("R:Part"));
     const columns = new Set(parts.map((n) => n.x)).size;
     const rows = new Set(parts.map((n) => n.y)).size;
@@ -74,16 +78,15 @@ describe("many arrows into one step", () => {
 
 describe("parallel branches in one lane", () => {
   it("puts a fork's branches into the same lane side by side, dropping straight from the bar", () => {
-    const result = layout(
-      parse(`A = Dev
+    const parsed = parse(`A = Dev
 C = CI
 A: Push --> C: [= Checks =]
 C: [= Checks =] --> C: Tests --> C: [= Done =]
 C: [= Checks =] --> C: Coverage --> C: [= Done =]
 C: [= Checks =] --> C: Visual --> C: [= Done =]
-C: [= Done =] --> A: ((Merged))`)
-    );
-    assert.deepStrictEqual(checkLayout(result), []);
+C: [= Done =] --> A: ((Merged))`);
+    const result = layout(parsed);
+    assert.deepStrictEqual(checkLayout(result, {}, parsed), []);
     const jobs = result.nodes.filter((n) => ["C:Tests", "C:Coverage", "C:Visual"].includes(n.id));
     assert.strictEqual(new Set(jobs.map((n) => n.y)).size, 1, "one row");
     assert.strictEqual(new Set(jobs.map((n) => n.x)).size, 3, "three columns");

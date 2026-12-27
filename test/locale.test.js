@@ -70,13 +70,13 @@ function assertCovered(cases, keys, what) {
 
 describe("one table of words per language (DD-106)", () => {
   // A message written outside the tables would have one language only
-  // The plugins have no table: every word they tell comes from markdown.ts
-  for (const file of ["check.ts", "parser.ts", "markdown.ts", "markdown-it.ts", "remark.ts"]) {
+  // The plugins have no table: every word they tell comes from markdownwords.ts. Nor has statements.ts, which tells none
+  for (const file of ["check.ts", "checkwords.ts", "parser.ts", "parserwords.ts", "statements.ts", "markdown.ts", "markdownwords.ts", "markdown-it.ts", "remark.ts"]) {
     it(`${file} writes no message outside its tables`, () => {
       const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-      const tabled = !file.startsWith("markdown-") && file !== "remark.ts";
+      const tabled = ["checkwords.ts", "parserwords.ts", "markdownwords.ts"].includes(file);
       const start = tabled ? text.search(/^const EN = \{/m) : 0;
-      const end = tabled ? text.search(/^function \w+Wording\(/m) : 0;
+      const end = tabled ? text.search(/^(?:export )?function \w+Wording\(/m) : 0;
       assert.ok(!tabled || (start > 0 && end > start), file);
       const code = (text.slice(0, start) + text.slice(end))
         .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -142,7 +142,7 @@ const FINDINGS = [
 
 describe("the check's findings in Japanese (DD-106)", () => {
   it("covers every entry of the check's table", () => {
-    assertCovered(FINDINGS, wordingKeys("check.ts", "EN", ["shape"]), "check.ts");
+    assertCovered(FINDINGS, wordingKeys("checkwords.ts", "EN", ["shape"]), "checkwords.ts");
   });
 
   for (const { covers, source, options } of FINDINGS) {
@@ -193,6 +193,7 @@ const ERRORS = [
   { covers: ["onlyStepsInList"], source: "A = L\nA: X --> {\nB = M\n}" },
   { covers: ["listLane"], source: "A = L\n{\nY\n}" },
   { covers: ["legendArrow"], source: "A = L\nlegend -x-> = Foo" },
+  { covers: ["legendText"], source: "A = L\nlegend ==> = \u200b" },
   { covers: ["titleText"], source: "title\nA = L" },
   { covers: ["titleTwice"], source: "title T\ntitle U\nA = L" },
   { covers: ["phaseName"], source: "phase\nA = L" },
@@ -201,6 +202,7 @@ const ERRORS = [
   { covers: ["groupOther"], source: "A = L\nB = M\ngroup A = G\ngroup A, B = H" },
   { covers: ["groupGap"], source: "A = L\nB = M\nC = N\ngroup A, C = G" },
   { covers: ["groupAliases"], source: "A = L\ngroup 1x = G" },
+  { covers: ["groupName"], source: "A = L\nB = M\ngroup A, B =" },
   { covers: ["noteEquals"], source: "A = L\nnote A: X" },
   { covers: ["noteText"], source: "A = L\nnote A: X =" },
   { covers: ["noteAlone"], source: "A = L\nnote" },
@@ -262,7 +264,7 @@ function errorOf(source, options) {
 
 describe("parse errors and their hints in Japanese (DD-106)", () => {
   it("covers every entry of the parser's table", () => {
-    assertCovered(ERRORS, wordingKeys("parser.ts", "EN"), "parser.ts");
+    assertCovered(ERRORS, wordingKeys("parserwords.ts", "EN"), "parserwords.ts");
   });
 
   for (const { covers, source } of ERRORS) {
@@ -303,13 +305,14 @@ describe("the Markdown paths in Japanese (DD-106)", () => {
     { covers: ["text"], markdown: "> Text\n    ```swimlane\nA = L" },
     { covers: ["text"], markdown: "Text\n2. ```swimlane\nA = L\n```" },
     { covers: ["text"], markdown: "```swimlane a`b\nA = L\n```" },
-    { covers: ["tab"], markdown: "- >\t```swimlane\n  >\tA = L\n  >\t```" },
+    { covers: ["tabInIndent"], markdown: "- >\t```swimlane\n  >\tA = L\n  >\t```" },
+    { covers: ["spacesBeforeMark"], markdown: "> x\n    >\n</pre>\n~~~swimlane\nA = L\n~~~" },
   ];
   const BROKEN = "# Doc\n\n- item\n\n  ```swimlane\n  A = L\n  A: x --> Q: y\n  ```\n";
   const PARSE_JA = "ステップ「Q: y」のレーンの別名「Q」は定義されていません";
 
   it("covers every entry of the Markdown table", () => {
-    assertCovered([...PROBLEMS, { covers: ["unclosed", "twice", "twiceCase", "region", "beside", "heading", "where", "then"] }], wordingKeys("markdown.ts", "EN"), "markdown.ts");
+    assertCovered([...PROBLEMS, { covers: ["unclosed", "twice", "twiceCase", "region", "beside", "heading", "where", "then"] }], wordingKeys("markdownwords.ts", "EN"), "markdownwords.ts");
   });
 
   it("tells the problems of blocks in Japanese, at the same places", () => {
@@ -468,10 +471,10 @@ describe("the command line in Japanese (DD-106)", () => {
     assertCovered(
       [
         { covers: ["severity", "summary", "clash", "clashCase", "nothingWritten"] },
-        { covers: ["noFileWritten", "reason", "notUtf8", "notCommand", "notMarkdown", "outputIsInput", "notFolder", "cannotWrite"] },
+        { covers: ["noFileWritten", "reason", "notUtf8", "notCommand", "notMarkdown", "markdownHasItsCommand", "outputIsInput", "notFolder", "cannotWrite"] },
       ],
-      wordingKeys("cli.ts", "CLI_EN"),
-      "cli.ts"
+      wordingKeys("cliwords.ts", "CLI_EN"),
+      "cliwords.ts"
     );
   });
 });
@@ -483,7 +486,7 @@ describe("one voice in Japanese: terms, quotes, colons, and spaces (DD-120)", ()
   };
 
   it("names no thing by a term the glossary replaced, in any table of the package", () => {
-    for (const file of ["accessibility.ts", "check.ts", "parser.ts", "diff.ts", "markdown.ts", "cli.ts"]) {
+    for (const file of ["accessibilitywords.ts", "checkwords.ts", "parserwords.ts", "diffwords.ts", "markdownwords.ts", "cliwords.ts"]) {
       const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
       assert.doesNotMatch(text, BANNED, file);
     }

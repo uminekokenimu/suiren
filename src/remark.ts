@@ -8,10 +8,10 @@
  * members it needs.
  */
 
-import { diagramErrorText, freeName, frontMatterLines, swimlaneHtml } from "./markdown.js";
-import type { MarkdownPluginOptions } from "./markdown.js";
+import { NAME_PATTERN, diagramErrorText, drawFree, frontMatterLines, swimlaneHtml } from "./markdown.js";
+import type { MarkdownPluginOptions, PageIds } from "./markdown.js";
 import { checkPageOptions, stated } from "./options.js";
-import { sourceLines } from "./utils.js";
+import { sourceLines } from "./helpers.js";
 
 /** A node of a Markdown syntax tree (mdast), as far as the plugin reads it. */
 export interface MdastNode {
@@ -37,8 +37,8 @@ export interface VFileLike {
  * names stay in view, as `renderMarkdown` does. A block with an error shows
  * the error and its source, and the error is also reported on the file as
  * a warning (and to `onError`). Unnamed blocks are numbered per document
- * (`diagram-1`, ...) for their IDs, and a block whose name an earlier one
- * has gets `NAME-2`, ... in them; pass `idPrefix` when several documents
+ * (`diagram-1`, ...) for their IDs, and a block whose name or ids an earlier
+ * one has gets `NAME-2`, ... in them; pass `idPrefix` when several documents
  * share one page.
  *
  * The diagrams are raw HTML nodes: when converting to HTML with
@@ -73,7 +73,7 @@ export function remarkSuiren(options: MarkdownPluginOptions = {}): (tree: MdastN
   const { onError, namePrefix = "diagram", ...renderOptions } = options;
   return (tree, file) => {
     let unnamed = 0;
-    const used = new Set<string>();
+    const used: PageIds = { names: new Set(), ids: new Set() };
     const value = file?.value;
     const markdown = typeof value === "string" ? value : value instanceof Uint8Array ? new TextDecoder().decode(value) : undefined;
     const front = markdown === undefined ? 0 : frontMatterLines(sourceLines(markdown));
@@ -85,13 +85,10 @@ export function remarkSuiren(options: MarkdownPluginOptions = {}): (tree: MdastN
         // A block in front matter is no diagram (known only with the file's text and the node's place)
         if (child.type === "code" && child.lang === "swimlane" && !(child.position && child.position.start.line <= front)) {
           const word = (child.meta ?? "").trim().split(/\s+/)[0];
-          const name = /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(word) ? word : `${namePrefix}-${++unnamed}`;
-          const { html, error } = swimlaneHtml(
-            child.value ?? "",
-            { ...renderOptions, name, startLine: child.position?.start.line ?? 1 },
-            child.position ? markdown : undefined,
-            freeName(name, used)
-          );
+          const name = NAME_PATTERN.test(word) ? word : `${namePrefix}-${++unnamed}`;
+          const draw = (idName: string) =>
+            swimlaneHtml(child.value ?? "", { ...renderOptions, name, startLine: child.position?.start.line ?? 1 }, child.position ? markdown : undefined, idName);
+          const { html, error } = drawFree(name, used, draw, (drawn) => drawn.html);
           if (error) {
             onError?.(error);
             file?.message?.(diagramErrorText(error, options.locale), { line: error.line, column: error.column ?? 1 });

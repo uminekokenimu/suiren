@@ -4,7 +4,7 @@
  * between the lanes. For the tests of the slide (slide.test.js).
  */
 
-import { CLOSE_RUN_GAP, CLOSE_RUN_LENGTH } from "../dist/routemend.js";
+import { CLOSE_RUN_GAP, CLOSE_RUN_LENGTH } from "../dist/spacing.js";
 
 /** Lines beside a lane's boundary are looked at up to this far from it */
 const BESIDE = 80;

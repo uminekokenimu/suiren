@@ -150,7 +150,7 @@ describe("versions", () => {
       assert.ok(i >= 0, `release.yml lacks ${text}`);
       return i;
     };
-    const steps = ['run: node tools/release-notes.mjs "$TAG"', "run: npm ci", "run: npm test", "run: npm run vscode", "run: npm pack", 'gh release create "$TAG"'];
+    const steps = ['run: node tools/release-notes.mjs "$TAG"', "run: npm ci", "run: npm test", "run: npm run vscode", "run: npm pack", "actions/upload-artifact@v7", "actions/download-artifact@v8", 'gh release create "$TAG"'];
     for (let i = 1; i < steps.length; i++) assert.ok(at(steps[i - 1]) < at(steps[i]), `${steps[i - 1]} must come before ${steps[i]}`);
     assert.match(workflow, /^permissions: \{\}\n/m);
   });
@@ -270,7 +270,7 @@ describe("a release from GitHub's web page (DD-098)", () => {
     });
   });
 
-  it("the workflow checks with its own tool, creates the tag unless dry, then runs the one release job", () => {
+  it("the workflow checks with its own tool, creates the tag unless dry, then runs the one build and publish", () => {
     const workflow = read(".github/workflows/release.yml");
     assert.match(workflow, /^on:\n  push:\n    tags: \["v\*"\]\n  workflow_dispatch:\n/m);
     assert.match(workflow, /\n      version:\n(        .*\n)*?        required: true\n/);
@@ -288,16 +288,61 @@ describe("a release from GitHub's web page (DD-098)", () => {
     assert.ok(tag.indexOf("tools/release-tag.mjs") < tag.indexOf("git/refs"), "the check comes before the tag is created");
     assert.match(tag, /if: \$\{\{ !inputs\.dry_run && steps\.check\.outputs\.exists == 'false' \}\}\n(        .*\n)*?        run: gh api "repos\/\$GITHUB_REPOSITORY\/git\/refs" -f ref="refs\/tags\/\$TAG" -f sha="\$SHA"/);
 
-    const release = job(workflow, "release");
-    assert.match(release, /needs: tag\n    if: \$\{\{ !cancelled\(\) && \(github\.event_name == 'push' \|\| needs\.tag\.result == 'success'\) \}\}/);
-    assert.match(release, /\n    permissions:\n      contents: write\n/);
-    assert.match(release, /TAG: \$\{\{ needs\.tag\.outputs\.tag \|\| github\.ref_name \}\}/);
-    assert.match(release, /ref: \$\{\{ needs\.tag\.outputs\.sha \}\}/);
-    assert.match(release, /- name: Create the release\n        if: \$\{\{ !inputs\.dry_run \}\}\n/);
+    const build = job(workflow, "build");
+    assert.match(build, /needs: tag\n    if: \$\{\{ !cancelled\(\) && \(github\.event_name == 'push' \|\| needs\.tag\.result == 'success'\) \}\}/);
+    assert.match(build, /\n    permissions:\n      contents: read\n/);
+    assert.match(build, /TAG: \$\{\{ needs\.tag\.outputs\.tag \|\| github\.ref_name \}\}/);
+    assert.match(build, /ref: \$\{\{ needs\.tag\.outputs\.sha \}\}\n          persist-credentials: false\n/);
+    assert.match(build, /if-no-files-found: error/);
+
+    const publish = job(workflow, "publish");
+    assert.match(publish, /needs: \[tag, build\]\n    if: \$\{\{ !cancelled\(\) && needs\.build\.result == 'success' \}\}/);
+    assert.match(publish, /\n    permissions:\n      contents: write\n/);
+    assert.match(publish, /TAG: \$\{\{ needs\.tag\.outputs\.tag \|\| github\.ref_name \}\}/);
+    // It takes what the build made and nothing from the repository
+    assert.doesNotMatch(publish, /actions\/(checkout|setup-node)@/);
+    assert.match(publish, /- name: Show what a release would hold \(dry run\)\n        if: \$\{\{ inputs\.dry_run \}\}\n/);
+    assert.match(publish, /- name: Create the release\n        if: \$\{\{ !inputs\.dry_run \}\}\n/);
+    assert.match(publish, /gh release create "\$TAG" --verify-tag --repo "\$GITHUB_REPOSITORY"/);
+    const name = (text, action) => new RegExp(`uses: actions/${action}@v\\d+\\n        with:\\n          name: (\\S+)\\n`).exec(text)?.[1];
+    assert.ok(name(build, "upload-artifact"), "the build uploads under a name");
+    assert.strictEqual(name(publish, "download-artifact"), name(build, "upload-artifact"));
     // One set of release steps, not a copy for the button
     for (const step of ["run: npm test", "gh release create", "tools/release-notes.mjs \"$TAG\""]) {
       assert.strictEqual(workflow.split(step).length - 1, 1, `${step} must stand in the workflow once`);
     }
+  });
+});
+
+describe("what the workflows may do (DD-153)", () => {
+  const workflows = readdirSync(join(root, ".github/workflows")).map((file) => ({ file, text: read(`.github/workflows/${file}`).replace(/^\s*#.*\n/gm, "") }));
+  /** Every job of a workflow with what it says it may do: its own permissions, or else the workflow's */
+  const jobs = ({ file, text }) => {
+    const [head, body] = text.split(/^jobs:\n/m);
+    const permissions = (from, indent) => new RegExp(`^${indent}permissions:(.*\\n(?:${indent}  .*\\n)*)`, "m").exec(from)?.[1];
+    return body.split(/^(?=  [\w-]+:\n)/m).map((own) => ({ file, name: own.trim().split(":")[0], text: own, may: permissions(own, "    ") ?? permissions(head, "") ?? "" }));
+  };
+
+  it("every workflow says what it may do", () => {
+    for (const { file, text } of workflows) assert.match(text, /^permissions:( \{\}\n|\n  contents: read\n)/m, file);
+  });
+
+  it("no checkout keeps its credentials, for no job pushes with git", () => {
+    for (const { file, name, text } of workflows.flatMap(jobs)) {
+      for (const step of text.split(/^(?=      - )/m)) {
+        if (step.includes("actions/checkout@")) assert.match(step, /\n          persist-credentials: false\n/, `${file} ${name}`);
+      }
+    }
+  });
+
+  it("a job that may write the repository installs nothing and runs no package's code", () => {
+    const writing = workflows.flatMap(jobs).filter((j) => /contents: write|write-all/.test(j.may));
+    for (const { name, text } of writing) {
+      // The job "tag" runs one script of the workflow's own commit, with nothing installed
+      const rest = name === "tag" ? text.replace("run: node tools/release-tag.mjs ", "run: ") : text;
+      assert.doesNotMatch(rest, /(?<![\w./-])(npm|npx|node)(?![\w-])/, `the job ${name}`);
+    }
+    assert.deepStrictEqual(writing.map((j) => `${j.file} ${j.name}`), ["release.yml tag", "release.yml publish"]);
   });
 });
 
@@ -412,5 +457,21 @@ describe("the visual workflow's paths (DD-025)", () => {
     for (const name of readdirSync(new URL("../tools/", import.meta.url))) {
       if (name.startsWith("release-")) assert.ok(!starts(`tools/${name}`), `visual.yml should not start for ${name}`);
     }
+  });
+});
+
+describe("the packer of the VS Code extension (DD-153)", () => {
+  const json = (path) => JSON.parse(read(path));
+  const scripts = json("package.json").scripts;
+
+  it("no script of package.json fetches a program by name", () => {
+    for (const [name, script] of Object.entries(scripts)) assert.doesNotMatch(script, /\bnpx\s+(--yes|-y)\b/, `the script ${name}`);
+  });
+
+  it("is installed from a lock file of its own, without install scripts", () => {
+    const wanted = json("tools/packer/package.json").devDependencies["@vscode/vsce"];
+    assert.match(wanted, /^\d+\.\d+\.\d+$/, "one exact version");
+    assert.strictEqual(json("tools/packer/package-lock.json").packages["node_modules/@vscode/vsce"].version, wanted);
+    assert.match(scripts.vscode, /&& npm ci --prefix tools\/packer --ignore-scripts && cd vscode && node \.\.\/tools\/packer\/node_modules\/@vscode\/vsce\/vsce package --no-dependencies$/);
   });
 });

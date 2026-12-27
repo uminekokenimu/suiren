@@ -653,6 +653,18 @@ describe("straight lines first, and arrows of one step that do not cross (DD-074
     if (!counted.has(seed)) counted.set(seed, readability(layout(parse(richDiagram(seed).source))));
     return counted.get(seed);
   };
+  /**
+   * Holds each seed's counts under its ceilings, given in the order of `keys`.
+   * A ceiling, not an exact number: a drawing with fewer of these faults is as
+   * good a result, and only more of them asks for a reason. A change that
+   * lowers a count lowers its ceiling; one that raises a count says why here.
+   */
+  const noWorse = async (keys, ceilings) => {
+    for (const [seed, ceiling] of Object.entries(ceilings)) {
+      const counts = await measured(Number(seed));
+      keys.forEach((k, i) => assert.ok(counts[k] <= ceiling[i], `seed ${seed}: ${counts[k]} ${k}, ${ceiling[i]} at most`));
+    }
+  };
   const edgeOf = (result, from, to) => result.edges.find((e) => e.source === from && e.target === to);
   /** How often two arrows cross each other */
   const crossings = (a, b) => {
@@ -734,14 +746,11 @@ describe("straight lines first, and arrows of one step that do not cross (DD-074
   it("mends a route that crosses an arrow twice or runs close against one (DD-095)", async () => {
     // Diagrams with many pairs of arrows that cross twice before DD-095: 112 such
     // pairs, 32 close runs in opposite directions, and one step aside in all
-    // (27 close runs until one of them, in the overview mode, took document mode's layout, DD-126;
-    // 16 pairs until the room for a label changed the rows of seed 282, which has three since, DD-063)
-    const total = { doubleCrossings: 0, opposite: 0, stepsAside: 0 };
-    for (const seed of [24, 33, 43, 88, 123, 189, 197, 210, 282, 287]) {
-      const counts = await measured(seed);
-      for (const k of Object.keys(total)) total[k] += counts[k];
-    }
-    assert.deepStrictEqual(total, { doubleCrossings: 19, opposite: 26, stepsAside: 1 });
+    // (seed 282 has three of the pairs, with the rows that the room for a label gives it, DD-146)
+    await noWorse(["doubleCrossings", "opposite", "stepsAside"], {
+      24: [5, 7, 1], 33: [3, 3, 0], 43: [2, 0, 0], 88: [3, 3, 0], 123: [1, 1, 0],
+      189: [1, 1, 0], 197: [0, 0, 0], 210: [1, 1, 0], 282: [3, 0, 0], 287: [0, 10, 0],
+    });
   });
 
   it("routes again without mending where mended routes left a later arrow no way but over another (DD-095)", () => {
@@ -753,24 +762,22 @@ describe("straight lines first, and arrows of one step that do not cross (DD-074
   it("takes steps aside out where the track they leave is free (DD-097)", async () => {
     // Diagrams with 15 steps aside before DD-097, most of them a line that moved its
     // crossing of another 12 px away from where that one leaves its step
-    let asides = 0;
-    for (const seed of [19, 28, 79, 141, 165, 270, 281]) asides += (await measured(seed)).stepsAside;
-    assert.strictEqual(asides, 2);
+    // The two left are both in seed 79
+    await noWorse(["stepsAside"], { 19: [0], 28: [0], 79: [2], 141: [0], 165: [0], 270: [0], 281: [0] });
   });
 
   it("takes a step aside out only where that spoils nothing else that is counted (DD-097)", async () => {
     // Straight lines that would run over another arrow (424), cross an arrow of their
     // own step (118), cross an arrow twice (536), or cross at an arrowhead (512)
-    const counts = await Promise.all([424, 118, 536, 512].map(measured));
-    const keys = ["stepsAside", "kinCrossings", "doubleCrossings", "headCrossings", "opposite"];
-    assert.deepStrictEqual(counts.map((c) => keys.map((k) => c[k])), [[0, 2, 3, 0, 4], [1, 0, 0, 0, 2], [0, 3, 3, 0, 1], [1, 4, 1, 1, 5]]);
+    await noWorse(["stepsAside", "kinCrossings", "doubleCrossings", "headCrossings", "opposite"], {
+      424: [0, 2, 3, 0, 4], 118: [1, 0, 0, 0, 2], 536: [0, 3, 3, 0, 1], 512: [1, 4, 1, 1, 5],
+    });
   });
 
   it("keeps a mended route only when it is no worse in what else is counted (DD-095)", async () => {
     // Mended routes that would cross arrows of their own steps (4 crossings in 208)
     // or step aside (one in 373 and one in 587), each wronging fewer arrows
-    const counts = await Promise.all([208, 373, 587].map(measured));
-    assert.deepStrictEqual(counts.map((c) => [c.kinCrossings, c.stepsAside]), [[0, 0], [1, 0], [3, 0]]);
+    await noWorse(["kinCrossings", "stepsAside"], { 208: [0, 0], 373: [1, 0], 587: [3, 0] });
   });
 
   it("does not cross an arrow right before its head where there is a way around", async () => {

@@ -7,7 +7,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { parse, layout, SwimlaneProcessingError } from "../../dist/index.js";
+import { parse, layout } from "../../dist/index.js";
 import { checkLayout } from "../invariants.js";
 import { randomDiagram, richDiagram } from "../generators.js";
 import { wrapProblems } from "../generators.js";
@@ -18,17 +18,13 @@ describe("random diagrams (400 seeds)", () => {
     const failures = [];
     for (let seed = 1; seed <= 400; seed++) {
       const source = randomDiagram(seed);
-      try {
-        const parsed = parse(source);
-        const problems = checkLayout(layout(parsed));
-        if (problems.length > 0) failures.push(`seed ${seed}: ${problems.join("; ")}`);
-        // Every fourth also with horizontal lanes (DD-043)
-        if (seed % 4 === 0) {
-          const rows = checkLayout(layout(parsed, { orientation: "horizontal" }));
-          if (rows.length > 0) failures.push(`seed ${seed} (horizontal): ${rows.join("; ")}`);
-        }
-      } catch (e) {
-        if (!(e instanceof SwimlaneProcessingError) || e.type !== "ParseError") throw e;
+      const parsed = parse(source);
+      const problems = checkLayout(layout(parsed), {}, parsed);
+      if (problems.length > 0) failures.push(`seed ${seed}: ${problems.join("; ")}`);
+      // Every fourth also with horizontal lanes (DD-043)
+      if (seed % 4 === 0) {
+        const rows = checkLayout(layout(parsed, { orientation: "horizontal" }), {}, parsed);
+        if (rows.length > 0) failures.push(`seed ${seed} (horizontal): ${rows.join("; ")}`);
       }
     }
     assert.deepStrictEqual(failures, []);
@@ -43,7 +39,8 @@ describe("seeds that broke an invariant before (DD-058, DD-061, DD-063)", () => 
   it("stay clean", () => {
     const failures = [];
     const check = (name, source, options = {}) => {
-      for (const p of checkLayout(layout(parse(source), options))) failures.push(`${name}: ${p}`);
+      const parsed = parse(source);
+      for (const p of checkLayout(layout(parsed, options), {}, parsed)) failures.push(`${name}: ${p}`);
     };
     for (const seed of [444, 734, 985]) check(`randomDiagram(${seed})`, randomDiagram(seed));
     for (const seed of [425, 1249, 1252, 2041, 20261188]) check(`richDiagram(${seed})`, richDiagram(seed).source);
@@ -56,7 +53,8 @@ describe("seeds that broke an invariant before (DD-058, DD-061, DD-063)", () => 
   it("stay clean where more passes or the width fit were needed (fresh seeds of 2026-12-10)", () => {
     const failures = [];
     const check = (name, source, options = {}) => {
-      for (const p of checkLayout(layout(parse(source), options))) failures.push(`${name}: ${p}`);
+      const parsed = parse(source);
+      for (const p of checkLayout(layout(parsed, options), {}, parsed)) failures.push(`${name}: ${p}`);
     };
     // A single lane of 49 arrows: a few conflicts after six passes, none after seven
     check("richDiagram(20262107)", richDiagram(20262107).source);

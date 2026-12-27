@@ -144,3 +144,22 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-134](decisions/DD-134-what-the-entrance-offers.md) | What the Entrance Offers Before 1.0 | Current |
 | [DD-135](decisions/DD-135-rules-and-scenarios-leave.md) | The Policy Checks and the Scenarios Leave | Current |
 | [DD-136](decisions/DD-136-lines-slid-not-routed-again.md) | Even Lines by Sliding the Finished Lines | Current |
+| [DD-137](decisions/DD-137-the-measures-of-a-drawing.md) | The Measures of a Drawing | Current; the full evaluation stands with the tests (DD-147) |
+| [DD-138](decisions/DD-138-the-parts-and-who-may-use-whom.md) | The Parts, and Who May Use Whom | Current |
+| [DD-139](decisions/DD-139-reading-in-two-steps.md) | Reading in Two Steps | Current |
+| [DD-140](decisions/DD-140-the-placed-diagram.md) | The Placed Diagram | Current; the plans are held by the run (DD-150) |
+| [DD-141](decisions/DD-141-the-request-to-the-routing.md) | The Request to the Routing | Current; a request always names its lines (DD-147) |
+| [DD-142](decisions/DD-142-labelling-as-one-part.md) | Labelling as One Part | Current |
+| [DD-143](decisions/DD-143-the-integrating-part.md) | The Integrating Part | Current; the full evaluation is handed in where an order needs it (DD-147) |
+| [DD-144](decisions/DD-144-the-check-as-a-list-of-rules.md) | The Check as a List of Rules | Current; the words stand in a file of their own (DD-149) |
+| [DD-145](decisions/DD-145-the-router-reads-the-request.md) | The Router Reads the Request | Current; the check and the found lines (points 4 and 5) stand with the tests (DD-147) |
+| [DD-146](decisions/DD-146-a-text-that-hides-its-line.md) | A Text That Hides Its Line | Current |
+| [DD-147](decisions/DD-147-measured-and-checked-beside-the-product.md) | Measured and Checked Beside the Product | Current; a content from outside is checked where it comes in (DD-152) |
+| [DD-148](decisions/DD-148-the-sizes-and-the-plan-of-the-rows.md) | The Sizes and the Plan of the Rows | Current |
+| [DD-149](decisions/DD-149-the-words-in-files-of-their-own.md) | The Words in Files of Their Own | Current |
+| [DD-150](decisions/DD-150-the-plans-of-a-drawing-are-held-by-its-run.md) | The Plans of a Drawing Are Held by Its Run | Current |
+| [DD-151](decisions/DD-151-a-shared-number-is-defined-once.md) | A Number That Two Parts Must Agree On Is Defined Once | Current |
+| [DD-152](decisions/DD-152-data-from-outside-is-checked-where-it-comes-in.md) | Data From Outside Is Checked Once, Where It Comes In | Current |
+| [DD-153](decisions/DD-153-who-builds-and-who-publishes.md) | Who Builds, Who Publishes, and Where the Packer Comes From | Current |
+| [DD-154](decisions/DD-154-room-only-where-lines-are-missing.md) | Room Only Where Lines Are Missing | Current |
+| [DD-155](decisions/DD-155-a-long-word-in-the-box-of-a-step-across-lanes.md) | A Long Word in the Box of a Step Across Lanes | Current |

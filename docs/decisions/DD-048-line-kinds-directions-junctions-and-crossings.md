@@ -129,3 +129,11 @@ gaps fix the two ambiguities found in the sample without color.
 - `test/readability.test.js` holds the totals to budgets (hidden heads 0, crowded heads 0,
   labels beside 8, opposite arrows 2, unmarked joins 0); the visual check reports them.
 
+**Note, 2026-12-27**: a legend line is known by its arrow and its `=`. With nothing after
+them that shows (nothing at all, or only characters that show nothing), it is a legend
+line whose meaning is missing, and the message says so ("Expected the meaning of the arrow
+after '='"). Such a line was passed on to the other kinds of line before: `legend --> =`
+got a message about a node reference 'legend', and `legend ==> =` with a zero-width space
+behind it declared a lane `legend` named `=> =`. Every other line reads as before: a
+meaning may begin with `=` (`legend -->==` means "="), and a lane may be called `legend`
+(`legend = Legal`).

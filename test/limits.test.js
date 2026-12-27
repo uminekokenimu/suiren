@@ -9,8 +9,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import { applyEdits, checkDiagram, renderDiff, checkFixes, findSwimlaneBlocks, locate, parse, render, renderMarkdown, renderScrollable, renderSwimlaneHtml, syncMarkdownImages, SwimlaneProcessingError } from "../dist/index.js";
 import { layout, layoutWithEffort } from "../dist/layout.js";
-import { arrowsIn, laneLike, linkParts, noteParts } from "../dist/parser.js";
+import { arrowsIn, laneLike, linkParts, noteParts } from "../dist/statements.js";
 import { richDiagram, rng } from "./generators.js";
+import { segments } from "./invariants.js";
 import { FAST, lineEndCase } from "./tiers.js";
 
 /** A random text of pieces */
@@ -285,26 +286,41 @@ describe("limits for a layout (DD-073)", () => {
     );
   });
 
-  describe("names the limit as given, whichever search runs over it", () => {
+  describe("refuses a diagram while no drawing of it exists, and draws the first routing when the second runs over the limit", () => {
     // The first routing ends with conflicts after 5306 steps, so it is done again with what is left (DD-095)
     const redone = "A = Lane A\nA: s1 --> A: s2\nA: s1 --> A: s3\nA: s1 --> A: s4\nA: s2 --> A: s5\nA: s2 --> A: s6\nA: s2 --> A: s7\nA: s7 --> A: s1\nA: s6 --> A: s2\nA: s7 --> A: s2";
+    const FIRST = 5306;
+
+    it("refuses it in the first routing, and names the limit as given", () => {
+      const work = FIRST - 1;
+      assert.throws(
+        () => render(redone, { limits: { work } }),
+        (e) => {
+          assert.ok(e instanceof SwimlaneProcessingError);
+          assert.deepStrictEqual(e.details, { limit: "work", max: work });
+          assert.strictEqual(e.message, `The diagram takes more routing work than the limit allows (${work} steps of the search)`);
+          return true;
+        }
+      );
+    });
+
+    // Once a drawing exists, it is returned when the work runs out (DD-073, point 3): the
+    // second routing leaves the first one standing
+    const first = (options) => render(redone, { ...options, limits: { work: FIRST } });
     const cases = [
-      ["in the first routing", 5305, {}],
-      ["with nothing left for the second", 5306, {}],
+      ["with nothing left for the second", FIRST, {}],
       ["in the second", 6000, {}],
       ["in the second, in overview mode", 6000, { mode: "overview" }],
     ];
     for (const [name, work, options] of cases) {
-      it(name, () => {
-        assert.throws(
-          () => render(redone, { ...options, limits: { work } }),
-          (e) => {
-            assert.ok(e instanceof SwimlaneProcessingError);
-            assert.deepStrictEqual(e.details, { limit: "work", max: work });
-            assert.strictEqual(e.message, `The diagram takes more routing work than the limit allows (${work} steps of the search)`);
-            return true;
-          }
-        );
+      it(`draws the first routing ${name}`, () => {
+        const input = parse(redone);
+        const { result, effort } = layoutWithEffort(input, { ...options, limits: { work } });
+        assert.deepStrictEqual(effort, { passes: 1, work });
+        // Every arrow of the source has its line, straight down or across from bend to bend
+        assert.deepStrictEqual(result.edges.map((e) => [e.source, e.target]), input.edges.map((e) => [e.from, e.to]));
+        for (const e of result.edges) assert.ok(segments(e).every(([p, q]) => (p.x === q.x) !== (p.y === q.y)), `${e.source} to ${e.target}`);
+        assert.strictEqual(render(redone, { ...options, limits: { work } }), first(options));
       });
     }
 
