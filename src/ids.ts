@@ -7,11 +7,12 @@
  */
 
 import type { ParseOptions, SourceReading, WrittenRef } from "./parser.js";
-import type { Locale, SourceEdit } from "./types.js";
+import type { SourceEdit } from "./types.js";
 import { readSource } from "./parser.js";
 import { checkChoice, stated } from "./options.js";
 import { SwimlaneProcessingError } from "./types.js";
-import { applyEdits, sourceLines } from "./utils.js";
+import { applyEdits, sourceLines } from "./helpers.js";
+import { wording } from "./idwords.js";
 
 /** The forms of a text with ids */
 export const ID_FORMS = ["add", "short", "long", "remove"] as const;
@@ -27,22 +28,6 @@ export type IdForm = (typeof ID_FORMS)[number];
 
 /** The highest number that an id can be */
 const HIGHEST_ID = 999999;
-
-/** The messages in one language */
-const EN = {
-  noIdLeft: `No id is left: the highest one is ${HIGHEST_ID}`,
-  /** A step whose name means something else at a place that has only its id */
-  noNameHere: (reference: string, name: string) => `The step '${reference}' cannot be written as '${name}' here: the text would mean something else`,
-};
-
-type IdWording = typeof EN;
-
-const JA: IdWording = {
-  noIdLeft: `これ以上 id を付けられません。最大の id は ${HIGHEST_ID} です`,
-  noNameHere: (reference, name) => `ステップ「${reference}」は、ここでは「${name}」と書けません。文の意味が変わってしまいます`,
-};
-
-const wording = (locale: Locale | undefined): IdWording => (locale === "ja" ? JA : EN);
 
 /**
  * What stands between "@5" and a name put behind it. A name that begins
@@ -86,7 +71,7 @@ export function idEdits(source: string, form: IdForm, options: ParseOptions = {}
   if (form !== "remove") {
     for (const ref of refs) {
       if (numberOf.has(ref.id)) continue;
-      if (highest === HIGHEST_ID) throw new SwimlaneProcessingError({ type: "ParseError", message: w.noIdLeft, line: ref.line, column: ref.column, details: {} });
+      if (highest === HIGHEST_ID) throw new SwimlaneProcessingError({ type: "ParseError", message: w.noIdLeft(HIGHEST_ID), line: ref.line, column: ref.column, details: {} });
       numberOf.set(ref.id, ++highest);
     }
   }
@@ -123,7 +108,7 @@ export function idEdits(source: string, form: IdForm, options: ParseOptions = {}
     const text = textOf(ref);
     if (text !== written(ref)) edits.push({ line: ref.line, column: ref.column, endLine: ref.line, endColumn: ref.endColumn, text });
   }
-  edits.push(...lineEdits(source, lines, reading, form, highest));
+  for (const edit of lineEdits(source, lines, reading, form, highest)) edits.push(edit);
 
   // A name may mean something else where only the id stood ("@5 = Text" of a note, with a "=" in the name)
   const changed = applyEdits(source, edits);

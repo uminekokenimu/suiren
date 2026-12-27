@@ -18,7 +18,7 @@ export const CROSSING_GAP = 5;
 const JUNCTION_TIP_CLEARANCE = 16;
 
 /** Gaps and patches of one diagram. */
-export interface LineMarks {
+interface LineMarks {
   /** Per edge, per segment (between consecutive points): gap centers along the segment */
   readonly gaps: readonly (readonly number[])[][];
   /** Short solid pieces drawn over dashed lines where they cross (start and end) */

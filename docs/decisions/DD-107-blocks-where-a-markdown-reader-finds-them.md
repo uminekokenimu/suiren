@@ -276,3 +276,9 @@ reading of the result.
     without case, since a file system may keep one file for `A.svg` and `a.svg`; folder
     names are compared as written. `suiren check` tells the blocks that the sync refuses
     whatever their diagrams say (a twin, no closing fence), with the sync's own messages.
+
+**Note (2026-12-27)**: A tab that stands after the marks and indentation a line of a block goes on with is the
+diagram's text, as in a `.swim` file: a tab-indented line of a block at the top or in a list item no longer leaves the
+block unread. The refusals of items 8, 11, and 20 stay; inside a container a fence behind such a tab is still told.
+A tab or four spaces before a `>` (item 11) counts only for a block in a quote. The error is now at the line of the
+cause, not of the fence, and where that line has no tab the message speaks of the spaces.

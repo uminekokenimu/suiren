@@ -13,7 +13,7 @@ only the loose ends that followed from all this.
 
 **Decision**, per form:
 
-1. **Read as typed** (`halfWidthSyntax()` and the patterns in `parser.ts`), where a
+1. **Read as typed** (`halfWidthSyntax()` and the patterns in `statements.ts`), where a
    name cannot be meant:
    - arrows: `ーー＞`, `－－＞`, `＝＝＞`, `。。＞` (`．．＞`), with `＜` in front, the
      line without a head `ーーー` between spaces, and the labeled forms

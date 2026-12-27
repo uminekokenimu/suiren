@@ -4,8 +4,8 @@
  * classes of the characters, without a dictionary.
  */
 
-import { getTextEm, isFullWidth, isWideSymbol } from "./utils.js";
-import type { TextMeasureOptions } from "./utils.js";
+import { NO_TEXT, addText, emOf, getTextEm, isFullWidth, isWideSymbol, widestEm } from "./utils.js";
+import type { TextMeasureOptions, TextSum } from "./utils.js";
 
 /**
  * Characters that must not start a line in Japanese text (kinsoku): closing
@@ -245,44 +245,61 @@ function breakQualities(pieces: readonly string[]): number[] {
   });
 }
 
-/** A word up to this many line widths long is never broken (DD-034) */
+/** A word up to this many line widths long is not broken where its box can grow (DD-034) */
 const WHOLE_WORD_RATIO = 2;
 
 /**
- * Fills lines greedily with pieces up to a width in em. A piece more than
- * twice as wide as the limit is split by characters; a narrower one keeps a
- * line of its own.
+ * Fills lines greedily with pieces up to a width in em. A piece wider than
+ * `wordEm` is split by characters; a narrower one keeps a line of its own. The width of the line is carried along, never measured
+ * again from its start: a name may have thousands of pieces on one line, as
+ * one with that many spaces has.
  */
-function fillLines(pieces: readonly string[], maxEm: number, options: TextMeasureOptions): string[] {
+function fillLines(pieces: readonly string[], maxEm: number, wordEm: number, options: TextMeasureOptions): string[] {
   const lines: string[] = [];
   let line = "";
+  /** The width of the line with the spaces at its end, and without them */
+  let whole = NO_TEXT;
+  let solid = NO_TEXT;
+  /** Adds a text to the line; `upTo` is the width of the line with it, without the spaces at its end */
+  const add = (text: string, trimmed: string, upTo: TextSum): void => {
+    line += text;
+    whole = addText(trimmed === "" ? whole : upTo, text.slice(trimmed.length), options);
+    solid = upTo;
+  };
   const push = (): void => {
     if (line.trim() !== "") lines.push(line.trimEnd());
     line = "";
+    whole = solid = NO_TEXT;
   };
-  for (const whole of pieces) {
+  for (const next of pieces) {
     // No line starts with a space: one at a break is dropped, as at a line's end
-    const piece = line === "" ? whole.replace(/^[ \u3000]+/, "") : whole;
+    const piece = line === "" ? next.replace(/^[ \u3000]+/, "") : next;
     if (piece === "") continue;
-    if (getTextEm((line + piece).trimEnd(), options) <= maxEm) {
-      line += piece;
+    const trimmed = piece.trimEnd();
+    // Spaces alone make the line no wider
+    const longer = trimmed === "" ? solid : addText(whole, trimmed, options);
+    if (emOf(longer, options) <= maxEm) {
+      add(piece, trimmed, longer);
       continue;
     }
     push();
     const rest = piece.replace(/^[ \u3000]+/, "");
     if (rest === "") continue;
-    // A word somewhat wider than a line keeps its own line whole: the box
-    // grows to fit it, which reads better than a word cut in two
-    if (getTextEm(rest.trimEnd(), options) <= maxEm * WHOLE_WORD_RATIO) {
-      line = rest;
+    // A word somewhat wider than a line keeps its own line whole where the box
+    // grows to fit it: that reads better than a word cut in two
+    const word = rest.trimEnd();
+    const alone = addText(NO_TEXT, word, options);
+    if (emOf(alone, options) <= wordEm) {
+      add(rest, word, alone);
       continue;
     }
     // Far too long for any line (a URL, say): break it by characters, at the
     // last place in the line that kinsoku allows; where it allows none,
     // kinsoku yields and the line breaks where it is full (DD-119)
     const chars: string[] = [];
+    let width = NO_TEXT;
     for (const char of rest) {
-      if (chars.length > 0 && getTextEm(chars.join("") + char, options) > maxEm) {
+      if (chars.length > 0 && emOf(addText(width, char, options), options) > maxEm) {
         let at = chars.length;
         const allowed = (k: number): boolean => !NO_LINE_START.has(k < chars.length ? chars[k] : char) && !NO_LINE_END.has(chars[k - 1]);
         while (at > 0 && !allowed(at)) at--;
@@ -292,11 +309,15 @@ function fillLines(pieces: readonly string[], maxEm: number, options: TextMeasur
         chars.splice(0, at);
         // The space at the break goes with it
         while (chars.length > 0 && (chars[0] === " " || chars[0] === "\u3000")) chars.shift();
+        width = addText(NO_TEXT, chars.join(""), options);
       }
       if (chars.length === 0 && (char === " " || char === "\u3000")) continue;
       chars.push(char);
+      width = addText(width, char, options);
     }
-    line = chars.join("");
+    const end = chars.join("");
+    const shown = end.trimEnd();
+    add(end, shown, addText(NO_TEXT, shown, options));
   }
   push();
   return lines;
@@ -304,19 +325,21 @@ function fillLines(pieces: readonly string[], maxEm: number, options: TextMeasur
 
 /**
  * Fills lines with pieces and makes them as even as possible: the width is
- * narrowed as long as the number of lines stays the same.
+ * narrowed as long as the number of lines stays the same. `wordEm` is the
+ * width up to which words stay whole; without it, it goes with the lines.
  */
-function balancedLines(pieces: readonly string[], maxEm: number, options: TextMeasureOptions): string[] {
-  const greedy = fillLines(pieces, maxEm, options);
+function balancedLines(pieces: readonly string[], maxEm: number, wordEm: number | undefined, options: TextMeasureOptions): string[] {
+  const filled = (em: number): string[] => fillLines(pieces, em, wordEm ?? em * WHOLE_WORD_RATIO, options);
+  const greedy = filled(maxEm);
   if (greedy.length <= 1) return greedy;
   // Never below the widest word that fits: balancing must not break words
-  const widest = Math.max(...pieces.map((p) => getTextEm(p.trimEnd(), options)));
+  const widest = widestEm(pieces.map((p) => p.trimEnd()), options);
   let lo = widest <= maxEm ? widest : 0;
   let hi = maxEm;
   let best = greedy;
   for (let step = 0; step < 12; step++) {
     const mid = (lo + hi) / 2;
-    const lines = fillLines(pieces, Math.max(mid, lo), options);
+    const lines = filled(Math.max(mid, lo));
     if (lines.length <= greedy.length) {
       best = lines;
       hi = mid;
@@ -333,7 +356,7 @@ function balancedLines(pieces: readonly string[], maxEm: number, options: TextMe
  * more lines than breaking between words does, else between words (DD-064).
  * A word wider than a line keeps a line of its own, and the box grows; only
  * a run of kanji wider than a line is cut, after an even number of them,
- * and anything wider than two lines wherever the basic line-breaking rules
+ * and anything wider than two lines, or than `wordEm` where that is given, wherever the basic line-breaking rules
  * allow (no line starts with "、", "。", "）", "ー", small kana, and so on,
  * and none ends with an opening bracket). Lines are balanced: the text
  * takes the fewest lines its words allow, made as even as possible, so a
@@ -342,31 +365,33 @@ function balancedLines(pieces: readonly string[], maxEm: number, options: TextMe
  * @param text - Text to wrap
  * @param maxEm - Maximum line width in em
  * @param options - Measuring options, as for {@link getTextEm}
+ * @param wordEm - Width in em up to which a word stays whole, for a box that does not grow with its words (DD-155); twice `maxEm` when left out
  * @returns Lines (one line when the text fits)
  */
-export function wrapText(text: string, maxEm: number, options: TextMeasureOptions = {}): string[] {
+export function wrapText(text: string, maxEm: number, options: TextMeasureOptions = {}, wordEm?: number): string[] {
   if (!(maxEm > 0) || getTextEm(text, options) <= maxEm) return [text];
   const pieces = wrapPieces(text);
   const qualities = breakQualities(pieces);
   // Text with spaces between all its words has nothing to weigh
-  if (qualities.every((q, i) => i === 0 || q === BEST)) return balancedLines(pieces, maxEm, options);
+  if (qualities.every((q, i) => i === 0 || q === BEST)) return balancedLines(pieces, maxEm, wordEm, options);
+  const wholeEm = wordEm ?? maxEm * WHOLE_WORD_RATIO;
   /**
-   * The pieces from..to joined wherever a break is worse than the level.
+   * The pieces from..to joined wherever a break is worse than the level,
+   * added to `out`.
    * A phrase wider than a line is split into its words, a word into the
    * pairs of a run of kanji. What is left then is a word: it keeps a line of
-   * its own up to twice the width, like a Latin word (DD-034), and is cut
+   * its own up to `wholeEm`, like a Latin word (DD-034), and is cut
    * only beyond that, before hiragana last of all.
    */
-  const joined = (from: number, to: number, level: number): string[] => {
-    const out: string[] = [];
+  const joined = (from: number, to: number, level: number, out: string[] = []): string[] => {
     let start = from;
     for (let i = from + 1; i <= to; i++) {
       if (i < to && qualities[i] < level) continue;
       const part = pieces.slice(start, i).join("");
       const width = getTextEm(part.trimEnd(), options);
       const lower = level - 1;
-      const splits = i - start > 1 && width > maxEm && (lower >= POOR || (lower >= NEVER && width > maxEm * WHOLE_WORD_RATIO));
-      if (splits) out.push(...joined(start, i, lower));
+      const splits = i - start > 1 && width > maxEm && (lower >= POOR || (lower >= NEVER && width > wholeEm));
+      if (splits) joined(start, i, lower, out);
       else out.push(part);
       start = i;
     }
@@ -375,7 +400,7 @@ export function wrapText(text: string, maxEm: number, options: TextMeasureOption
   // Words stay whole, as Latin words do: the fewest lines are those the
   // words need, and phrases stay whole too where that takes no more
   const words = joined(0, pieces.length, GOOD);
-  const fewest = fillLines(words, maxEm, options).length;
-  const phrases = balancedLines(joined(0, pieces.length, BEST), maxEm, options);
-  return phrases.length <= fewest ? phrases : balancedLines(words, maxEm, options);
+  const fewest = fillLines(words, maxEm, wholeEm, options).length;
+  const phrases = balancedLines(joined(0, pieces.length, BEST), maxEm, wordEm, options);
+  return phrases.length <= fewest ? phrases : balancedLines(words, maxEm, wordEm, options);
 }

@@ -72,3 +72,7 @@ through the API with the workflow's token (GitHub may refuse a token without the
 way back is to push the tag from a terminal), and the
 release from a tag made that way. The first run is a dry run; the steps are in
 [CONTRIBUTING.md](../../CONTRIBUTING.md#releasing-without-a-terminal).
+
+**Note, 2026-12-27**: points 4 and 5 give one job `release` for both ways. Its steps are those of two jobs,
+`build` (`contents: read`) and `publish` (`contents: write`), which a pushed tag and the button both run
+(DD-153). The dry run's summary is written by `publish`.

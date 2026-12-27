@@ -26,12 +26,15 @@
 
 import type { ArrowHeads, Change, Edge, LaneGroup, LegendEntry, LineStyle, Node, NodeType, ParseResult, SourceLocation, SourceLocations, RendererOptions, Locale } from "./types.js";
 import { SwimlaneProcessingError } from "./types.js";
+import { coveredLanes } from "./helpers.js";
 import { locate, parse } from "./parser.js";
+import { diffWording } from "./diffwords.js";
+import type { DiffTopic, OtherDiff } from "./diffwords.js";
 import type { ParseOptions } from "./parser.js";
 import { layout } from "./layout.js";
-import type { LayoutOptions } from "./layout.js";
+import type { LayoutOptions } from "./forms.js";
 import { render } from "./renderer.js";
-import { checkChoice, checkLayoutOptions, checkRendererOptions, checkText, LOCALES, stated } from "./options.js";
+import { checkChoice, checkLayoutOptions, checkRendererOptions, checkText, LOCALES, stated, checkSource } from "./options.js";
 
 /** Which of the two versions a place is in. */
 export type DiffVersion = "old" | "new";
@@ -100,25 +103,7 @@ export interface ArrowDiff {
   readonly place: DiffPlace;
 }
 
-/** What else may change, told in the text and not drawn as a change. */
-export type DiffTopic = "title" | "phase" | "step-phase" | "group" | "legend" | "orientation" | "mode" | "numbered" | "alias";
-
-/**
- * A change that is told and not drawn: the title, a phase, the phase of a
- * step, a group of lanes, an entry of the legend, or a word of the first line.
- */
-export interface OtherDiff {
-  readonly topic: DiffTopic;
-  readonly change: Change;
-  /** The phase, the group, the step ("ALIAS:Name"), the legend's entry, or the lane whose alias changed (its name) */
-  readonly name?: string;
-  /** The lanes of the step, when it lies across lanes (DD-124) */
-  readonly lanes?: readonly string[];
-  /** The old value: the title, a step's phase, a group's lanes, the orientation, the mode, a lane's alias */
-  readonly old?: string;
-  /** The new value */
-  readonly new?: string;
-}
+export type { DiffTopic, OtherDiff } from "./diffwords.js";
 
 /** The difference between two versions of a diagram (DD-090). */
 export interface DiagramDiff {
@@ -158,6 +143,8 @@ interface Version {
  * (`details.version`).
  */
 function read(source: string, version: DiffVersion, options: ParseOptions): Version {
+  // Here, so that the message names the argument of the difference and not that of the parser
+  checkSource(version === "old" ? "oldSource" : "newSource", source);
   try {
     return { result: parse(source, options), locations: locate(source) };
   } catch (e) {
@@ -171,18 +158,13 @@ function arrowKey(e: Edge): string {
   return `${e.from}\u0000${e.to}\u0000${e.label === null ? "\u0001" : e.label}\u0000${e.line ?? "solid"}\u0000${e.heads ?? "end"}`;
 }
 
-/** The lanes a step lies across (DD-124), or its one lane */
-function lanesOf(node: Node): readonly string[] {
-  return node.lanes ?? [node.lane];
-}
-
 /**
  * True when two steps lie across the same lanes, in whatever order the two
  * versions define them (DD-104): the order is the diagram's, not the step's
  */
 function sameLanes(old: Node, now: Node): boolean {
-  const before = lanesOf(old);
-  const after = new Set(lanesOf(now));
+  const before = coveredLanes(old);
+  const after = new Set(coveredLanes(now));
   return before.length === after.size && before.every((alias) => after.has(alias));
 }
 
@@ -242,6 +224,29 @@ function outsideGroups(lanes: ParseResult["lanes"], groups: readonly LaneGroup[]
     result = [...result.slice(0, first), ...members, ...inside, ...result.slice(last + 1)];
   }
   return result;
+}
+
+/**
+ * The order of the lanes of the united diagram as drawn. A removed lane moves
+ * out from among the lanes of a group, and from among those of a step across
+ * lanes, which stand as in the new version (DD-124). Where the move for a step
+ * takes a removed lane into a group, the group wins: the lane moves on behind
+ * it, and the steps are seen to again. Only removed lanes move, and only to
+ * the right, so this ends.
+ *
+ * @param lanes - The lanes of both versions
+ * @param now - The new version
+ */
+function drawnOrder(lanes: ParseResult["lanes"], now: ParseResult): ParseResult["lanes"] {
+  const groups = now.groups ?? [];
+  const across = now.nodes.flatMap((node) => (node.lanes ? [{ name: node.id, lanes: node.lanes }] : []));
+  const current = new Set(now.lanes.map((l) => l.alias));
+  let grouped = outsideGroups(lanes, groups);
+  for (;;) {
+    const drawn = outsideGroups(grouped, across, current);
+    grouped = outsideGroups(drawn, groups);
+    if (grouped.every((lane, i) => lane === drawn[i])) return drawn;
+  }
 }
 
 /**
@@ -419,7 +424,7 @@ function compare(old: Version, now: Version): { diff: DiagramDiff; united: Parse
     }
     const changed = aspects.get(node.id);
     const oldNode = oldNodes.get(node.id)?.node;
-    const lanes = changed?.includes("lanes") ? { oldLanes: lanesOf(oldNode!), lanes: lanesOf(node) } : across(newAcross, node.id);
+    const lanes = changed?.includes("lanes") ? { oldLanes: coveredLanes(oldNode!), lanes: coveredLanes(node) } : across(newAcross, node.id);
     return [{ change: node.change, ...common, ...(changed?.includes("name") ? { oldName: oldNode!.label } : {}), ...(changed ? { aspects: changed } : {}), ...(changed?.includes("shape") ? { oldType: oldNode?.type } : {}), ...lanes, place: place("new", newNodeAt.get(node.id)!) }];
   });
   const oldEdgeAt = new Map(o.edges.map((e, i) => [arrowKey(e), old.locations.edges[i]]));
@@ -437,12 +442,7 @@ function compare(old: Version, now: Version): { diff: DiagramDiff; united: Parse
   const same = laneDiffs.length + stepDiffs.length + arrowDiffs.length === 0;
   const aliases: OtherDiff[] = [...renames].map(([before, after]) => ({ topic: "alias", change: "changed", name: n.lanes.find((l) => l.alias === after)!.displayName, old: before, new: after }));
   const diff: DiagramDiff = { same, lanes: laneDiffs, steps: stepDiffs, arrows: arrowDiffs, other: [...aliases, ...otherChanges(o, n, oldNodes)] };
-  // The lanes of a step across lanes stand as in the new version: a removed lane moves out from among them (DD-124)
-  const drawnLanes = outsideGroups(
-    outsideGroups(lanes, n.groups ?? []),
-    n.nodes.flatMap((node) => (node.lanes ? [{ name: node.id, lanes: node.lanes }] : [])),
-    new Set(n.lanes.map((l) => l.alias))
-  );
+  const drawnLanes = drawnOrder(lanes, n);
   // Without a difference this is the new version as parsed, part for part, so it is drawn byte for byte
   const merged: ParseResult = {
     ...n,
@@ -560,84 +560,6 @@ export function renderDiff(oldSource: string, newSource: string, options: DiffRe
   return render(layout(unitedDiagram(oldSource, newSource, { locale: options.locale }), options), options);
 }
 
-/** The words of the text in one language */
-const EN = {
-  none: "No changes.",
-  noneDrawn: "No changes to lanes, steps, or arrows.",
-  count: (total: number, parts: readonly string[]) => `${total} change${total === 1 ? "" : "s"}: ${parts.join(", ")}.`,
-  tally: (n: number, part: "lane" | "step" | "arrow", change: Change) => `${n} ${part}${n === 1 ? "" : "s"} ${change}`,
-  lane: (change: Change, alias: string, name: string, oldName?: string) => `${change} lane ${alias} (${change === "changed" ? `${oldName} → ${name}` : name})`,
-  step: (change: Change, step: string, aspects: readonly string[]) => `${change} step ${step}${aspects.length > 0 ? ` (${aspects.join("; ")})` : ""}`,
-  name: (from: string, to: string) => `name: ${from} → ${to}`,
-  shape: (from: string, to: string) => `shape: ${from} → ${to}`,
-  /** The lanes of a step before and now, those of a step across lanes written "S+L" */
-  lanes: (from: string, to: string) => `${from.includes("+") || to.includes("+") ? "lanes" : "lane"}: ${from} → ${to}`,
-  aspect: { note: "note", link: "link", mark: "mark" },
-  arrow: (change: Change, arrow: string) => `${change} arrow ${arrow}`,
-  other: (d: OtherDiff, step: (id: string) => string) => {
-    const quoted = (t: string | undefined): string => `"${t}"`;
-    switch (d.topic) {
-      case "title":
-        return d.change === "changed" ? `title changed: ${quoted(d.old)} → ${quoted(d.new)}` : `title ${d.change}: ${quoted(d.new ?? d.old)}`;
-      case "phase":
-        return `phase ${d.change}: ${d.name}`;
-      case "step-phase":
-        return `step ${step(d.name!)} moved from ${d.old === undefined ? "no phase" : `phase ${d.old}`} to ${d.new === undefined ? "no phase" : `phase ${d.new}`}`;
-      case "group":
-        return d.change === "changed" ? `group changed: ${d.name} (${d.old} → ${d.new})` : `group ${d.change}: ${d.name} (${d.new ?? d.old})`;
-      case "legend":
-        return `legend ${d.change}: ${d.name}`;
-      case "numbered":
-        return d.change === "added" ? "steps numbered now" : "steps no longer numbered";
-      case "alias":
-        return `lane alias changed: ${d.name} (${d.old} → ${d.new})`;
-      default:
-        return `${d.topic} changed: ${d.old} → ${d.new}`;
-    }
-  },
-};
-
-type DiffWording = typeof EN;
-
-const JA_CHANGE: Readonly<Record<Change, string>> = { added: "追加", removed: "削除", changed: "変更" };
-const JA_PART = { lane: "レーン", step: "ステップ", arrow: "矢印" } as const;
-
-const JA: DiffWording = {
-  none: "変更はありません。",
-  noneDrawn: "レーン、ステップ、矢印に変更はありません。",
-  count: (total, parts) => `変更 ${total} 件：${parts.join("、")}。`,
-  tally: (n, part, change) => `${JA_PART[part]}${JA_CHANGE[change]} ${n}`,
-  lane: (change, alias, name, oldName) => `レーン${JA_CHANGE[change]}：${alias}（${change === "changed" ? `${oldName} → ${name}` : name}）`,
-  step: (change, step, aspects) => `ステップ${JA_CHANGE[change]}：${step}${aspects.length > 0 ? `（${aspects.join("、")}）` : ""}`,
-  name: (from, to) => `名前 ${from} → ${to}`,
-  shape: (from, to) => `形 ${from} → ${to}`,
-  lanes: (from, to) => `レーン ${from} → ${to}`,
-  aspect: { note: "注記", link: "リンク", mark: "強調" },
-  arrow: (change, arrow) => `矢印${JA_CHANGE[change]}：${arrow}`,
-  other: (d, step) => {
-    switch (d.topic) {
-      case "title":
-        return d.change === "changed" ? `タイトル変更：「${d.old}」→「${d.new}」` : `タイトル${JA_CHANGE[d.change]}：「${d.new ?? d.old}」`;
-      case "phase":
-        return `フェーズ${JA_CHANGE[d.change]}：${d.name}`;
-      case "step-phase":
-        return `ステップ「${step(d.name!)}」のフェーズ：${d.old ?? "なし"} → ${d.new ?? "なし"}`;
-      case "group":
-        return d.change === "changed" ? `グループ変更：${d.name}（${d.old} → ${d.new}）` : `グループ${JA_CHANGE[d.change]}：${d.name}（${d.new ?? d.old}）`;
-      case "legend":
-        return `凡例${JA_CHANGE[d.change]}：${d.name}`;
-      case "numbered":
-        return d.change === "added" ? "番号付けを追加" : "番号付けを削除";
-      case "orientation":
-        return `向き変更：${d.old} → ${d.new}`;
-      case "alias":
-        return `レーンの別名変更：${d.name}（${d.old} → ${d.new}）`;
-      default:
-        return `モード変更：${d.old} → ${d.new}`;
-    }
-  },
-};
-
 /** A step as it is written: "ALIAS: Name", or "S+L: Name" with all its lanes for a step across lanes (DD-124) */
 function stepText(id: string, lanes?: readonly string[]): string {
   const at = id.indexOf(":");
@@ -668,7 +590,7 @@ export function diffText(diff: DiagramDiff, options: DiffTextOptions = {}): stri
   checkChoice("locale", locale, LOCALES);
   checkText("oldName", options.oldName);
   checkText("newName", options.newName);
-  const w = locale === "ja" ? JA : EN;
+  const w = diffWording(locale);
   const names = { old: options.oldName ?? "old", new: options.newName ?? "new" };
   const at = (p: DiffPlace): string => `${names[p.version]}:${p.line}:${p.column}: `;
   const tallies: string[] = [];

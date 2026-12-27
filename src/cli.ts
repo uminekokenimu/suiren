@@ -25,94 +25,14 @@ import { checkDiagram, findingsWithFixes } from "./check.js";
 import { ID_FORMS, idEdits } from "./ids.js";
 import type { IdForm } from "./ids.js";
 import type { CheckFix } from "./check.js";
-import { parse } from "./parser.js";
 import { diffDiagrams, diffText, renderDiff } from "./diff.js";
 import { SwimlaneProcessingError } from "./types.js";
-import { applyEdits, sourceLines } from "./utils.js";
-import { NUMBER_BOUNDS, boundsWords, checkNumber } from "./options.js";
+import { cliWords } from "./cliwords.js";
+import type { CliWording } from "./cliwords.js";
+import { applyEdits, sourceLines } from "./helpers.js";
+import { LAYOUT_CHOICES, NUMBER_BOUNDS, RENDER_CHOICES, boundsWords, checkNumber } from "./options.js";
 import type { NumberBounds } from "./options.js";
-import type { Locale, Mode, SourceEdit } from "./types.js";
-
-/**
- * The command line's own words around the findings, errors, and results in
- * one language (DD-106). Help, usage errors, and the lines about files
- * (wrote, unchanged, out of date, watching) stay English: they describe the
- * command, not the diagram, and scripts and the guide quote them. What is
- * wrong with a file that the command reads or would write follows the
- * language, as the errors in a diagram do (DD-123).
- */
-const CLI_EN = {
-  /** Before a finding: its severity */
-  severity: { warning: "warning: ", note: "note: " },
-  /** The last line of a check of one file, after its name */
-  summary: (errors: number, warnings: number, notes: number) => {
-    const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
-    return `${errors > 0 ? `${count(errors, "error")}, ` : ""}${count(warnings, "warning")}, ${count(notes, "note")}`;
-  },
-  /** Two blocks of `suiren markdown` whose images would be one file (DD-107): the places, the file */
-  clash: (first: string, second: string, image: string) =>
-    `${first} and ${second} would both be written to ${image}; give one of the blocks a name of its own, or render the documents into different folders`,
-  /** The same for two images whose names differ only in case: the places, both files */
-  clashCase: (first: string, second: string, firstImage: string, secondImage: string) =>
-    `${first} and ${second} would be written to ${firstImage} and ${secondImage}, which are one file where a file system ignores case; give one of the blocks another name, or render the documents into different folders`,
-  /** After a refusal of `suiren markdown`: no document and no image was written */
-  nothingWritten: "Nothing was written.",
-  /** After a failed run of a render or a diff that had files to write: none was written (DD-123) */
-  noFileWritten: "Nothing was written.",
-  /** Why a file cannot be read or written, from the system's code; undefined for a code without words */
-  reason: (code: string | undefined) => (code === undefined ? undefined : {
-    ENOENT: "no such file",
-    EISDIR: "a folder, not a file",
-    ENOTDIR: "a part of the path is a file, not a folder",
-    EACCES: "permission denied",
-    EPERM: "permission denied",
-    ENAMETOOLONG: "the name is too long for the file system",
-    ENOSPC: "no space left on the device",
-    EROFS: "a file system that is read only",
-    ELOOP: "too many symbolic links",
-  }[code]),
-  /** An input whose bytes are not UTF-8 text, at the line of the first byte that is not (DD-123) */
-  notUtf8: "not UTF-8 text (Shift_JIS or another encoding?); save the file in UTF-8",
-  /** After a missing input without a folder or an extension: it is no command either, and the commands */
-  notCommand: (commands: readonly string[]) => `, and no command has this name (the commands are ${commands.join(", ")}; a render takes its .swim files without a command)`,
-  notMarkdown: "not a Markdown file (.md, .markdown); a .swim file is drawn without a command, as in suiren flow.swim",
-  /** An output that is the same file as an input of the run, which it would destroy */
-  outputIsInput: (input: string) => `the same file as the input ${input}, which writing it would destroy; name another output`,
-  /** A file where the option names a folder: --out with several inputs, or --dir */
-  notFolder: (flag: string) => `a file, not a folder; ${flag} names the folder of the drawings`,
-  cannotWrite: (reason: string) => `cannot be written: ${reason}`,
-};
-
-type CliWording = typeof CLI_EN;
-
-const CLI_JA: CliWording = {
-  severity: { warning: "警告：", note: "備考：" },
-  summary: (errors, warnings, notes) => `${errors > 0 ? `エラー ${errors} 件、` : ""}警告 ${warnings} 件、備考 ${notes} 件`,
-  clash: (first, second, image) => `${first} と ${second} が同じ画像 ${image} に書かれます。どちらかのブロックに別の名前を付けるか、文書を別のフォルダーに描いてください`,
-  clashCase: (first, second, firstImage, secondImage) => `${first} と ${second} の画像 ${firstImage} と ${secondImage} は、大文字と小文字を区別しないファイルシステムでは同じファイルになります。どちらかのブロックに別の名前を付けるか、文書を別のフォルダーに描いてください`,
-  nothingWritten: "どの文書も書いていません。",
-  noFileWritten: "どのファイルも書いていません。",
-  reason: (code) => (code === undefined ? undefined : {
-    ENOENT: "ファイルがありません",
-    EISDIR: "ファイルではなくフォルダーです",
-    ENOTDIR: "パスの途中にフォルダーではなくファイルがあります",
-    EACCES: "権限がありません",
-    EPERM: "権限がありません",
-    ENAMETOOLONG: "名前がファイルシステムには長すぎます",
-    ENOSPC: "ディスクに空きがありません",
-    EROFS: "読み取り専用のファイルシステムです",
-    ELOOP: "シンボリックリンクが多すぎます",
-  }[code]),
-  notUtf8: "UTF-8 のテキストではありません（Shift_JIS などの別の文字コードでは？）。UTF-8 で保存してください",
-  notCommand: (commands) => `。この名前のコマンドもありません（コマンドは ${commands.join("、")}。描画にはコマンドを付けず .swim ファイルだけを渡します）`,
-  notMarkdown: "Markdown ファイル（.md、.markdown）ではありません。.swim ファイルはコマンドを付けずに描きます（例：suiren flow.swim）",
-  outputIsInput: (input) => `入力 ${input} と同じファイルです。書くと入力が失われます。別の出力を指定してください`,
-  notFolder: (flag) => `フォルダーではなくファイルです。${flag} には図を書くフォルダーを指定します`,
-  cannotWrite: (reason) => `書き込めません：${reason}`,
-};
-
-/** The command line's words for a language that `renderOptions` has checked */
-const cliWords = (locale: Locale | undefined): CliWording => (locale === "ja" ? CLI_JA : CLI_EN);
+import type { Locale, SourceEdit } from "./types.js";
 
 /** The options of every command (see USAGE and COMMANDS) */
 const OPTIONS = {
@@ -351,6 +271,17 @@ interface Io {
   readonly stdin?: () => string;
 }
 
+/** What a command that reads diagrams works on */
+interface CommandInput {
+  /** The files named on the command line, in their order */
+  readonly files: readonly string[];
+  /** The text of each of them ({@link readInputs}) */
+  readonly texts: ReadonlyMap<string, string>;
+  /** The options read from the flags; their locale is that of the command's words */
+  readonly options: RenderOptions;
+  readonly io: Io;
+}
+
 /** The guide for writing diagrams (DD-082), beside the code: dist/cli.js → docs/llms.txt (DD-087) */
 const GUIDE_FILE = new URL("../docs/llms.txt", import.meta.url);
 
@@ -471,38 +402,40 @@ function numberFlag(values: Record<string, string | boolean | undefined>, flag: 
 }
 
 /**
+ * Reads a flag that takes one of the words of an option.
+ *
+ * @throws Error with `message` for any other value
+ */
+function wordFlag<T extends string>(values: Record<string, string | boolean | undefined>, flag: string, words: readonly T[], message: string): T | undefined {
+  const given = values[flag];
+  if (given === undefined) return undefined;
+  const word = words.find((each) => each === given);
+  if (word === undefined) throw new Error(message);
+  return word;
+}
+
+/**
  * Builds render options from the parsed flags.
  *
  * @throws Error with a usage message for invalid values
  */
 function renderOptions(values: Record<string, string | boolean | undefined>): RenderOptions {
-  const theme = (values.theme as string | undefined) ?? "auto";
-  if (!["light", "dark", "auto"].includes(theme)) throw new Error(`--theme must be light, dark, or auto`);
-  const laneOrder = values["lane-order"] as string | undefined;
-  if (laneOrder !== undefined && laneOrder !== "auto" && laneOrder !== "source") {
-    throw new Error(`--lane-order must be auto or source`);
-  }
+  const theme = wordFlag(values, "theme", RENDER_CHOICES.theme, `--theme must be light, dark, or auto`) ?? "auto";
+  const laneOrder = wordFlag(values, "lane-order", LAYOUT_CHOICES.laneOrder, `--lane-order must be auto or source`);
   const fontSize = numberFlag(values, "font-size", NUMBER_BOUNDS.fontSize);
   const maxWidth = numberFlag(values, "max-width", NUMBER_BOUNDS.maxWidth);
   const wrapWidth = numberFlag(values, "wrap-width", NUMBER_BOUNDS.wrapWidth);
   const textWidthScale = numberFlag(values, "text-width-scale", NUMBER_BOUNDS.textWidthScale);
   const fontFamily = values["font-family"] as string | undefined;
   if (fontFamily !== undefined && fontFamily.trim() === "") throw new Error(`--font-family must name a font`);
-  const locale = values.locale as string | undefined;
-  if (locale !== undefined && locale !== "en" && locale !== "ja") throw new Error(`--locale must be en or ja`);
-  const packedGroups = values["packed-groups"] as string | undefined;
-  if (packedGroups !== undefined && packedGroups !== "side" && packedGroups !== "stack") {
-    throw new Error(`--packed-groups must be side or stack`);
-  }
-  const mode = values.mode as string | undefined;
-  if (mode !== undefined && mode !== "document" && mode !== "screen" && mode !== "overview") {
-    throw new Error(`--mode must be document, screen, or overview`);
-  }
+  const locale = wordFlag(values, "locale", RENDER_CHOICES.locale, `--locale must be en or ja`);
+  const packedGroups = wordFlag(values, "packed-groups", LAYOUT_CHOICES.packedGroups, `--packed-groups must be side or stack`);
+  const mode = wordFlag(values, "mode", LAYOUT_CHOICES.mode, `--mode must be document, screen, or overview`);
   return {
-    theme: theme as "light" | "dark" | "auto",
-    ...(mode ? { mode: mode as Mode } : {}),
+    theme,
+    ...(mode ? { mode } : {}),
     ...(values["even-rows"] ? { evenRows: true } : {}),
-    ...(laneOrder ? { laneOrder: laneOrder as "auto" | "source" } : {}),
+    ...(laneOrder ? { laneOrder } : {}),
     ...(fontSize ? { fontSize } : {}),
     ...(fontFamily ? { fontFamily } : {}),
     ...(textWidthScale ? { textWidthScale } : {}),
@@ -510,10 +443,10 @@ function renderOptions(values: Record<string, string | boolean | undefined>): Re
     ...(values.staircase ? { staircase: true } : {}),
     ...(values.uniform ? { uniform: true } : {}),
     ...(maxWidth ? { maxWidth } : {}),
-    ...(packedGroups ? { packedGroups: packedGroups as "side" | "stack" } : {}),
+    ...(packedGroups ? { packedGroups } : {}),
     ...(values.horizontal ? { orientation: "horizontal" as const } : {}),
     ...(values.numbered ? { numbered: true } : {}),
-    ...(locale ? { locale: locale as "en" | "ja" } : {}),
+    ...(locale ? { locale } : {}),
     ...(wrapWidth !== undefined ? { wrapWidth } : {}),
   };
 }
@@ -770,17 +703,15 @@ function sourceOf(diagram: Diagram): string {
  * A place of a diagram (1-indexed) as a place of its file (DD-086): the lines
  * of a Markdown block count from the file's start, and a block's lines lost
  * up to its fence's indentation (DD-032), which the columns get back.
- *
- * @param fileLines - The file's lines
  */
-function placeInFile(diagram: Diagram, fileLines: readonly string[], line: number, column: number): [number, number] {
+function placeInFile(diagram: Diagram, line: number, column: number): [number, number] {
   return [line + diagram.offset, column + (diagram.offsets[line - 1] ?? 0)];
 }
 
 /** Where a finding or an error shows in its file, for the check's output: nothing when its line is unknown */
-function whereInFile(diagram: Diagram, fileLines: readonly string[], line: number | undefined, column: number | undefined): { line?: number; column?: number } {
+function whereInFile(diagram: Diagram, line: number | undefined, column: number | undefined): { line?: number; column?: number } {
   if (line === undefined) return {};
-  const [fileLine, fileColumn] = placeInFile(diagram, fileLines, line, column ?? 1);
+  const [fileLine, fileColumn] = placeInFile(diagram, line, column ?? 1);
   return { line: fileLine, column: column === undefined ? undefined : fileColumn };
 }
 
@@ -791,10 +722,9 @@ function whereInFile(diagram: Diagram, fileLines: readonly string[], line: numbe
  *
  * Their places are those of the file, also in an indented block of Markdown (DD-086).
  *
- * @param fileLines - The lines of the diagram's file
  * @param locale - Language of the warnings
  */
-function printWarnings(file: string, diagram: Diagram, fileLines: readonly string[], locale: Locale | undefined, io: Io): void {
+function printWarnings(file: string, diagram: Diagram, locale: Locale | undefined, io: Io): void {
   let findings;
   try {
     findings = checkDiagram(diagram.source, { locale });
@@ -804,7 +734,7 @@ function printWarnings(file: string, diagram: Diagram, fileLines: readonly strin
   }
   for (const f of findings) {
     if (f.severity !== "warning") continue;
-    const { line, column } = whereInFile(diagram, fileLines, f.line, f.column);
+    const { line, column } = whereInFile(diagram, f.line, f.column);
     io.err(located(file, `${cliWords(locale).severity.warning}${f.message}`, line, column));
   }
 }
@@ -861,11 +791,13 @@ function renderFiles(files: readonly string[], texts: ReadonlyMap<string, string
     try {
       const source = texts.get(file)!;
       drawings.push(render(source, { ...(piped ? {} : { title: basename(file, extname(file)) }), ...options }));
-      printWarnings(inputName(file), { source, offset: 0, offsets: [] }, sourceLines(source), options.locale, io);
+      printWarnings(inputName(file), { source, offset: 0, offsets: [] }, options.locale, io);
     } catch (e) {
       status = EXIT_PROBLEM;
       drawings.push(null);
-      if (e instanceof SwimlaneProcessingError) io.err(located(inputName(file), e.message, e.line, e.column));
+      // A Markdown document given to be drawn is no diagram: what is wrong with it is true, and beside the point
+      const hint = e instanceof SwimlaneProcessingError && e.type === "ParseError" && isMarkdown(file) ? words.markdownHasItsCommand : "";
+      if (e instanceof SwimlaneProcessingError) io.err(located(inputName(file), `${e.message}${hint}`, e.line, e.column));
       else io.err(located(inputName(file), (e as Error).message));
     }
   }
@@ -952,12 +884,11 @@ function syncMarkdownFiles(files: readonly string[], texts: ReadonlyMap<string, 
     }
   }
   for (const { file, markdown, result } of synced) {
-    const fileLines = sourceLines(markdown);
     for (const error of result.errors) {
       io.err(located(file, `${error.name}: ${error.message}`, error.line, error.column));
       status = EXIT_PROBLEM;
     }
-    for (const diagram of markdownDiagrams(markdown, options.locale)) printWarnings(file, diagram, fileLines, options.locale, io);
+    for (const diagram of markdownDiagrams(markdown, options.locale)) printWarnings(file, diagram, options.locale, io);
   }
   // The images of every document, then the documents: a document never links to an image that is not there yet
   const outputs: Output[] = [
@@ -987,8 +918,8 @@ function syncMarkdownFiles(files: readonly string[], texts: ReadonlyMap<string, 
 }
 
 /** A fix of a diagram as a fix of its file, for `check --json` (DD-086) */
-function fixInFile(fix: CheckFix, diagram: Diagram, fileLines: readonly string[]): Record<string, unknown> {
-  const place = (line: number, column: number): [number, number] => placeInFile(diagram, fileLines, line, column);
+function fixInFile(fix: CheckFix, diagram: Diagram): Record<string, unknown> {
+  const place = (line: number, column: number): [number, number] => placeInFile(diagram, line, column);
   return {
     title: fix.title,
     preferred: fix.preferred === true,
@@ -1020,7 +951,9 @@ function summary(name: string, errors: number, warnings: number, notes: number, 
  * @param laneSwap - Also look for a swap of two lanes that leaves fewer crossings (DD-132)
  * @returns EXIT_PROBLEM on a parse error or a warning (with strict, also a note)
  */
-function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>, strict: boolean, json: boolean, laneSwap: boolean, locale: Locale | undefined, io: Io): number {
+function checkFiles(input: CommandInput, strict: boolean, json: boolean, laneSwap: boolean): number {
+  const { files, texts, io } = input;
+  const { locale } = input.options;
   const words = cliWords(locale);
   let status = EXIT_OK;
   /** Every finding and error, for --json */
@@ -1029,7 +962,6 @@ function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>
     const name = inputName(file);
     const text = texts.get(file)!;
     // A Markdown file holds several diagrams; lines count from the file's start
-    const fileLines = sourceLines(text);
     const diagrams: Diagram[] = isMarkdown(file)
       ? markdownDiagrams(text, locale)
       : [{ source: text, offset: 0, offsets: [] }];
@@ -1049,15 +981,15 @@ function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>
         for (const { finding: f, fixes } of findingsWithFixes(sourceOf(diagram), { locale, laneSwap })) {
           if (f.severity === "warning") warnings++;
           else notes++;
-          const { line, column } = whereInFile(diagram, fileLines, f.line, f.column);
-          if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), severity: f.severity, kind: f.kind, message: f.message, nodes: f.nodes, fixes: fixes().map((fix) => fixInFile(fix, diagram, fileLines)) });
+          const { line, column } = whereInFile(diagram, f.line, f.column);
+          if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), severity: f.severity, kind: f.kind, message: f.message, nodes: f.nodes, fixes: fixes().map((fix) => fixInFile(fix, diagram)) });
           else io.err(located(name, `${words.severity[f.severity]}${f.message}`, line, column));
         }
       } catch (e) {
         status = EXIT_PROBLEM;
         errors++;
         const error = e instanceof SwimlaneProcessingError ? e : null;
-        const { line, column } = whereInFile(diagram, fileLines, error?.line, error?.column);
+        const { line, column } = whereInFile(diagram, error?.line, error?.column);
         if (json) report.push({ file: name, ...(line === undefined ? {} : { line, column }), severity: "error", kind: "parse-error", message: (e as Error).message });
         else io.err(located(name, (e as Error).message, line, column));
       }
@@ -1074,11 +1006,12 @@ function checkFiles(files: readonly string[], texts: ReadonlyMap<string, string>
  * on standard output (or in `out`) and the changes in words on standard
  * error; with `json`, the changes as JSON on standard output instead.
  *
- * @param oldFile - The earlier version, a .swim file or "-"
- * @param newFile - The new version, a .swim file or "-"
+ * @param input - Its files are the earlier version and the new one, each a .swim file or "-"
  * @returns EXIT_OK with or without changes; EXIT_PROBLEM when a version does not parse; EXIT_USAGE when --out cannot be written
  */
-function diffFiles(oldFile: string, newFile: string, texts: ReadonlyMap<string, string>, out: string | undefined, json: boolean, options: RenderOptions, io: Io): number {
+function diffFiles(input: CommandInput, out: string | undefined, json: boolean): number {
+  const { texts, options, io } = input;
+  const [oldFile, newFile] = input.files;
   const names = { old: inputName(oldFile), new: inputName(newFile) };
   const fail = (file: string, message: string, line?: number, column?: number): number => {
     if (json) io.out(JSON.stringify({ file, ...(line === undefined ? {} : { line, column }), error: message }, null, 2));
@@ -1123,7 +1056,7 @@ function diffFiles(oldFile: string, newFile: string, texts: ReadonlyMap<string, 
  * @param text - The file's text
  */
 function editInFile(edit: SourceEdit, diagram: Diagram, text: string, fileLines: readonly string[]): SourceEdit {
-  const [line, column] = placeInFile(diagram, fileLines, edit.line, edit.column);
+  const [line, column] = placeInFile(diagram, edit.line, edit.column);
   if (diagram.offsets.length === 0) return edit;
   if (edit.endLine > edit.line) return { line, column: 1, endLine: line + 1, endColumn: 1, text: "" };
   const end = /\r\n|\r|\n/.exec(text)?.[0] ?? "\n";
@@ -1137,12 +1070,13 @@ function editInFile(edit: SourceEdit, diagram: Diagram, text: string, fileLines:
  * run with an error in one of them writes none (DD-123); under check, the
  * others are still compared.
  *
- * @param texts - The text of each input ({@link readInputs})
  * @param write - Write each file back; else print its text
  * @param check - Write and print nothing, and tell which files are not in the form
  * @returns EXIT_PROBLEM when an input does not parse, and for a check of a file in another form; EXIT_USAGE when a file cannot be written
  */
-function idFiles(files: readonly string[], texts: ReadonlyMap<string, string>, form: IdForm, write: boolean, check: boolean, locale: Locale | undefined, io: Io): number {
+function idFiles(input: CommandInput, form: IdForm, write: boolean, check: boolean): number {
+  const { files, texts, io } = input;
+  const { locale } = input.options;
   let status = EXIT_OK;
   const words = cliWords(locale);
   /** Each file in the form asked for, and what became of its ids; a file given twice is told of once */
@@ -1157,11 +1091,11 @@ function idFiles(files: readonly string[], texts: ReadonlyMap<string, string>, f
     for (const diagram of diagrams) {
       try {
         const written = idEdits(sourceOf(diagram), form, { locale });
-        edits.push(...written.edits.map((edit) => editInFile(edit, diagram, text, fileLines)));
+        for (const edit of written.edits) edits.push(editInFile(edit, diagram, text, fileLines));
         ids += written.ids;
       } catch (e) {
         if (!(e instanceof SwimlaneProcessingError)) throw e;
-        const { line, column } = whereInFile(diagram, fileLines, e.line, e.column);
+        const { line, column } = whereInFile(diagram, e.line, e.column);
         io.err(located(inputName(file), e.message, line, column));
         failed = true;
       }
@@ -1342,18 +1276,24 @@ export function run(args: readonly string[], io: Io, version: string): number {
   // Every input is read before anything is done with any (DD-123)
   const texts = readInputs(command, files, io, words);
   if (texts === null) return EXIT_USAGE;
+  const input: CommandInput = { files, texts, options, io };
   switch (command) {
     case "diff":
-      return diffFiles(files[0], files[1], texts, values.out, values.json ?? false, options, io);
+      return diffFiles(input, values.out, values.json ?? false);
     case "check":
-      return checkFiles(files, texts, values.strict ?? false, values.json ?? false, values["lane-swap"] ?? false, options.locale, io);
+      return checkFiles(input, values.strict ?? false, values.json ?? false, values["lane-swap"] ?? false);
     case "ids":
-      return idFiles(files, texts, forms[0] ?? "add", values.write ?? false, check, options.locale, io);
+      return idFiles(input, forms[0] ?? "add", values.write ?? false, check);
     case "markdown":
       return syncMarkdownFiles(files, texts, values.dir ?? "diagrams", check, options, io);
     default:
       return renderFiles(files, texts, targets, check, options, io);
   }
+}
+
+/** Whether arguments that {@link run} has taken ask for watching, read as every option is: also in "-wo" */
+function asksWatch(args: readonly string[]): boolean {
+  return parseArgs({ args: [...args], allowPositionals: true, options: OPTIONS }).values.watch === true;
 }
 
 /**
@@ -1418,7 +1358,7 @@ if (invoked === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     process.exitCode = run(args, io, pkg.version);
     // The watchers keep the process alive until it is stopped
-    if (process.exitCode !== EXIT_USAGE && (args.includes("--watch") || args.includes("-w"))) watchFiles(args, io, pkg.version);
+    if (process.exitCode !== EXIT_USAGE && asksWatch(args)) watchFiles(args, io, pkg.version);
   } catch (e) {
     // What the system refuses is told in a line, not as a stack trace (DD-123); a fault of the program keeps its trace
     if (codeOf(e) === undefined) throw e;

@@ -15,6 +15,8 @@ import {
 } from "../dist/index.js";
 import { readFileSync } from "node:fs";
 import { xmlProblems } from "./invariants.js";
+import { HEAD_LENGTH } from "../dist/labelsizes.js";
+import { noteSpacing } from "../dist/metrics.js";
 
 describe("renderer", () => {
   describe("SVG structure", () => {
@@ -1469,4 +1471,24 @@ describe("a visible title (DD-081)", () => {
     assert.doesNotMatch(svg, /suiren-title/);
     assert.match(svg, /viewBox="0 0 /);
   });
+});
+
+describe("numbers that the layout and the drawing share (DD-151)", () => {
+  const SOURCE = "A = Customer\nA: Order --> A: Ship\nnote A: Order = A note long enough that it wraps onto a second line of its own";
+
+  for (const fontSize of [14, 28]) {
+    it(`draws the arrowhead and the lines of a note by the sizes at font size ${fontSize}`, () => {
+      const placed = layout(parse(SOURCE), { fontSize });
+      const svg = renderLayout(placed);
+
+      const [, width, refX, tip] = svg.match(/-arrowhead" [^>]*markerWidth="(\d+)"[^>]*refX="(\d+)"[^>]*>\s*<path [^>]*d="M 0 0 L (\d+) /);
+      assert.deepStrictEqual([width, refX, tip].map(Number), [HEAD_LENGTH, HEAD_LENGTH, HEAD_LENGTH]);
+
+      const [, note] = svg.match(/<text class="suiren-node-note"[^>]*>(.*?)<\/text>/);
+      const ys = [...note.matchAll(/ y="([\d.]+)"/g)].map((match) => Number(match[1]));
+      assert.ok(ys.length > 1, "the note has two lines or more");
+      const { lineHeight } = noteSpacing(placed.fontSize, placed.labelFontSize);
+      for (let i = 1; i < ys.length; i++) assert.ok(Math.abs(ys[i] - ys[i - 1] - lineHeight) < 0.02);
+    });
+  }
 });

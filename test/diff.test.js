@@ -208,12 +208,22 @@ describe("the united diagram and its layout (DD-090)", () => {
       }
       for (const options of [{}, { orientation: "horizontal" }]) {
         const result = layout(united, options);
-        assert.deepStrictEqual(checkLayout(result), [], `${name} ${JSON.stringify(options)}:\n--- old\n${a}\n--- new\n${b}`);
+        assert.deepStrictEqual(checkLayout(result, {}, united), [], `${name} ${JSON.stringify(options)}:\n--- old\n${a}\n--- new\n${b}`);
         assert.deepStrictEqual(svgProblems(renderLayout(result, options)), [], name);
         checked++;
       }
     }
     assert.ok(checked >= 20, `${checked} layouts checked`);
+  });
+
+  it("keeps the lanes of a group together where a step across lanes would have a removed lane among them", () => {
+    const a = "A = Alpha\nX = Extra\nB = Beta\nC = Gamma\nD = Delta\ngroup C, D = Team\nA: (Start) --> X: Check --> B: Work --> C: Pack --> D: ((End))";
+    const b = "A = Alpha\nB = Beta\nC = Gamma\nD = Delta\ngroup C, D = Team\nA+B+C: Agree\nA: (Start) --> A+B+C: Agree --> B: Work --> C: Pack --> D: ((End))";
+    const { lanes, laneGroups: [band] } = layout(unitedDiagram(a, b));
+    // The step's lanes stay neighbours too: the removed lane stands behind the group
+    assert.deepStrictEqual(lanes.map((l) => l.alias), ["A", "B", "C", "D", "X"]);
+    const under = lanes.filter((l) => l.x >= band.start && l.x < band.start + band.size);
+    assert.deepStrictEqual([under.map((l) => l.alias), under.reduce((sum, l) => sum + l.width, 0)], [["C", "D"], band.size]);
   });
 
   it("numbers only the steps of the new version, with their numbers in it", () => {
@@ -744,7 +754,7 @@ describe("the difference of two versions with ids (DD-130)", () => {
     ]);
     const united = unitedDiagram(old, now);
     assert.strictEqual(new Set(united.nodes.map((n) => n.id)).size, 3);
-    assert.deepStrictEqual(checkLayout(layout(united)), []);
+    assert.deepStrictEqual(checkLayout(layout(united), {}, united), []);
     assert.deepStrictEqual(svgProblems(renderDiff(old, now, { interactive: true })), []);
   });
 

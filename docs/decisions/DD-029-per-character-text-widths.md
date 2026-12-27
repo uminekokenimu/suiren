@@ -9,3 +9,5 @@
 - Measure with a font engine or canvas → Environment-specific and against the zero-dependency rule
 
 **Rationale**: The visual check (DD-025) measured the real text: every font tried (Liberation Sans as Arial, DejaVu Sans, IPA P Gothic, Noto Sans CJK JP) fits all samples and the stress sample `examples/stress/text-widths.swim`, and diagrams became 5 to 16 percent narrower.
+
+**Note, 2026-12-27**: Greek and Cyrillic no longer count 1 em, and the single 0.65 em for other characters no longer holds: widths go by script ([DD-067](DD-067-text-widths-by-script.md)).

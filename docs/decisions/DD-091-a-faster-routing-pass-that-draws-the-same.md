@@ -141,3 +141,6 @@ checked against the fingerprints and `tools/readability.mjs`.
 **Rationale**: The cost of a pass was in work done many times over (per step, per
 arrow, per element) that depends on less than it was asked for; doing it once keeps the
 search exactly as it was, so the proof is a comparison, as in DD-071.
+
+**Note, 2026-12-27**: where the environment variable `CI` is set, the fingerprints are not written
+again: a run that writes compares nothing, so there it fails with a message that says so.

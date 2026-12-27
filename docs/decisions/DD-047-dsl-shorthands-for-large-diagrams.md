@@ -116,3 +116,9 @@ generator now writes one list per kit and source: `examples/large/machine.swim`
 went from 118,891 to 56,488 bytes with the same drawing. `suiren check` and
 `checkDiagram()` live in `src/check.ts`; findings carry the line where the step is first
 written, and warnings (not notes) make the command exit 1 (`--strict`: notes too).
+
+**Note, 2026-12-27**: point 4 says that the check holds names that differ only in "spaces". It compared the
+kind and the number of blanks alone, so `部品 揃い` beside `部品揃い`, or `Check order` beside `Checkorder`,
+were not told. `similar-names` compares the names without their blanks now, with the same message and the same
+fix. A blank between two digits still counts, since it parts two numbers (`Lot 1 2`, `Lot 12`). The names of
+phases and the answers of a decision are compared as before.

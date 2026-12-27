@@ -215,6 +215,24 @@ describe("ids of blocks of one name in a page", () => {
     });
   }
 
+  for (const [by, render] of Object.entries(renderers)) {
+    it(`gives a block whose ids an earlier one has inside it another name, from ${by}`, () => {
+      const cases = [
+        [["a", "a-title", "a-header"], ["a", "a-title-2", "a-header-2"]],
+        [["a-title", "a"], ["a-title", "a-2"]],
+        [["a-header", "a", "a"], ["a-header", "a-2", "a-3"]],
+        // No id of the two is the same: both keep their names
+        [["a", "a-heading", "a-b"], ["a", "a-heading", "a-b"]],
+      ];
+      for (const [names, expected] of cases) {
+        const html = render(names);
+        const ids = [...html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]);
+        assert.strictEqual(new Set(ids).size, ids.length, `${names}: ${ids}`);
+        assert.deepStrictEqual([...html.matchAll(/class="suiren-scroll" id="suiren-([^"]*)-box"/g)].map((m) => m[1]), expected, `${names}`);
+      }
+    });
+  }
+
   it("counts a block with an error, and names it by its own name", () => {
     const bad = "A = One\nA: x --> Q: y";
     const text = [block("a"), block("a", bad), block("a")].join("\n");

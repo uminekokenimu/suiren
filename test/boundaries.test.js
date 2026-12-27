@@ -66,7 +66,7 @@ describe("the layout and the router in parts (DD-071)", () => {
   /** The modules a file imports, type-only imports included: the order is about reading, not about running */
   const importsOf = (file) => [...readFileSync(new URL(file, src), "utf8").matchAll(/^(?:import|export)[^;]*?from "\.\/([a-z-]+)\.js";/gms)].map((m) => `${m[1]}.ts`);
   const chains = [
-    ["metrics.ts", "packing.ts", "flows.ts", "ranks.ts", "placement.ts", "layout.ts"],
+    ["metrics.ts", "packing.ts", "flows.ts", "ranks.ts", "positions.ts", "placement.ts", "integrating.ts", "layout.ts"],
     ["routegrid.ts", "routequeue.ts", "routesearch.ts", "routecommit.ts", "routemend.ts", "router.ts"],
   ];
 
@@ -108,7 +108,7 @@ describe("the difference of two versions (DD-090)", () => {
   const importsOf = (file) => [...readFileSync(new URL(file, src), "utf8").matchAll(/^(?:import|export)[^;]*?from "\.\/([a-z-]+)\.js";/gms)].map((m) => `${m[1]}.ts`);
 
   it("reads both versions with the parser and draws their union with the layout and the renderer, which know nothing of it", () => {
-    assert.deepStrictEqual([...new Set(importsOf("diff.ts"))].sort(), ["layout.ts", "options.ts", "parser.ts", "renderer.ts", "types.ts"]);
+    assert.deepStrictEqual([...new Set(importsOf("diff.ts"))].sort(), ["diffwords.ts", "forms.ts", "helpers.ts", "layout.ts", "options.ts", "parser.ts", "renderer.ts", "types.ts"]);
     for (const file of readdirSync(src).filter((f) => f.endsWith(".ts") && !["diff.ts", "index.ts", "cli.ts"].includes(f))) {
       assert.ok(!importsOf(file).includes("diff.ts"), `${file} imports diff.ts`);
     }

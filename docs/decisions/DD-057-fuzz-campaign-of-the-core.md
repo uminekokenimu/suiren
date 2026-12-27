@@ -128,3 +128,12 @@ The random diagrams of the older generator still pass unchanged.
 that samples do not: horizontal lanes with bars, nine arrows at one decision, font sizes
 that make fractions. The fixes are small and general, and the generator and invariants
 stay in the suite so the corners stay covered.
+
+**Note, 2026-12-27**: `checkLayout` also refuses an arrow that closes no loop and runs against the
+flow (its two steps may share a row), a label more than four heights of its font from its own line,
+and a fork or join bar off its own lane or beyond the lanes its arrows join. Given the parsed content
+as its third argument, it refuses a missing or extra line; a result alone does not say which arrows
+it should hold. `test/oracle.test.js` damages good drawings and expects each to be refused.
+`test/heavy/sharing.test.js` asserts that diagrams of 60 and 80 lanes, in which every arrow crosses
+most of the others, have no two unrelated arrows on one stretch
+([DD-154](DD-154-room-only-where-lines-are-missing.md)).

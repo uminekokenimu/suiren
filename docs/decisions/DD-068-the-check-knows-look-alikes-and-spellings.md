@@ -57,3 +57,18 @@ leaves a loose end is still found by the notes of DD-047.
 meant to be one. Every rule here names a difference that a reader of the drawing, or
 of the source, cannot see or would not look at; each was tried against names that are
 two names, and none fires on the samples.
+
+**Note, 2026-12-27**: which characters show nothing is said once for the whole tool (`withoutUnseen` in
+helpers.ts), and the key of look-alike names uses it. The set is the characters that Unicode has a renderer
+ignore, and the other format characters but for the few that are drawn (signs that stand before a number in
+Arabic, Syriac and Kaithi). Against the set this decision began with (format characters and variation
+selectors), names that differ only in a Hangul filler or a grapheme joiner now look the same, and names that
+differ in one of the drawn signs no longer do.
+
+**Note, 2026-12-27**: a finding quotes a name with every character that shows nothing written as its code, as
+in `Review<U+200B>` (DD-152), so that the two names of a finding can be told apart. `similar-names` compares
+the names of steps without their blanks (DD-047), but for a blank between two digits; `variant-names` leaves
+such pairs to it.
+
+**Note, 2026-12-27**: where such a character is part of what is seen (an emoji, a form of an ideograph, a
+joined script), a finding quotes it as written (DD-152).

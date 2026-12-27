@@ -6,6 +6,119 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-27
+
+### Fixed
+
+- A fork/join bar no longer lies over a step that stands beside it. Where the bar has an arrow
+  to or from a step across lanes and another step stands between the two on the bar's row, the
+  bar was drawn across that step and struck out its name. It now stays beside the step and
+  takes the width of its own lane.
+- A diagram in which very many arrows have to pass each other gets more room only in the
+  direction that lacks it. It grew in both, and could still end with lines on top of each
+  other: one step that sends to fifty, each with a step after it, came out about 24,000 px
+  tall and is now about 10,000; sixty lanes, each with an arrow across most of the others,
+  came out about 23,500 px wide with eleven pairs of arrows on one line, and are now 12,000
+  px wide with none. A drawing without such lines is as it was (DD-154).
+- A long word, such as a file name or a path, no longer runs out of the box of a step across
+  lanes (`S+W: name`). The box is as wide as its lanes and does not grow with the name, so a
+  word wider than the box is broken in it. A word that fits in the box stays whole, and steps
+  in one lane are drawn as before (DD-155).
+- In the drawing of a difference (`suiren diff`, `renderDiff()`), the band of a group of lanes
+  lies over the lanes of the group. A removed lane could end up between them, so that the band
+  covered it and left out a lane of its own.
+- `limits.work` no longer refuses a diagram of which a complete drawing is there. When the
+  work ran out while the arrows were being drawn a second time for a better result, the
+  diagram was refused; now the first drawing is returned (DD-073).
+- Diagrams with a hundred labels and more on arrows that cross many lanes, or that leave one
+  step, are drawn several times faster, with the same result.
+- A name with ten thousand blanks in a row no longer takes seconds to draw.
+- Very long inputs no longer end in "Maximum call stack size exceeded": a line with 130,000
+  arrows and more, a name of as many words, and `suiren ids` on a file with as many steps.
+- `group A, B =` with nothing behind the `=` is told that the name of the group is missing.
+  The message asked for the aliases of lanes, which are there.
+- `link B: = docs.md`, without the name of the step, is refused with "Invalid node reference
+  'B:'", as a note is, and no longer with "Invalid syntax".
+- `legend --> =`, without the meaning of the arrow, is refused with "Expected the meaning of
+  the arrow after '='". The message spoke of a node reference 'legend', and for
+  `legend ==> =` of an arrow '='.
+- Errors in a diagram write a character that shows nothing as its code: `'fo<U+200B>o'`.
+  Nothing was to be seen between the letters, so the message quoted a text that looked right.
+- `suiren check` could show a decision's arrow without a label at an arrow in the text of a
+  note, where the step on the line below stood further to the right. It shows the arrow itself.
+- The findings of `suiren check` and the titles of their fixes write a character that shows
+  nothing as its code too: `'Review<U+200B>' and 'Review'`, where both names looked the same.
+  A character that is part of what is seen, as in an emoji, stays as written.
+- A swimlane block in Markdown is drawn where a line of its text begins with a tab, as in a
+  `.swim` file. It was refused for the tab. A tab between two marks of a quote or in the
+  indentation of a list item still leaves the block unread, with an error (DD-107).
+- The error of a swimlane block that is not read names the line that is the reason; it named
+  the line where the block begins. Where that line has 4 spaces or more before a mark such as
+  `>`, the message says so, and what helps: 3 spaces at most, or in a list item the block
+  outside the quote. It spoke of a tab where there was none (DD-107).
+- In a page, the ids of one diagram no longer meet those of a part of another: blocks named
+  `a` and `a-title` both had `suiren-a-title`. The later block gets the next free name
+  (`a-title-2`) in its ids, from `renderMarkdown()` and both plugins (DD-107).
+- A Markdown document with thousands of list marks nested in each other no longer takes
+  seconds to read.
+- `suiren a.swim -wo a.svg` watches the file. With `-w` written together with another short
+  option, the command drew once and ended.
+- `suiren README.md` adds to its error that `suiren markdown` draws the diagrams in a Markdown
+  file. It said only what is wrong with the document as a diagram.
+- Functions that take a text (`parse`, `render`, `locate`, `checkDiagram`, `diffDiagrams`,
+  `renderMarkdown`, and the others) refuse anything else with a `RangeError` that names the
+  argument: `Argument 'source' must be a text, got 5`. They ended in a `TypeError` such as
+  "source.split is not a function".
+- `layout()`, `suggestLaneOrder()`, `suggestLaneSwap()`, `renderLayout()`, `scrollableHtml()`,
+  and `lineAnchors()`, given incomplete data, throw a `RangeError` that names the field:
+  `Argument 'content.lanes' must be a list, got undefined`. They ended in a `TypeError` that
+  named nothing of the data (DD-152).
+- The guide says what `limits.work` does not count: the placing of the labels on the arrows,
+  which can take seconds for some hundred of them. It also says when a long word is broken.
+- The reference of the notation says where the check warns about `->` and `→`: before the
+  alias of a lane (`S: a -> W: b`). In `S: a -> b` they are part of the name, without a
+  warning.
+
+### Changed
+
+- The inside of the tool is arranged into parts that pass fixed forms to one another (DD-137
+  to DD-145). Nothing changes from outside: the functions, the options, the commands, and the
+  notation are the same, and so are the drawings but for what this section names. The package
+  holds more files than before; the entrances to import from are, as before, `suiren`,
+  `suiren/interactive`, `suiren/markdown-it`, and `suiren/remark`.
+- An arrow to a lane without the name of a step (`S: Receive --> W:`) is an error, "Invalid
+  node reference 'W:'". It was drawn as an arrow to a step named `W:` in the lane before.
+  Write the step's name after the colon.
+- A name of only characters that show nothing, such as a zero-width space, is an error like a
+  missing name, for a step, a lane, a phase, and a group. It was drawn as an empty box or an
+  empty title. Such characters often come along with copied text: delete them, or write a
+  name.
+- The same holds for the text of a title, a note, a link, and a line of the legend such as
+  `legend --> = Meaning`. A text that shows nothing was taken for one.
+- `darkColors` refuses a value that could end its place in the style sheet of the drawing:
+  with a quote, a backslash, `;`, `{`, `}`, `<`, `>`, `/*`, a line break, or a `(` or `[` that
+  is not closed. Under `theme: "auto"` such a value could add rules to the page or switch off
+  those behind it. It is refused under every theme; names, `#rgb`, functions, and variables of
+  CSS pass as before (DD-108).
+- `layout()`, `suggestLaneOrder()`, and `suggestLaneSwap()` refuse content, made or changed by
+  hand, that was drawn wrongly or passed over in silence: a fork/join bar across lanes, a kind
+  of line that is not known, an arrow to a step that is not there, a link with another scheme
+  than `http`, `https`, or `mailto`. The `RangeError` names the field and what it must be.
+  What `parse()` and `unitedDiagram()` give passes, also after a round through JSON (DD-152).
+- `renderLayout()` and `scrollableHtml()` refuse a drawing, made or changed by hand, with a
+  place or a size that is no finite number, and `lineAnchors()` such a step. The SVG held
+  `x="NaN"` and was broken. What `layout()` gives passes, also after a round through JSON
+  (DD-152).
+- `suiren check` finds two names of one lane that differ only in a blank that one of them
+  lacks (`Check order` and `Checkorder`), as the kind `similar-names`, with the fixes of that
+  kind. They quietly became two steps. With `--strict`, a text that passed can fail for it
+  (DD-068).
+- `similar-names` also finds two names that differ only in a Hangul filler (U+3164), which
+  shows nothing (DD-068).
+- The sample workflow (`examples/markdown/update-diagrams.yml`) renders every Markdown file
+  that git tracks. It named `README.md` and `docs/*.md`, and failed in a repository without
+  them. If you copied it, take over its new `run:` line.
+
 ## [0.3.1] - 2026-12-27
 
 ### Fixed
@@ -260,7 +373,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.2
 [0.3.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.1
 [0.3.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.0
 [0.2.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.2.2

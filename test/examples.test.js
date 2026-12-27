@@ -10,6 +10,18 @@ import { parse, render, renderDiff } from "../dist/index.js";
 
 // The large samples are checked by the heavy tier (test/heavy/scale.test.js)
 const folders = ["business", "service", "stress", "manufacturing", "horizontal", "screen", "technical", "ai"];
+// The least number of samples in each: the tests below are made from the
+// files found, and would pass with none
+const LEAST = { business: 14, service: 5, stress: 7, manufacturing: 2, horizontal: 2, screen: 1, technical: 6, ai: 3 };
+
+describe("the example folders hold their samples", () => {
+  for (const folder of folders) {
+    it(`${folder}: at least ${LEAST[folder]}`, () => {
+      const found = readdirSync(new URL(`../examples/${folder}/`, import.meta.url)).filter((f) => f.endsWith(".swim")).length;
+      assert.ok(found >= LEAST[folder], `${found} found`);
+    });
+  }
+});
 
 describe("example SVGs are up to date", () => {
   for (const folder of folders) {

@@ -30,7 +30,7 @@ search itself.
 3. **While arrows share a stretch, another pass is always tried**, as before. A limit
    there was tried and thrown out: one diagram of 80 steps kept 641 conflicts in a
    width fit that began after the work was spent.
-4. **A width fit that breaks no line differently is skipped** (`wrappedText()`): with
+4. **A width fit that breaks no line differently is skipped** (since DD-140 one that places nothing differently): with
    the same lines for every step and lane title, and the same lane padding, it would
    draw what is drawn already. Results are identical; of the fits of 600 fitted
    layouts, 14% were such repeats.

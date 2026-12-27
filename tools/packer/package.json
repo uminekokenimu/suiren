@@ -1,0 +1,8 @@
+{
+  "name": "packer",
+  "private": true,
+  "description": "The packer of the VS Code extension, with a lock file of its own",
+  "devDependencies": {
+    "@vscode/vsce": "3.9.2"
+  }
+}

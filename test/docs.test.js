@@ -152,7 +152,7 @@ describe("the guide's tables are what the code has (DD-072)", () => {
   const named = (rows) => rows.map(([cell]) => /^`(\w+)`$/.exec(cell)?.[1]);
 
   it("lists every option, and no option that does not exist", () => {
-    const layout = properties("metrics.d.ts", "LayoutOptions");
+    const layout = properties("forms.d.ts", "LayoutOptions");
     const drawing = properties("types.d.ts", "RendererOptions");
     assert.ok(layout.length >= 16 && drawing.length >= 10, "the declarations were read");
     // The font family is one option that both the layout and the drawing read

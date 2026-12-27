@@ -52,7 +52,7 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     // What is left of the tab stays in the line: whitespace, at the document's columns
     const markdown = "1. a\n\n   ```swimlane\n\t  A = L\n   ```\n\n```swimlane\nA = L\n```";
     // A tab in the marks a list item's line goes on with is counted differently by the readers: told
-    assert.deepStrictEqual(brief(markdown), ["3: problem at 3:4", '7-9: "A = L" [0,0]']);
+    assert.deepStrictEqual(brief(markdown), ["3: problem at 4:1", '7-9: "A = L" [0,0]']);
     assert.deepStrictEqual(syncMarkdownImages(markdown).images.map((i) => i.path), ["diagrams/diagram-1.svg"]);
     // A tab after a list marker on the fence's own line is read: "-" and a tab put the content at column 4, "1." and a tab too
     assert.deepStrictEqual(brief("-\t```swimlane\n    A = L\n    ```"), ['1-3: "A = L" [4,4]']);
@@ -63,7 +63,7 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     assert.deepStrictEqual(syncMarkdownImages(quoted).errors, []);
     assert.deepStrictEqual(brief(">\t```swimlane\n>\tX = X\n>\t```\n"), ['1-3: "X = X" [2,2]']);
     // A tab in the indentation of a line that goes on with a list item: told
-    assert.deepStrictEqual(brief("-\t```swimlane\n\tA = L\n    ```"), ["1: problem at 1:3"]);
+    assert.deepStrictEqual(brief("-\t```swimlane\n\tA = L\n    ```"), ["1: problem at 2:1"]);
   });
 
   it("counts what is left of a tab after '>' as spaces before a heading or a break, which ends the quote (DD-107)", () => {
@@ -77,9 +77,32 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     assert.deepStrictEqual(brief(">\tx\n</pre>\n```swimlane\nA = L\n```"), ['3-5: "A = L" [0,0]']);
   });
 
+  it("reads a tab that is part of a line inside the block as the diagram's text, as a file has it (DD-107)", () => {
+    const source = "A = One\nA: (S) --> {\n\ty\n} --> A: End";
+    for (const [first, further] of [["", ""], ["> ", "> "], ["- ", "  "], ["1. > ", "   > "]]) {
+      const lines = ["```swimlane", ...source.split("\n"), "```"];
+      const doc = lines.map((line, k) => (k === 0 ? first : further) + line).join("\n");
+      const [block] = findSwimlaneBlocks(doc);
+      assert.deepStrictEqual([block.problem, block.source], [undefined, source], JSON.stringify(doc));
+      assert.deepStrictEqual(syncMarkdownImages(doc).errors, [], JSON.stringify(doc));
+    }
+    // Four spaces or a tab before a ">" are text too where the block stands in no quote
+    for (const line of ["    > y", "\t> y"]) assert.deepStrictEqual(brief(`\`\`\`swimlane\nA = L\n${line}\n\`\`\``), [`1-4: ${JSON.stringify(`A = L\n${line}`)} [0,0,0]`]);
+  });
+
+  it("names the line of what leaves a block unread, and a tab only where there is one (DD-107)", () => {
+    const told = (doc) => findSwimlaneBlocks(doc).map((b) => [b.problem.line, b.problem.column, /^A tab in the indentation/.test(b.problem.message) ? "tab" : /4 spaces or more/.test(b.problem.message) ? "spaces" : b.problem.message]);
+    assert.deepStrictEqual(told("Text\n\n- ```swimlane\n  A = L\n\tA: x\n  ```"), [[5, 1, "tab"]]);
+    assert.deepStrictEqual(told("> ```swimlane\n> A = L\n    > y\n> ```"), [[3, 5, "spaces"]]);
+    // Before the block: the mark that the two readers take differently
+    assert.deepStrictEqual(told(`> x\n\t>\n</pre>\n~~~swimlane\nA = L\n~~~`), [[2, 1, "tab"]]);
+    assert.deepStrictEqual(told(`> x\n    >\n</pre>\n~~~swimlane\nA = L\n~~~`), [[2, 5, "spaces"]]);
+    assert.match(findSwimlaneBlocks("> x\n    >\n</pre>\n~~~swimlane\nA = L\n~~~", { locale: "ja" })[0].problem.message, /4 文字以上の空白/);
+  });
+
   const FENCE = "~~~swimlane\nA = L\n~~~";
   /** The blocks as [line, drawn or told with which message] */
-  const read = (text) => findSwimlaneBlocks(text).map((b) => [b.startLine, b.problem?.message.replace(/^This swimlane block is text.*/, "text").replace(/^A tab in the indentation.*/, "tab") ?? "drawn"]);
+  const read = (text) => findSwimlaneBlocks(text).map((b) => [b.startLine, b.problem?.message.replace(/^This swimlane block is text.*/, "text").replace(/^A tab in the indentation.*/, "tab").replace(/^A mark of Markdown stands behind 4 spaces.*/, "spaces") ?? "drawn"]);
 
   it("ends a paragraph at a setext underline of any length, which makes it a heading, so the HTML after it holds the fence (DD-107)", () => {
     for (const underline of ["-", "--", "=", "===", "   ===", "== ", "=\t"]) assert.deepStrictEqual(read(`word\n${underline}\n</pre>\n${FENCE}`), [[4, "text"]], underline);
@@ -105,7 +128,7 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
     const block = "> ~~~swimlane\n> A = L\n> ~~~";
     for (const [open, mark] of [["<script>", "\t>"], ["<!--", "    >"], ["<pre>", "\t> x"]]) {
       const [found] = findSwimlaneBlocks(`> ${open}\n${mark}\n${block}`);
-      assert.match(found.problem.message, /A tab in the indentation/, open);
+      assert.match(found.problem.message, mark.includes("\t") ? /A tab in the indentation/ : /4 spaces or more/, open);
     }
     // The HTML ended before the block, for them too
     assert.ok(!findSwimlaneBlocks(`> <!--\n\t>\n> -->\n${block}`)[0].problem);
@@ -168,7 +191,7 @@ describe("findSwimlaneBlocks in quotes and list items (DD-107)", () => {
   });
 
   it("tells a block after a quote's paragraph and a mark behind a tab, where the readers differ on what holds the fence (DD-107)", () => {
-    for (const start of ["> x\n\t>", "> x\n    >", "> x\n\t> ---", ">>word\n\t*", "> > x\n\t1. y"]) assert.deepStrictEqual(read(`${start}\n</pre>\n${FENCE}`), [[4, "tab"]], start);
+    for (const start of ["> x\n\t>", "> x\n    >", "> x\n\t> ---", ">>word\n\t*", "> > x\n\t1. y"]) assert.deepStrictEqual(read(`${start}\n</pre>\n${FENCE}`), [[4, start.includes("\t") ? "tab" : "spaces"]], start);
     // Up to the blank line that ends the HTML of the one reader; and only where they differ
     assert.deepStrictEqual(read(`> x\n\t>\n</pre>\n\n${FENCE}`), [[5, "drawn"]]);
     for (const start of ["> x\n\t>", "> x\n\t>\ntext\n</pre>", "> x\n\t> y\n</pre>", "> x\n\t*\n</pre>"]) assert.deepStrictEqual(read(`${start}\n${FENCE}`), [[start.split("\n").length + 1, "drawn"]], start);
@@ -752,5 +775,18 @@ describe("YAML front matter at the top of a document (DD-107)", () => {
     }
     const synced = syncMarkdownImages(texts[4]).markdown;
     assert.strictEqual(syncMarkdownImages(synced).markdown, synced);
+  });
+});
+
+describe("the time of reading a Markdown document", () => {
+  it("grows with its length, however deep a line's list marks go and however many lines go on in them", () => {
+    const marks = "- ".repeat(40000);
+    // A reading that takes the square of the number of marks needs ten seconds and more for each of these
+    const documents = [`${marks}x`, `${marks}x\n${"\n".repeat(40000)}`, `${marks}x\n${"y\n".repeat(40000)}`, `${marks}x\n\n${" ".repeat(80000)}y`, `${marks}\`\`\`swimlane\n${"\n".repeat(40000)}`];
+    for (const document of documents) {
+      const from = performance.now();
+      findSwimlaneBlocks(document);
+      assert.ok(performance.now() - from < 2000, `${JSON.stringify(document.slice(-20))}: ${Math.round(performance.now() - from)} ms`);
+    }
   });
 });

@@ -50,18 +50,18 @@ Mermaid draws swimlanes too: [the same flow in both, and what each has](docs/COM
 
 ```sh
 # writes flow.svg next to it
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz flow.swim
 ```
 
 This runs a [release](https://github.com/uminekokenimu/suiren/releases), already built.
-`npx github:uminekokenimu/suiren#v0.3.1 flow.swim` runs the same version from its source,
-a larger download that is built on your machine first; without `#v0.3.1` it is the latest
+`npx github:uminekokenimu/suiren#v0.3.2 flow.swim` runs the same version from its source,
+a larger download that is built on your machine first; without `#v0.3.2` it is the latest
 `main`.
 
 **The command `suiren`**, installed once from the same file:
 
 ```sh
-npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz
+npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz
 suiren flow.swim --watch    # again whenever the file changes
 suiren check flow.swim      # likely mistakes that still draw
 suiren diff old.swim flow.swim > changes.svg  # what changed, as one picture
@@ -143,7 +143,7 @@ Every sample, with its source, is in the [gallery](examples/README.md).
 
 ```
 npm install
-npm test                # builds, then runs the fast tests (about 30 s on four cores)
+npm test                # builds, then runs the fast tests (about 45 s on four cores)
 npm run examples        # regenerates the sample SVGs and the diagrams in the documents
 ```
 

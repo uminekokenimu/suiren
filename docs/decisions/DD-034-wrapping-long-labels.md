@@ -10,3 +10,6 @@
 - A word-segmentation library for Japanese → Against the zero-dependency rule; character breaks with kinsoku read well enough in labels
 
 **Rationale**: English labels made boxes and lanes extremely wide (procure-to-pay was 2258 px); with wrapping it is 1920 px, and diagrams no longer grow sideways with every long name.
+
+**Note, 2026-12-27**: in the box of a step across lanes, which does not grow with its name, a word stays
+whole up to one line and not two ([DD-155](DD-155-a-long-word-in-the-box-of-a-step-across-lanes.md)).

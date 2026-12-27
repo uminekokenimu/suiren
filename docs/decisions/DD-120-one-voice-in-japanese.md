@@ -74,3 +74,5 @@ source of every table is searched for the banned terms. English is unchanged byt
 byte.
 
 Proofread as a whole (about 400 texts, called with their parameters filled in), 20 texts corrected: wording that said something else than the English (a step "named like" a lane, brackets "in" a name, a block "of" N lines for one "on line" N), stiff forms (属せる, 入れるグループ), source to type left bare (legend arrows, the words of the first line, the kinds of a rules file), and two names joined with と.
+
+**Note, 2026-12-27**: the scenarios and the policy rules, and with them their terms in the glossary and their texts, were removed ([DD-135](DD-135-rules-and-scenarios-leave.md)).

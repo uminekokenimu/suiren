@@ -1,33 +1,35 @@
 /**
- * The second search of a route (DD-095): an arrow whose route crosses a
- * routed arrow twice, or runs close against one in the opposite direction,
+ * The second search of a route (DD-095): a link whose route crosses a
+ * routed link twice, or runs close against one in the opposite direction,
  * has the stretches of its route where it does so searched once more, at a
- * higher price for crossing exactly those arrows and for running beside
- * them, before the route is recorded. Only the arrows concerned are
+ * higher price for crossing exactly those links and for running beside
+ * them, before the route is recorded. Only the links concerned are
  * searched again, and nothing that is recorded has to be undone.
  *
  * Used by router.ts; uses the grid (routegrid.ts) and the search
  * (routesearch.ts).
  */
 
-import type { Point, PositionedNode } from "./types.js";
-import { DX, DY } from "./routegrid.js";
-import type { RouterInput, Dir, Grid, Occupancy, Anchor } from "./routegrid.js";
-import { searchRoute, sharable } from "./routesearch.js";
-import type { Foe, SearchResult, SearchBuffers, Window } from "./routesearch.js";
+import type { Request, RouteBox } from "./forms.js";
+import type { Point } from "./types.js";
+import { CLOSE_RUN_GAP, CLOSE_RUN_LENGTH } from "./spacing.js";
+import { DX, DY, dirBetween } from "./routegrid.js";
+import type { Dir, Grid, Occupancy, Anchor } from "./routegrid.js";
+import { barsOf, searchRoute, sharable, windowAround } from "./routesearch.js";
+import type { SearchResult, SearchBuffers } from "./routesearch.js";
 
 /** What the second search of a route needs of the routing (router.ts keeps it). */
-export interface Mending {
-  readonly input: RouterInput;
-  readonly nodeMap: ReadonlyMap<string, PositionedNode>;
-  /** Position of each node in `input.nodes`: its number as an owner on the grid */
-  readonly nodeIndex: ReadonlyMap<string, number>;
+interface Mending {
+  readonly request: Request;
+  readonly boxOf: ReadonlyMap<string, RouteBox>;
+  /** Place of each box in `request.boxes`: its number as an owner on the grid */
+  readonly numberOf: ReadonlyMap<string, number>;
   readonly grid: Grid;
   readonly occ: Occupancy;
-  /** The line of each arrow, by its index, once it is routed */
+  /** The line of each link, by its index, once it is routed */
   readonly routes: readonly (Point[] | undefined)[];
   readonly buffers: SearchBuffers;
-  /** The arrows of each merge group (`group|` and its key) and fan-out bundle (`bundle|`), in order */
+  /** The links of each merge group (`group|` and its key) and fan-out bundle (`bundle|`), in order */
   readonly members: ReadonlyMap<string, readonly number[]>;
   /** Steps of the search taken by first searches and by second searches */
   readonly steps: { first: number; again: number };
@@ -39,7 +41,7 @@ export interface Mending {
  * @param points - A polyline
  * @returns The polyline without repeated points and points in line
  */
-export function simplify(points: readonly Point[]): Point[] {
+function simplify(points: readonly Point[]): Point[] {
   const result: Point[] = [];
   for (const p of points) {
     const n = result.length;
@@ -73,12 +75,6 @@ export function drawnRoute(grid: Grid, result: SearchResult): Point[] {
     result.target.port.point,
   ]);
 }
-
-/** Lines closer than this run close beside each other (as tools/readability.mjs counts them) */
-export const CLOSE_RUN_GAP = 16;
-
-/** Lines that run close for this long in opposite directions run against each other */
-export const CLOSE_RUN_LENGTH = 40;
 
 /** A climb against the flow from this many pixels up (as tools/readability.mjs counts `climbs`) */
 const CLIMB = 12;
@@ -135,7 +131,7 @@ function stepsAside(line: readonly Point[]): number {
 }
 
 /**
- * Where a found route may wrong routed arrows, as the grid tells quickly
+ * Where a found route may wrong routed links, as the grid tells quickly
  * (DD-095): the owners whose lines it passes over twice, or beside whose
  * lines it runs close for CLOSE_RUN_LENGTH or more, each with the stretch
  * of the route (first and last grid point) where it does so. Most routes
@@ -195,39 +191,39 @@ function suspects(r: Mending, points: readonly number[]): Map<number, [number, n
   return found;
 }
 
-/** At most this many arrows of one trunk are looked at for faults (DD-095) */
-const TRUNK_ARROWS = 16;
+/** At most this many links of one trunk are looked at for faults (DD-095) */
+const TRUNK_LINKS = 16;
 
 /**
- * The routed arrows that an owner on the grid stands for: the arrow
- * itself, or (at most TRUNK_ARROWS of) the arrows of the merge group or
+ * The routed links that an owner on the grid stands for: the link
+ * itself, or (at most TRUNK_LINKS of) the links of the merge group or
  * fan-out bundle whose trunk it is (DD-061).
  *
  * @param r - The routing
  * @param owner - The owner
- * @returns Arrow indices
+ * @returns Link indices
  */
-function arrowsOf(r: Mending, owner: number): number[] {
+function linksOf(r: Mending, owner: number): number[] {
   const { occ, routes } = r;
-  if (owner < r.input.edges.length) return routes[owner] === undefined ? [] : [owner];
+  if (owner < r.request.links.length) return routes[owner] === undefined ? [] : [owner];
   const bundle = occ.bundle[owner];
   const members = (bundle !== null ? r.members.get(`bundle|${bundle}`) : r.members.get(`group|${occ.group[owner]}`)) ?? [];
-  const arrows: number[] = [];
+  const others: number[] = [];
   for (const k of members) {
     if (routes[k] === undefined) continue;
-    arrows.push(k);
-    if (arrows.length === TRUNK_ARROWS) break;
+    others.push(k);
+    if (others.length === TRUNK_LINKS) break;
   }
-  return arrows;
+  return others;
 }
 
-/** What a line does to some routed arrows and how it is drawn itself (DD-095). */
+/** What a line does to some routed links and how it is drawn itself (DD-095). */
 interface LineFaults {
-  /** Arrows it crosses twice or more, plus pieces of arrows it runs close against the other way */
+  /** Links it crosses twice or more, plus pieces of links it runs close against the other way */
   readonly pairs: number;
-  /** The arrows of `pairs` */
+  /** The links of `pairs` */
   readonly wronged: readonly number[];
-  /** Its crossings of arrows that have a step in common with it */
+  /** Its crossings of links that have a box in common with it */
   readonly kin: number;
   /** Whether it climbs against the flow, and how often it steps aside */
   readonly climbs: boolean;
@@ -235,26 +231,26 @@ interface LineFaults {
 }
 
 /**
- * What a line does to some routed arrows (DD-095): which of them it crosses
+ * What a line does to some routed links (DD-095): which of them it crosses
  * twice or more, and against which it runs close in the opposite direction
  * (closer than CLOSE_RUN_GAP for CLOSE_RUN_LENGTH or more), as
  * tools/readability.mjs counts `doubleCrossings` and `opposite`; its
- * crossings of those of them that have a step in common with it; its
+ * crossings of those of them that have a box in common with it; its
  * climbs, and its steps aside.
  *
  * @param r - The routing
- * @param index - The arrow the line belongs to
+ * @param index - The link the line belongs to
  * @param line - Its polyline
- * @param arrows - The routed arrows to look at
+ * @param links - The routed links to look at
  * @returns Its faults
  */
-function lineFaults(r: Mending, index: number, line: readonly Point[], arrows: readonly number[]): LineFaults {
-  const edge = r.input.edges[index];
+function lineFaults(r: Mending, index: number, line: readonly Point[], others: readonly number[]): LineFaults {
+  const link = r.request.links[index];
   let pairs = 0;
   let kin = 0;
   const wronged: number[] = [];
-  for (const k of arrows) {
-    // The arrows looked at are routed ones (see arrowsOf)
+  for (const k of others) {
+    // The links looked at are routed ones (see linksOf)
     const other = r.routes[k]!;
     let crossings = 0;
     let against = 0;
@@ -285,13 +281,13 @@ function lineFaults(r: Mending, index: number, line: readonly Point[], arrows: r
         if (Math.min(hi, Math.max(w1, w2)) - Math.max(lo, Math.min(w1, w2)) >= CLOSE_RUN_LENGTH) against++;
       }
     }
-    const o = r.input.edges[k];
-    if (o.from === edge.from || o.from === edge.to || o.to === edge.from || o.to === edge.to) kin += crossings;
+    const o = r.request.links[k];
+    if (o.from === link.from || o.from === link.to || o.to === link.from || o.to === link.to) kin += crossings;
     pairs += (crossings >= 2 ? 1 : 0) + against;
     if (crossings >= 2 || against > 0) wronged.push(k);
   }
-  const loop = edge.loop === true || edge.from === edge.to;
-  const climbs = !loop && line.some((p, k) => k > 0 && line[k - 1].y - p.y >= CLIMB);
+  const back = link.back === true || link.from === link.to;
+  const climbs = !back && line.some((p, k) => k > 0 && line[k - 1].y - p.y >= CLIMB);
   return { pairs, wronged, kin, climbs, asides: stepsAside(line) };
 }
 
@@ -299,18 +295,18 @@ function lineFaults(r: Mending, index: number, line: readonly Point[], arrows: r
 const HEAD = 16;
 
 /**
- * Crossings at arrowheads that a line has with all routed arrows (DD-095):
+ * Crossings at arrowheads that a line has with all routed links (DD-095):
  * of its last piece near its own head, and of the last pieces of the others
  * near theirs. Asked only of a mended route that is better in everything
  * else, and of the route it would replace.
  *
  * @param r - The routing
- * @param index - The arrow the line belongs to
+ * @param index - The link the line belongs to
  * @param line - Its polyline
  * @returns The count
  */
 function headCrossings(r: Mending, index: number, line: readonly Point[]): number {
-  const headed = (k: number): boolean => (r.input.edges[k].kind?.split("|")[1] ?? "end") !== "none";
+  const headed = (k: number): boolean => r.request.links[k].heads !== "none";
   /** Where a piece crosses another inside both, or null */
   const crossing = (a: Point, b: Point, c: Point, d: Point): Point | null => {
     if ((a.y === b.y) === (c.y === d.y)) return null;
@@ -339,16 +335,16 @@ function headCrossings(r: Mending, index: number, line: readonly Point[]): numbe
 }
 
 /**
- * Searches stretches of an arrow's route once more when the route wrongs
- * routed arrows (DD-095): crosses one of them twice, or runs close against
+ * Searches stretches of a link's route once more when the route wrongs
+ * routed links (DD-095): crosses one of them twice, or runs close against
  * one in the opposite direction. The grid tells first where the route may
  * do so ({@link suspects}); the lines tell whether it does
  * ({@link lineFaults}). The stretches over which it wrongs an owner on the
- * grid that stands for those arrows are mended shortest first, at most
+ * grid that stands for those links are mended shortest first, at most
  * AGAIN_TRIES of them, until one is ({@link mendStretch}).
  *
  * @param r - The routing
- * @param index - The arrow
+ * @param index - The link
  * @param first - The route of the first search
  * @param firstSteps - The steps the first search took
  * @returns The route to commit
@@ -357,12 +353,12 @@ export function searchAgain(r: Mending, index: number, first: SearchResult, firs
   const { occ, grid } = r;
   const stretches = suspects(r, first.points);
   if (stretches.size === 0) return first;
-  const arrowSet = new Set<number>();
-  for (const owner of stretches.keys()) for (const k of arrowsOf(r, owner)) if (k !== index) arrowSet.add(k);
+  const linkSet = new Set<number>();
+  for (const owner of stretches.keys()) for (const k of linksOf(r, owner)) if (k !== index) linkSet.add(k);
   const line = drawnRoute(grid, first);
-  const before = lineFaults(r, index, line, [...arrowSet].sort((x, y) => x - y));
+  const before = lineFaults(r, index, line, [...linkSet].sort((x, y) => x - y));
   if (before.wronged.length === 0) return first;
-  // The owners that stand for the wronged arrows: the arrows and their trunks
+  // The owners that stand for the wronged links: the links and their trunks
   const wronged = new Uint8Array(occ.group.length + 1);
   for (const k of before.wronged) {
     wronged[k + 1] = 1;
@@ -375,88 +371,70 @@ export function searchAgain(r: Mending, index: number, first: SearchResult, firs
     .filter(([owner]) => wronged[owner + 1])
     .map(([, stretch]) => stretch)
     .sort((x, y) => x[1] - x[0] - (y[1] - y[0]) || x[0] - y[0]);
+  const faulty: FaultyRoute = { first, firstSteps, line, linkSet, wronged };
   for (const stretch of order.slice(0, AGAIN_TRIES)) {
-    const mended = mendStretch(r, index, first, firstSteps, stretch, wronged, arrowSet, line);
+    const mended = mendStretch(r, index, faulty, stretch);
     if (mended !== null) return mended;
   }
   return first;
 }
 
+/** The route of a first search that wrongs routed links, with what mending it needs to know (DD-095). */
+interface FaultyRoute {
+  readonly first: SearchResult;
+  /** The steps the first search took */
+  readonly firstSteps: number;
+  /** The route's line */
+  readonly line: readonly Point[];
+  /** The links the route may wrong */
+  readonly linkSet: ReadonlySet<number>;
+  /** Per owner plus one: 1 for the owners to keep away from */
+  readonly wronged: Uint8Array;
+}
+
 /**
  * Searches one stretch of a route again (DD-095): the stretch, with
  * AGAIN_STRETCH grid points on either side, within AGAIN_MARGIN grid lines
- * of it, at a higher price for crossing the wronged arrows and for running
+ * of it, at a higher price for crossing the wronged links and for running
  * beside them (and beside the trunks they share), in at most AGAIN_STEPS
  * times the steps of the first search and within the share of all steps
  * that second searches have. The mended route is kept when it wrongs fewer
- * arrows and is no worse in anything else that is counted: no conflict,
- * no more crossings of arrows of its own steps, no climb where the first
+ * links and is no worse in anything else that is counted: no conflict,
+ * no more crossings of links of its own boxes, no climb where the first
  * had none, no more steps aside, no more crossings at arrowheads (against
- * all routed arrows). Both routes are otherwise judged against the same
- * arrows: those the first may wrong, and those the second may wrong.
+ * all routed links). Both routes are otherwise judged against the same
+ * links: those the first may wrong, and those the second may wrong.
  *
  * @param r - The routing
- * @param index - The arrow
- * @param first - The route of the first search
- * @param firstSteps - The steps the first search took
+ * @param index - The link
+ * @param faulty - The route of the first search, and what it wrongs
  * @param stretch - The first and the last grid point of the stretch, by their place in the route
- * @param wronged - Per owner plus one: 1 for the owners to keep away from
- * @param arrowSet - The arrows the first route may wrong
- * @param line - The first route's line
  * @returns The mended route when it is better, or null
  */
-function mendStretch(
-  r: Mending, index: number, first: SearchResult, firstSteps: number, stretch: readonly [number, number],
-  wronged: Uint8Array, arrowSet: Set<number>, line: readonly Point[]
-): SearchResult | null {
+function mendStretch(r: Mending, index: number, faulty: FaultyRoute, stretch: readonly [number, number]): SearchResult | null {
   const { occ, grid, buffers } = r;
+  const { first, firstSteps, line, linkSet, wronged } = faulty;
   const pts = first.points;
   const from = Math.max(0, stretch[0] - AGAIN_STRETCH);
   const to = Math.min(pts.length - 1, stretch[1] + AGAIN_STRETCH);
   const nx = grid.xs.length;
-  const between = (a: number, b: number): Dir => {
-    if (b % nx !== a % nx) return b % nx > a % nx ? 0 : 2;
-    return b > a ? 1 : 3;
-  };
   // The stretch starts going the way the route goes there, and ends going on as the route does
-  const arriving: Dir = from === 0 ? first.source.port.side : between(pts[from - 1], pts[from]);
-  const leaving: Dir = to === pts.length - 1 ? (((first.target.port.side + 2) % 4) as Dir) : between(pts[to], pts[to + 1]);
+  const arriving: Dir = from === 0 ? first.source.port.side : dirBetween(pts[from - 1], pts[from], nx);
+  const leaving: Dir = to === pts.length - 1 ? (((first.target.port.side + 2) % 4) as Dir) : dirBetween(pts[to], pts[to + 1], nx);
   const start: Anchor = { port: { ...first.source.port, side: arriving }, point: pts[from], stubLength: 0, cost: 0 };
   const end: Anchor = { port: { ...first.target.port, side: ((leaving + 2) % 4) as Dir }, point: pts[to], stubLength: 0, cost: 0 };
-  let i0 = nx;
-  let i1 = 0;
-  let j0 = grid.ys.length;
-  let j1 = 0;
-  for (let k = from; k <= to; k++) {
-    const i = pts[k] % nx;
-    const j = Math.floor(pts[k] / nx);
-    i0 = Math.min(i0, i);
-    i1 = Math.max(i1, i);
-    j0 = Math.min(j0, j);
-    j1 = Math.max(j1, j);
-  }
-  const area: Window = {
-    i0: Math.max(0, i0 - AGAIN_MARGIN),
-    i1: Math.min(nx - 1, i1 + AGAIN_MARGIN),
-    j0: Math.max(0, j0 - AGAIN_MARGIN),
-    j1: Math.min(grid.ys.length - 1, j1 + AGAIN_MARGIN),
-  };
-  const edge = r.input.edges[index];
-  const fromNode = r.nodeMap.get(edge.from)!;
-  const toNode = r.nodeMap.get(edge.to)!;
-  const ownBars = new Set([fromNode, toNode].filter((n) => n.type === "parallel" || n.parts).map((n) => r.nodeIndex.get(n.id)!));
-  const kin: Foe = (owner) => (occ.steps[owner] ?? []).some((id) => id === edge.from || id === edge.to);
   const allowed = Math.min(AGAIN_STEPS * firstSteps, Math.floor(AGAIN_SHARE * r.steps.first) + AGAIN_FREE - r.steps.again);
   if (allowed <= 0) return null;
+  const link = r.request.links[index];
   buffers.wronged = wronged;
   const s0 = buffers.steps;
   buffers.stopAt = buffers.steps + allowed;
   let local: SearchResult | null;
   try {
-    local = searchRoute(
-      [start], [end], grid, occ, occ.group[index], occ.bundle[index], edge.loop ?? false, buffers, area, ownBars, null, null,
-      [r.nodeIndex.get(fromNode.id)!, r.nodeIndex.get(toNode.id)!], kin
-    );
+    local = searchRoute([start], [end], {
+      grid, occ, buffers, index, back: link.back ?? false, ownBars: barsOf(link, r.boxOf, r.numberOf),
+      area: windowAround(pts.slice(from, to + 1), grid, AGAIN_MARGIN), startTree: null, joinTree: null,
+    });
   } finally {
     buffers.wronged = null;
     buffers.stopAt = Infinity;
@@ -469,12 +447,12 @@ function mendStretch(
   // A route that runs over itself is no route
   if (new Set(points).size !== points.length) return null;
   const second: SearchResult = { source: first.source, target: first.target, points, cost: first.cost };
-  // Both routes judged against the same arrows: those the first wronged, and those the second may wrong
-  const all = new Set(arrowSet);
-  for (const owner of suspects(r, points).keys()) for (const k of arrowsOf(r, owner)) if (k !== index) all.add(k);
-  const arrows = [...all].sort((x, y) => x - y);
-  const was = lineFaults(r, index, line, arrows);
-  const after = lineFaults(r, index, drawnRoute(grid, second), arrows);
+  // Both routes judged against the same links: those the first wronged, and those the second may wrong
+  const all = new Set(linkSet);
+  for (const owner of suspects(r, points).keys()) for (const k of linksOf(r, owner)) if (k !== index) all.add(k);
+  const others = [...all].sort((x, y) => x - y);
+  const was = lineFaults(r, index, line, others);
+  const after = lineFaults(r, index, drawnRoute(grid, second), others);
   const better = after.pairs < was.pairs && after.kin <= was.kin && (was.climbs || !after.climbs) && after.asides <= was.asides;
   return better && headCrossings(r, index, drawnRoute(grid, second)) <= headCrossings(r, index, line) ? second : null;
 }
@@ -484,14 +462,14 @@ function mendStretch(
  * Takes the steps aside out of a route where the track it leaves is free
  * (DD-097): a piece across, a piece along, and a piece back onto the same
  * line, which goes on the same way, become one piece along that line when
- * no other arrow runs there. The route then crosses there what it stepped
- * aside from (most often a line right where it leaves its step, which the
+ * no other link runs there. The route then crosses there what it stepped
+ * aside from (most often a line right where it leaves its box, which the
  * search prices high). Kept when it has fewer steps aside (less than ASIDE
- * across, as tools/readability.mjs counts them), wrongs no more arrows, and
- * crosses no more arrows of its own steps and no more at arrowheads.
+ * across, as tools/readability.mjs counts them), wrongs no more links, and
+ * crosses no more links of its own boxes and no more at arrowheads.
  *
  * @param r - The routing
- * @param index - The arrow
+ * @param index - The link
  * @param route - Its route
  * @returns The route without the steps aside that could go
  */
@@ -501,14 +479,13 @@ export function straightenAsides(r: Mending, index: number, route: SearchResult)
   const group = occ.group[index];
   const bundle = occ.bundle[index];
   const foe = (owner: number): boolean => owner >= 0 && owner !== index && !sharable(occ, owner, group, bundle);
-  const dirOf = (a: number, b: number): Dir => (b % nx !== a % nx ? (b % nx > a % nx ? 0 : 2) : b > a ? 1 : 3);
   let current = route;
   for (let round = 0; round < 4; round++) {
     const pts = current.points;
     // The straight runs: first point, last point, direction
     const runs: [number, number, Dir][] = [];
     for (let k = 0; k + 1 < pts.length; k++) {
-      const d = dirOf(pts[k], pts[k + 1]);
+      const d = dirBetween(pts[k], pts[k + 1], nx);
       const last = runs[runs.length - 1];
       if (last && last[2] === d) last[1] = k + 1;
       else runs.push([k, k + 1, d]);
@@ -544,11 +521,11 @@ export function straightenAsides(r: Mending, index: number, route: SearchResult)
     // No worse in anything else that is counted
     const was = drawnRoute(grid, current);
     const now = drawnRoute(grid, changed);
-    const arrowSet = new Set<number>();
-    for (const list of [current.points, changed.points]) for (const owner of suspects(r, list).keys()) for (const k of arrowsOf(r, owner)) if (k !== index) arrowSet.add(k);
-    const arrows = [...arrowSet].sort((x, y) => x - y);
-    const before = lineFaults(r, index, was, arrows);
-    const after = lineFaults(r, index, now, arrows);
+    const linkSet = new Set<number>();
+    for (const list of [current.points, changed.points]) for (const owner of suspects(r, list).keys()) for (const k of linksOf(r, owner)) if (k !== index) linkSet.add(k);
+    const others = [...linkSet].sort((x, y) => x - y);
+    const before = lineFaults(r, index, was, others);
+    const after = lineFaults(r, index, now, others);
     const kin = (line: readonly Point[]): number => lineFaults(r, index, line, kinOf(r, index)).kin;
     if (after.asides >= before.asides || after.pairs > before.pairs || kin(now) > kin(was) || headCrossings(r, index, now) > headCrossings(r, index, was)) break;
     current = changed;
@@ -557,17 +534,17 @@ export function straightenAsides(r: Mending, index: number, route: SearchResult)
 }
 
 /**
- * The routed arrows that have a step in common with an arrow.
+ * The routed links that have a box in common with a link.
  *
  * @param r - The routing
- * @param index - The arrow
- * @returns Arrow indices
+ * @param index - The link
+ * @returns Link indices
  */
 function kinOf(r: Mending, index: number): number[] {
-  const edge = r.input.edges[index];
+  const link = r.request.links[index];
   const kin: number[] = [];
-  r.input.edges.forEach((o, k) => {
-    if (k !== index && r.routes[k] !== undefined && (o.from === edge.from || o.from === edge.to || o.to === edge.from || o.to === edge.to)) kin.push(k);
+  r.request.links.forEach((o, k) => {
+    if (k !== index && r.routes[k] !== undefined && (o.from === link.from || o.from === link.to || o.to === link.from || o.to === link.to)) kin.push(k);
   });
   return kin;
 }

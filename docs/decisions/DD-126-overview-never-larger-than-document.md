@@ -71,7 +71,7 @@ assembly 33 and 37 ms (29 and 31).
   lanes or a pass needs more room: procure-to-pay and moving-in, horizontal
 - A promise on width and height each → an overview may well be wider and lower
 
-**Implementation**: `planLayout` in `layout.ts` is the part of a layout before the
-routing, `plannedSize` its size, and `layoutOverview` chooses. Tests: `test/modes.test.js`
+**Implementation**: `place` in `placement.ts` is the part of a layout before the routing
+(DD-140), `leastArea` in `finishing.ts` its size, and `smallerOfTwo` in `integrating.ts` chooses. Tests: `test/modes.test.js`
 (samples, options, titles, the work), and in the heavy tier every sample, random diagrams,
 and the machine.

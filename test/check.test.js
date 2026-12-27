@@ -537,7 +537,7 @@ describe("phases (DD-075)", () => {
       { severity: "warning", kind: "similar-phases", message: "Phases 'Day 1' and 'Day １' differ only in character width, spaces, or case, so they are 2 separate phases", line: 4, column: 1, nodes: [] },
     ]);
     const [unseen] = checkDiagram("A = One\nphase 起案\nA: (S) --> A: Do\nphase 起\u200B案\nA: Do --> A: ((E))");
-    assert.match(unseen.message, /^Phases '起案' and '起\u200B案' differ only in characters that look the same/);
+    assert.match(unseen.message, /^Phases '起案' and '起<U\+200B>案' differ only in characters that look the same/);
     // Names that only resemble each other are two phases on purpose
     assert.deepStrictEqual(checkDiagram("A = One\nphase Day 1\nA: (S) --> A: Do\nphase Day 2\nA: Do --> A: ((E))"), []);
   });
@@ -1108,5 +1108,129 @@ describe("an arrow behind a '#' (DD-084)", () => {
       }
     }
     assert.ok(read > 50, `${read} diagrams`);
+  });
+});
+
+describe("the check takes the statements as written (DD-139)", () => {
+  const branches = (source) => checkDiagram(source).filter((f) => f.kind === "unlabeled-branch").map((f) => `${f.nodes.join(" > ")} ${f.line}:${f.column}`);
+
+  it("finds an arrow wherever a statement writes it: before, in, and behind a list, with and without spaces", () => {
+    const source = [
+      "A = L",
+      "B = M",
+      "A: <Q?> --> {",
+      "              B: <M?>-->B: Y",
+      "  B: <V?>",
+      "} --> B: <R?> ==> B: X --> A: <T?> -->",
+      "  A: Z",
+      "A: Q? --> A: Z",
+      "B: M? --> A: Z",
+      "B: V? --> A: Z",
+      "B: R? --> A: Z",
+      "A: T? --> B: X",
+    ].join("\n");
+    // An arrow into a list is found where the first member begins further right; one behind a list from no member
+    assert.deepStrictEqual(branches(source), [
+      "A:Q? > B:M? 3:9",
+      "A:Q? > B:V? 3:1",
+      "B:M? > B:Y 4:22",
+      "B:V? > B:R? 5:3",
+      "B:R? > B:X 6:15",
+      "A:T? > A:Z 6:36",
+      "A:Q? > A:Z 8:7",
+      "B:M? > A:Z 9:7",
+      "B:V? > A:Z 10:7",
+      "B:R? > A:Z 11:7",
+      "A:T? > B:X 12:7",
+    ]);
+  });
+
+  it("takes no arrow from the text of a note", () => {
+    const source = ["A = L", "A: <Q?> --no--> A: X", "note A: Q? = see --> below", `${" ".repeat(40)}A: Y --> A: X`, "A: Q? --> A: Y"].join("\n");
+    assert.deepStrictEqual(branches(source), ["A:Q? > A:Y 5:7"]);
+  });
+
+  it("moves a label between pipes into the last arrow of the line above, and into the one behind a list", () => {
+    for (const [source, fixed] of [
+      ["A = L\nA: X --> A: Y ==>\n  |yes| Z", "A = L\nA: X --> A: Y ==yes==>\n  Z"],
+      ["A = L\nA: X --> {\n  Y\n} --> A: |yes| Z", "A = L\nA: X --> {\n  Y\n} --yes--> A: Z"],
+    ]) {
+      const [finding] = checkDiagram(source).filter((f) => f.kind === "looks-like-label");
+      assert.deepStrictEqual(checkFixes(source, finding).map(({ edits }) => applyEdits(source, edits)), [fixed]);
+    }
+  });
+
+  it("takes a line with only spaces and control characters before its \"#\" for a comment from its start", () => {
+    assert.deepStrictEqual(checkDiagram("A = L\nA: (X) --> A: ((Y))\n \u0000# A: X --> A: Z"), []);
+  });
+});
+
+describe("what is invisible in a name is shown (DD-152)", () => {
+  const SOURCE = "A = Sa\u200Bles\nB = Empty\u00AD\nA: (Start) --> A: Review --> A: ((Done))\nA: (Start) --> A: Review\u200B";
+  it("writes a character that shows nothing as its code wherever a message quotes a name, in both languages", () => {
+    const said = (locale) => checkDiagram(SOURCE, { locale }).map((f) => f.message);
+    assert.deepStrictEqual(said("en"), [
+      "Lane B (Empty<U+00AD>) has no steps",
+      "'Review' and 'Review<U+200B>' in lane A differ only in characters that look the same (an invisible character, another dash, or a letter of another script), so they are 2 separate steps",
+      "'Review<U+200B>' in lane A (Sa<U+200B>les) leads nowhere; mark an end as ((Name))",
+    ]);
+    assert.deepStrictEqual(said("ja"), [
+      "レーン B（「Empty<U+00AD>」）にステップがありません",
+      "レーン A の「Review」と「Review<U+200B>」は、見た目が同じ文字（見えない文字、別のダッシュ、別の文字体系の文字）だけが違うため、別々の 2 個のステップになっています",
+      "レーン A（「Sa<U+200B>les」）の「Review<U+200B>」から、どこへも矢印が出ていません。終了なら「((名前))」と書いてください",
+    ]);
+  });
+
+  it("quotes a name as written where the character is part of what is seen", () => {
+    const name = "\u26A0\uFE0F Alert";
+    assert.deepStrictEqual(checkDiagram(`A = L\nA: (Start) --> A: ${name}`).map((f) => f.message), [`'${name}' in lane A (L) leads nowhere; mark an end as ((Name))`]);
+  });
+
+  it("shows it in the titles of the fixes too, whose edits write the name itself", () => {
+    const finding = checkDiagram(SOURCE).find((f) => f.kind === "similar-names");
+    const fixes = checkFixes(SOURCE, finding);
+    assert.deepStrictEqual(fixes.map((f) => f.title), ["Write 'Review' everywhere (as on line 3)", "Write 'Review<U+200B>' everywhere (as on line 4)"]);
+    assert.deepStrictEqual(fixes.map((f) => f.edits.map((e) => e.text)), [["Review"], ["Review\u200B"]]);
+    assert.deepStrictEqual(checkFixes(SOURCE, finding, { locale: "ja" }).map((f) => f.title), ["すべて「Review」と書く（3 行目のとおり）", "すべて「Review<U+200B>」と書く（4 行目のとおり）"]);
+  });
+});
+
+describe("a name with a blank and the same name without (DD-047)", () => {
+  const between = (a, b) => `A = L\nA: (Start) --> A: ${a} --> A: ((Done))\nA: (Start) --> A: ${b} --> A: ((Done))`;
+  const about = (a, b) => checkDiagram(between(a, b)).map((f) => `${f.severity} ${f.kind}`);
+
+  it("warns about the pair as about any other difference of blanks, once, in both languages", () => {
+    for (const [a, b] of [["部品 揃い", "部品揃い"], ["部品　揃い", "部品揃い"], ["Check order", "Checkorder"], ["check Order", "ＣheckOrder"], ["第 2 工程", "第2工程"]]) {
+      assert.deepStrictEqual(about(a, b), ["warning similar-names"], `${a} / ${b}`);
+    }
+    const [en] = checkDiagram(between("Check order", "Checkorder"));
+    assert.strictEqual(en.message, "'Check order' and 'Checkorder' in lane A differ only in character width, spaces, or case, so they are 2 separate steps");
+    const [ja] = checkDiagram(between("部品 揃い", "部品揃い"), { locale: "ja" });
+    assert.strictEqual(ja.message, "レーン A の「部品 揃い」と「部品揃い」は、文字の幅・空白・大文字小文字だけが違うため、別々の 2 個のステップになっています");
+  });
+
+  it("tells a blank and a look-alike letter together as characters that look the same", () => {
+    const [finding] = checkDiagram(between("Check order", "Checkоrder")); // a Cyrillic letter
+    assert.match(finding.message, /differ only in characters that look the same/);
+  });
+
+  it("lets a blank between two numbers stand: without it they are another number", () => {
+    assert.deepStrictEqual(about("Lot 1 2", "Lot 12"), []);
+    // The kind of blank does not matter there either
+    assert.deepStrictEqual(about("Lot 1 2", "Lot 1　2"), ["warning similar-names"]);
+  });
+
+  it("offers each spelling, and the finding is gone after it", () => {
+    for (const [a, b] of [["部品 揃い", "部品揃い"], ["Check order", "Checkorder"]]) {
+      const source = between(a, b);
+      const [finding] = checkDiagram(source);
+      const fixes = checkFixes(source, finding);
+      assert.deepStrictEqual(fixes.map((f) => applyEdits(source, f.edits)), [between(a, a), between(b, b)]);
+      for (const fix of fixes) assert.deepStrictEqual(checkDiagram(applyEdits(source, fix.edits)), []);
+    }
+  });
+
+  it("is no matter of phases and of answers, whose names keep their blanks", () => {
+    assert.deepStrictEqual(checkDiagram("A = L\nphase Day one\nA: (Start) --> A: Do\nphase Dayone\nA: Do --> A: ((Done))").map((f) => f.kind), []);
   });
 });

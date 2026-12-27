@@ -7,7 +7,8 @@
 
 import { withLaneOrder } from "./laneorder.js";
 import { layout } from "./layout.js";
-import type { LayoutOptions } from "./layout.js";
+import type { LayoutOptions } from "./forms.js";
+import { coveredLanes } from "./helpers.js";
 import { crossingCount } from "./linemarks.js";
 import { checkLayoutOptions, stated } from "./options.js";
 import type { ParseResult } from "./types.js";
@@ -33,7 +34,7 @@ export interface LaneSwap {
 /** Boundaries of lanes between the ends of every arrow, summed; a step across lanes counts from its nearest lane. */
 function lanesPassed({ lanes, nodes, edges }: ParseResult): number {
   const position = new Map(lanes.map((lane, i) => [lane.alias, i]));
-  const covered = new Map(nodes.map((n) => [n.id, (n.lanes ?? [n.lane]).map((alias) => position.get(alias)!)]));
+  const covered = new Map(nodes.map((n) => [n.id, coveredLanes(n).map((alias) => position.get(alias)!)]));
   return edges.reduce((sum, { from, to }) => sum + Math.min(...covered.get(from)!.flatMap((a) => covered.get(to)!.map((b) => Math.abs(a - b)))), 0);
 }
 

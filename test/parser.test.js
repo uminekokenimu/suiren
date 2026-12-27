@@ -642,6 +642,22 @@ describe("line kinds and legend (DD-048)", () => {
     assert.throws(() => parse("A = L\nlegend --x--> = y"), (e) => /Invalid legend arrow/.test(e.message) && e.line === 2);
     assert.throws(() => parse("A = L\nlegend => = y"), /Invalid legend arrow/);
   });
+
+  it("tells a legend line without its meaning, and reads every other line as before", () => {
+    // An arrow and "=" with nothing after them that shows
+    for (const line of ["legend --> =", "legend ==> =", "legend ==>=", "legend <==> = \u200b", "legend ..> ＝ \u200b\u2060 "]) {
+      assert.throws(() => parse(`A = L\n${line}\nA: a`), (e) => /Expected the meaning of the arrow after '='/.test(e.message) && e.line === 2 && e.column === 1, line);
+    }
+    // A meaning may begin with "=", and may be "="
+    assert.deepStrictEqual(parse("A = L\nA: a\nlegend -->==\nlegend ==> = =>").legend, [
+      { line: "solid", heads: "end", text: "=" },
+      { line: "thick", heads: "end", text: "=>" },
+    ]);
+    // No arrow before the "=": the arrow is what is wrong
+    assert.throws(() => parse("A = L\nlegend =>=="), /Invalid legend arrow '=>'/);
+    // A lane may be called legend
+    assert.deepStrictEqual(parse("legend = Legal\nlegend: a").lanes, [{ alias: "legend", displayName: "Legal" }]);
+  });
 });
 
 describe("locate (DD-053)", () => {
@@ -1049,12 +1065,18 @@ describe("groups of lanes (DD-076)", () => {
   });
 
   it("says how a group line is written when it is written another way", () => {
-    for (const line of ["group S W = X", "group S, = X", "group Our company = S, W", "  group S; W = X", "group S, W =", "group S, W =   # no name"]) {
+    for (const line of ["group S W = X", "group S, = X", "group Our company = S, W", "  group S; W = X"]) {
       assert.throws(
         () => parse(`${LANES}${line}`),
         (e) => e.type === "ParseError" && e.line === 5 && e.column === line.indexOf("group") + 1 && /Expected the aliases of lanes, separated by commas, after 'group' \(group A, B = Name\)/.test(e.message),
         line
       );
+    }
+  });
+
+  it("says that the name of a group is missing", () => {
+    for (const line of ["group S, W =", "group S, W =   # no name"]) {
+      assert.throws(() => parse(`${LANES}${line}`), /Expected the name of the group after '=' \(group A, B = Name\)/, line);
     }
   });
 

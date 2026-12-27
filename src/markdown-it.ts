@@ -8,9 +8,9 @@
  * described here by the few members it needs.
  */
 
-import { freeName, frontMatterLines, swimlaneHtml } from "./markdown.js";
-import type { MarkdownPluginOptions } from "./markdown.js";
-import { escapeXml, sourceLines } from "./utils.js";
+import { NAME_PATTERN, drawFree, frontMatterLines, swimlaneHtml } from "./markdown.js";
+import type { MarkdownPluginOptions, PageIds } from "./markdown.js";
+import { escapeXml, sourceLines } from "./helpers.js";
 import { checkPageOptions, stated } from "./options.js";
 
 /** The parts of a markdown-it token the plugin reads. */
@@ -47,7 +47,7 @@ export interface MarkdownItLike {
  * in a scroll box whose lane names stay in view, as `renderMarkdown` does;
  * other code blocks are left to markdown-it. A block with an error shows
  * the error and its source. Unnamed blocks are numbered per rendered
- * document (`diagram-1`, ...) for their IDs, and a block whose name an
+ * document (`diagram-1`, ...) for their IDs, and a block whose name or ids an
  * earlier one has gets `NAME-2`, ... in them; pass `idPrefix` when several
  * documents share one page.
  *
@@ -84,8 +84,8 @@ export function markdownItSuiren(
   });
   /** Unnamed blocks so far, per rendered document (its env object) */
   const unnamed = new WeakMap<object, number>();
-  /** The names that the ids of earlier blocks have, per rendered document */
-  const taken = new WeakMap<object, Set<string>>();
+  /** What the ids of earlier blocks have taken, per rendered document */
+  const taken = new WeakMap<object, PageIds>();
   md.renderer.rules.fence = (tokens, index, mdOptions, env, self) => {
     const token = tokens[index];
     const words = token.info.trim().split(/\s+/);
@@ -98,7 +98,7 @@ export function markdownItSuiren(
     const given = stated(typeof options === "function" ? options() : options);
     if (typeof options === "function") checkPageOptions(given);
     const { onError, namePrefix = "diagram", ...renderOptions } = given;
-    let name = words[1] !== undefined && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(words[1]) ? words[1] : undefined;
+    let name = words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : undefined;
     // markdown-it passes one env object through a whole render call
     const key = typeof env === "object" && env !== null ? env : {};
     if (!name) {
@@ -106,16 +106,17 @@ export function markdownItSuiren(
       unnamed.set(key, n);
       name = `${namePrefix}-${n}`;
     }
-    const used = taken.get(key) ?? new Set<string>();
+    const used = taken.get(key) ?? { names: new Set<string>(), ids: new Set<string>() };
     taken.set(key, used);
     const content = token.content.replace(/\n$/, "");
-    const { html, error } = swimlaneHtml(content, {
+    const draw = (idName: string) => swimlaneHtml(content, {
       ...renderOptions,
       name,
       startLine: token.map ? token.map[0] + 1 : 1,
       // Line anchors take the block's classes (VS Code: "code-line"), so the preview's scroll sync finds them (DD-055)
       anchorClass: (token.attrs ?? []).filter(([k]) => k === "class").map(([, v]) => v).join(" "),
-    }, token.map ? sources.get(tokens)?.src : undefined, freeName(name, used));
+    }, token.map ? sources.get(tokens)?.src : undefined, idName);
+    const { html, error } = drawFree(name, used, draw, (drawn) => drawn.html);
     if (error) onError?.(error);
     return withAttributes(html, token.attrs ?? []);
   };

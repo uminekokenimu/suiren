@@ -33,25 +33,25 @@ export interface LineAnchor {
 }
 
 /** A step's extent along a scroll axis. */
-export interface Extent {
+interface Extent {
   readonly start: number;
   readonly end: number;
 }
 
 /** A point of a {@link LineMap}: a source line and a scroll position. */
-export interface LinePoint {
+interface LinePoint {
   readonly line: number;
   readonly position: number;
 }
 
 /** A piecewise linear map between source lines and scroll positions. */
-export interface LineMap {
+interface LineMap {
   /** Lines and positions, both never decreasing */
   readonly points: readonly LinePoint[];
 }
 
 /** A place where a step is written, by its name or by its id alone (DD-130) */
-export interface StepPlace {
+interface StepPlace {
   readonly id: string;
   readonly line: number;
   readonly column: number;

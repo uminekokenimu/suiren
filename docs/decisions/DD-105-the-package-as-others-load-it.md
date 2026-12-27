@@ -92,3 +92,5 @@ scenarios in a page that only calls `render()`.
 test looks at the tarball as a stranger's project sees it, so a file left out of
 `files`, an entry without its types, or a module that starts to act on import fails
 before a release.
+
+**Note, 2026-12-27**: the modules of the policies and the scenarios were removed ([DD-135](DD-135-rules-and-scenarios-leave.md)).

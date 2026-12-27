@@ -39,7 +39,7 @@ its commit at the bottom; it is `examples/browser-example.html`, which a local w
 server (`npx serve .`) also shows with the library built in the working tree (DD-122).
 
 ```sh
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz flow.swim
 ```
 
 This writes `flow.svg` next to the file. The address is the package file of a release: it
@@ -47,14 +47,14 @@ is already built, so nothing is built on your machine. The package is not on npm
 project, install the same file, and `npx suiren` runs it:
 
 ```sh
-npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.3.1/suiren-0.3.1.tgz
+npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.3.2/suiren-0.3.2.tgz
 ```
 
 `npm install --global` and the same address put the command `suiren` on your path.
 
 The second way takes the source from GitHub and builds it on your machine, a larger
-download: `npx github:uminekokenimu/suiren#v0.3.1 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.3.1`. Without the tag that is the
+download: `npx github:uminekokenimu/suiren#v0.3.2 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.3.2`. Without the tag that is the
 latest `main`, which may change any day.
 
 In this guide `suiren` stands for whichever you use:
@@ -107,6 +107,8 @@ index that `map` passes, so `sources.map(render)` draws every source; any other 
 that is not an object (a text, `true`, a list, a function) is refused. A name that suiren does not know is ignored,
 since one object often carries other settings too; inside `limits`, `colors`, and
 `darkColors` it is an error, so that a misspelt limit does not quietly lift a bound.
+In the functions for Markdown, anything but a text in the place of the text is refused the
+same way, with the name of the argument: `Argument 'markdown' must be a text`.
 
 ### Layout
 
@@ -165,7 +167,10 @@ monospace name to 0.6 em per character; for other unusual fonts set `textMetrics
 characters count an em, and marks that sit on another character take no room.
 
 Long names wrap into balanced lines without cutting words: Japanese between phrases and
-words, found from the kinds of characters; other languages between words. A diagram
+words, found from the kinds of characters; other languages between words. A step grows
+with a word that is wider than a line, and only a word of more than two lines, such as a
+long path, is broken; in the box of a step across lanes, which is as wide as its lanes
+make it, a word is broken only when it is wider than the box. A diagram
 whose text holds kana marks its texts as Japanese (`lang="ja"`), so that a browser draws
 Han characters in their Japanese forms; the default fonts name `'Noto Sans CJK JP'` for
 Android, ChromeOS, and Linux.
@@ -199,6 +204,12 @@ that tie the boxes of a [step across lanes](DSL.md#steps-across-lanes) over lane
 render(source, { colors: { decisionFill: "#cfe2ff" } });
 render(source, { theme: "auto", colors: { decisionFill: "#fff8c5" }, darkColors: { decisionFill: "#2e2715" } });
 ```
+
+Any CSS color does: a name, `#rgb`, a function of CSS, or a variable of the page. The dark
+colors go into a style sheet inside the SVG under `"auto"`, so a value there is refused
+when it holds a quote, a backslash, `;`, `{`, `}`, `<`, `>`, `/*`, an unclosed `(` or `[`, or a line
+break: it could add rules of its own or swallow those behind it. The check is the same
+under every theme, so a diagram that is drawn with `"dark"` is also drawn with `"auto"`.
 
 The SVG has `suiren-*` classes (`suiren-node`, `suiren-decision`, `suiren-edge`,
 `suiren-edge-label`, `suiren-lane`, …) for styling with CSS.
@@ -282,19 +293,30 @@ const svg = render(source, { limits: { lanes: 20, nodes: 200, edges: 400, work: 
   any work is done, with a `LayoutError` whose `details` name the limit, such as
   `{ limit: "nodes", value: 512, max: 200 }`. Its message is English whatever the
   `locale` ([Languages](#languages)).
-- **`work`** bounds the routing of the arrows, where the time of a layout goes. It is
+- **`work`** bounds the routing of the arrows. It is
   counted in steps of the router's search and not in seconds, so the same text is
-  drawn or refused on every machine; a million steps take about a second. A diagram of
-  thirty steps takes ten to twenty thousand, the 1000-part sample five million. A
-  diagram that needs more for its first drawing is refused (`{ limit: "work", max }`).
-  When the work runs out later, while a better drawing is looked for (more room for
-  the arrows, a narrower fit to `maxWidth`), the best one so far is returned.
+  drawn or refused on every machine; a million steps take about a second. Samples of
+  25 to 32 steps take from a thousand to twenty thousand, the 1000-part sample five
+  million. A diagram that needs more for its first drawing is refused
+  (`{ limit: "work", max }`). When the work runs out later, while a better drawing is
+  looked for (the arrows drawn once more, more room for them, a narrower fit to
+  `maxWidth`), the best one so far is returned. Placing the texts on the arrows is
+  not counted in `work`; only `edges` and the length of the text bound it, and it can
+  take several seconds for some hundred arrows with texts.
 
 Every limit is optional, and without `limits` nothing is refused. `renderScrollable()`,
 `renderMarkdown()`, and the plugins take the same option; in Markdown the limits hold
 for each diagram. The SVG can go into a page as it is: every name is escaped, and a
 link can only be a relative path, a fragment, or an address that begins with `http:`,
 `https:`, or `mailto:`.
+
+**Data made by hand** is checked too: `layout()`, `suggestLaneOrder()`, and
+`suggestLaneSwap()` take what `parse()` gives, `renderLayout()`, `scrollableHtml()`, and
+`lineAnchors()` what `layout()` gives, also after a round through JSON and with fields of
+your own. When you changed it and something is wrong (an arrow to a step that is not there,
+two steps with one id, a place that is no number, a link of another kind), a `RangeError`
+names the field and what it must be:
+`Argument 'content.edges[0].to' must be the id of a step of the content, got "S:Shp"`.
 
 ## Interaction
 
@@ -356,9 +378,10 @@ a function of the package behind it.
 ### Checking diagrams
 
 `suiren check file.swim` (or a Markdown file) looks for likely mistakes that still draw:
-one name written two ways (full-width and half-width, spaces, case, an invisible
-character, a look-alike letter; `サーバー` and `サーバ`; in each lane a step across lanes
-covers; a finding names a step across lanes with all its lanes, `in lane S+L`), lanes and phases without steps (a lane that a step across lanes covers has one), a name that holds what was meant as syntax (`受付 -> B: 出荷`, `（開始）`, and the
+one name written two ways (full-width and half-width, spaces, also one that is there in
+one name alone, as in `部品 揃い` and `部品揃い`, case, an invisible character, a look-alike letter; `サーバー` and `サーバ`; in each lane a step across lanes
+covers; a finding names a step across lanes with all its lanes, `in lane S+L`, and
+writes a character that shows nothing as its code, `'Review<U+200B>'`), lanes and phases without steps (a lane that a step across lanes covers has one), a name that holds what was meant as syntax (`受付 -> B: 出荷`, `（開始）`, and the
 shapes and arrows of Mermaid and PlantUML: `{Paid?}`, `[Start]`, `Check[x]`, `<--`, a
 bare `--`; a list written as JSON writes it, a member `B: Pick,` that ends in a comma or
 `;`, or `{ B: Pick, B: Pack }` on one line, with a fix that takes the comma off or
@@ -566,7 +589,11 @@ on with the paragraph above it, or a fence of backticks has a backtick in its wo
 block with a tab after a `>` that does not open its line (readers count its columns
 differently), or one right after a link reference definition and a line of HTML (some
 readers have it inside the HTML; a blank line before it helps), are errors with their places, in the command, the check, and the editor;
-they are never skipped. Two blocks of one name, which would write one image, are refused
+they are never skipped. So is a block where a tab, or 4 spaces or more before a mark such as `>`, leaves it unsure which
+lines or which text are the block's; the error names the line where that stands. The spaces are counted from the start of
+the line, so a block in a quote inside a list item whose text begins 4 columns in or more (after `10.`, or in a list inside
+a list) is not read: take the block out of the quote there. A tab elsewhere in a line of a block is
+the diagram's text, as in a `.swim` file. Two blocks of one name, which would write one image, are refused
 as well, also where the names differ only in case (`A` and `a`), in one document or in two whose images would be one file (two of one folder,
 or `x/a.md y/a.md --dir ../img`), also under `--watch`: the command names both places and
 what to do (a name of its own for one of them, or another folder), writes no document at
@@ -574,6 +601,8 @@ all, and exits with 1, as for any document that is not in order (also with `--ch
 Any error in a block of any document of the run writes nothing at all, no image and no
 document, and exits with 1 (DD-123): fix it and run again. `markdown` takes Markdown
 files (`.md`, `.markdown`); a `.swim` file is refused, with a word on how to draw it.
+The other way round, `suiren README.md` reads the file as one diagram; where it cannot, the
+error adds that `suiren markdown` draws the diagrams of a Markdown file.
 Unnamed blocks are named after the document's file name in Latin letters, digits, `_`
 and `-`, without a dash first; a name with none of them (`手順.md`) gives
 `diagram-1.svg`.
@@ -654,7 +683,8 @@ What you can rely on in the images and links:
 
 In a page, a diagram is a `<div class="suiren-diagram-block">` around a
 `<div class="suiren-scroll">`, with the ids `suiren-NAME-box` (the box) and `suiren-NAME`
-(the drawing), and a later block whose name is already used in the page has `NAME-2`,
+(the drawing), and a later block whose name is already used in the page, or whose ids an
+earlier diagram has on a part of its own (`a-title`, after a block `a`), has `NAME-2`,
 `NAME-3`, ... in its ids. An error is a
 `<p class="suiren-error">` with the source below it. `renderMarkdown` writes line feeds as
 line ends when it draws.
@@ -742,7 +772,7 @@ flow.swim:2:1: 警告：レーン B（「空」）にステップがありませ
 flow.swim: 警告 1 件、備考 0 件
 ```
 
-Names and code from the diagram stay as written. With `--json`, `message` and the fixes'
+Names and code from the diagram stay as written, but for a character that shows nothing, which is written as its code (`<U+200B>`). With `--json`, `message` and the fixes'
 `title` follow the locale too, being text for a person; `severity`, `kind`, and the keys
 do not, so a program reads the same report in either language. English is the default
 and its words do not change. The help, usage errors, the lines about files (`wrote`,

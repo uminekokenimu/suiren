@@ -1252,8 +1252,9 @@ export function exportName(path, format) {
 
 /**
  * The file to save for a diagram (DD-070). The SVG is what `suiren
- * file.swim` writes: the title is the file's name, and the theme "auto"
- * follows the reader's light or dark mode. A PNG has one look (light,
+ * file.swim --locale en` writes (`--locale ja` where VS Code is in Japanese):
+ * the title is the file's name, and the theme "auto" follows the reader's
+ * light or dark mode. A PNG has one look (light,
  * unless the theme is dark) and is drawn by the preview from the SVG given
  * here, at the pixel density asked for or the largest that a canvas takes.
  *

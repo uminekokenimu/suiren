@@ -241,6 +241,23 @@ describe("keyboard navigation along the flow (DD-045)", () => {
     assert.strictEqual(keyOf(focused.element), "n1");
   });
 
+  it("goes on to the next of three answers and back to the previous one", () => {
+    const step = (key) => element("g", { class: "suiren-node-group", "data-key": key, tabindex: "0" });
+    const nodes = ["n0", "n1", "n2", "n3"].map(step);
+    const answers = ["n1", "n2", "n3"].map((to) => element("g", { class: "suiren-edge-group", "data-from": "n0", "data-to": to, "data-path": `n0 ${to}` }));
+    const root = element("div", {}, [element("svg", {}, [...answers, ...nodes])]);
+    attachInteractions(root, {});
+    const walk = ["ArrowDown", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowLeft"];
+    let at = nodes[0];
+    const seen = walk.map((key) => {
+      press(root, at, key);
+      at = focused.element;
+      return keyOf(at);
+    });
+    // Back from the first answer is the last one
+    assert.deepStrictEqual(seen, ["n1", "n2", "n3", "n2", "n1", "n3"]);
+  });
+
   it("stays put at the ends and leaves other keys and elements alone", () => {
     const { root, nodes } = flow();
     focused.element = null;

@@ -51,7 +51,7 @@ CI; nothing is pushed to `main` directly.
 3. **Run the local checks:**
 
    ```sh
-   npm test               # fast tier (about 30 s on four cores): unit, property, fan-in, golden, boundary, docs
+   npm test               # fast tier (about 45 s on four cores): unit, property, fan-in, golden, boundary, docs
    npm run examples       # regenerate samples, the gallery, and Markdown diagrams; commit them
    npm run test:visual    # after drawing changes: every sample in Chromium, text must fit, no network
    npm run test:heavy     # after layout or router changes: 1000 parts, 400 random diagrams
@@ -60,7 +60,8 @@ CI; nothing is pushed to `main` directly.
 
 4. **Open a pull request.** CI always runs the fast tier on Node 22, 24, and 26, coverage (95%
    lines, 90% branches), and the freshness of the generated files. The visual check runs
-   when something drawn changes (`src/`, `examples/`, `tools/`); the heavy tier runs for
+   when something drawn may change (`src/`, `examples/`, `tools/` but its release scripts,
+   `vscode/`, the package files, its own workflow file); the heavy tier runs for
    every change of `src/`, of the package files, and of the tests and samples it reads,
    every Monday, and on demand ("Run workflow" in the Actions tab). Documentation-only
    changes take about a minute.
@@ -98,21 +99,28 @@ A release is a tag `v<version>` on `main`; a maintainer pushes it (DD-077), or h
 release workflow create it from GitHub's web page (DD-098).
 
 1. In the pull request that ends the release: give both packages the new version
-   (`npm version 0.2.0 --no-git-tag-version`, which also updates `package-lock.json`,
-   and `"version"` in `vscode/package.json`), put it into every command of the documents
+   (`npm version X.Y.Z --no-git-tag-version`, which also updates `package-lock.json`,
+   and `"version"` in `vscode/package.json`; `X.Y.Z`, here and below, is the version of
+   `package.json`), put it into every command of the documents
    that names a release (the test names the ones left behind) and into the last section
    of [docs/COMPARISON.md](docs/COMPARISON.md), and turn `## [Unreleased]` in
-   [CHANGELOG.md](CHANGELOG.md) into `## [0.2.0] - YYYY-MM-DD` with a new empty
+   [CHANGELOG.md](CHANGELOG.md) into `## [X.Y.Z] - YYYY-MM-DD` with a new empty
    `## [Unreleased]` above it and the links at the bottom updated. The fast tests fail
    while the two versions, the newest section of the changelog, and those commands differ.
 2. A maintainer merges it and pushes the tag:
-   `git fetch origin && git tag v0.2.0 origin/main && git push origin v0.2.0`.
-3. The workflow `.github/workflows/release.yml` does the rest: it checks the tag
-   against both versions and the changelog (`node tools/release-notes.mjs v0.2.0`
-   locally), runs the fast tests, and creates the GitHub release with the section of
-   the changelog as its notes and the extension (`.vsix`) and the package tarball
-   attached. A tag that does not match stops it before anything is created; delete the
-   tag (`git push origin :v0.2.0`), fix, and push it again.
+   `git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`.
+3. The workflow `.github/workflows/release.yml` does the rest: its job `build` checks
+   the tag against both versions and the changelog (`node tools/release-notes.mjs vX.Y.Z`
+   locally), runs the fast tests and packs; its job `publish` creates the GitHub release
+   with the section of the changelog as its notes and the extension (`.vsix`) and the
+   package tarball attached. Only `publish` may write the repository, and it runs no code
+   of the repository or of a package (DD-153). A tag that does not match stops the run
+   before anything is created; delete the tag (`git push origin :vX.Y.Z`), fix, and push
+   it again.
+
+The packer of the extension has its own lock file. To raise its version, edit
+`tools/packer/package.json`, run `npm install --package-lock-only --ignore-scripts` in
+`tools/packer/`, and commit both files.
 
 ### Releasing without a terminal
 
@@ -130,14 +138,14 @@ The job `tag` runs `tools/release-tag.mjs` from the workflow's own commit (the r
 commit need not have it): the commit is on `main`, both packages there have the version,
 the changelog there has its section and nothing under "Unreleased", and a tag
 `v<version>` that already exists points at that commit. Without the dry run it then
-creates the tag (or keeps the one already there) and the job `release` runs the very
-steps that a pushed tag runs, on that commit. A tag created by the workflow starts no
+creates the tag (or keeps the one already there) and the jobs `build` and `publish`
+run the very steps that a pushed tag runs, on that commit. A tag created by the workflow starts no
 other run, so nothing is released twice. If the release fails after the tag was created,
 run the workflow again with the same inputs: the tag is kept and the release is tried
 again.
 
-**Before the real run, a dry run.** Both jobs should pass, and before the dry run is
-cleared, check in the summary of the job `release` and in the logs:
+**Before the real run, a dry run.** All three jobs should pass, and before the dry run is
+cleared, check in the summary of the job `publish` and in the logs:
 
 - the heading shows the full hash of the commit to release, not another head;
 - the two files are listed, `suiren-<version>.tgz` and `suiren-swimlane-<version>.vsix`,

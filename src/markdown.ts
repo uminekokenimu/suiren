@@ -19,16 +19,18 @@
  */
 
 import { locate, parse } from "./parser.js";
+import { markdownWording } from "./markdownwords.js";
+import type { MarkdownWording, RegionReason, TextReason } from "./markdownwords.js";
 import type { ParseOptions } from "./parser.js";
 import type { Locale, RendererOptions, LayoutResult } from "./types.js";
 import { increasingAnchors, lineAnchors, stepPlaces } from "./anchors.js";
 import { layout } from "./layout.js";
-import type { LayoutOptions } from "./layout.js";
+import type { LayoutOptions } from "./forms.js";
 import { render as renderLayout } from "./renderer.js";
 import { SwimlaneProcessingError } from "./types.js";
-import { escapeXml, sourceLines } from "./utils.js";
+import { escapeXml, sourceLines } from "./helpers.js";
 import { scrollableHtml } from "./scroll.js";
-import { checkPageOptions, stated } from "./options.js";
+import { checkPageOptions, checkSource, stated } from "./options.js";
 import type { ScrollableOptions } from "./scroll.js";
 
 /** A swimlane code block found in a Markdown document. */
@@ -134,98 +136,6 @@ export interface MarkdownSyncResult {
   readonly errors: readonly MarkdownDiagramError[];
 }
 
-/** Why a line that looks like a swimlane block is text to Markdown (DD-107) */
-type TextReason = "lazy" | "backtick" | "indent" | "html" | "number" | "definition";
-
-/** Why the sync leaves an image region alone (DD-107): its lines stand in different list items or quotes, it holds more than an image link, or the lines after it need it */
-type RegionReason = "apart" | "holds" | "after";
-
-/**
- * The messages of the Markdown paths in one language (DD-106): the problems
- * of a block, the heading of an error shown in a page, and the place of an
- * error, so that none is added in one language alone
- */
-const EN = {
-  text: (why: TextReason) =>
-    `This swimlane block is text to Markdown, so it is not drawn: ${
-      {
-        lazy: "it goes on with the paragraph above it (a line without the marks of the quote or the list item it would be in)",
-        backtick: "the words after a fence of backticks may hold no backtick",
-        indent: "it goes on with the paragraph above it: a fence stands at most 3 spaces past the marks of its list item or quote",
-        html: "it stands in an HTML block, which ends at a blank line; put a blank line before it",
-        number: "a list item numbered other than 1 cannot interrupt the paragraph above it, so it goes on with that paragraph; put a blank line before it",
-        definition: "readers differ on what the lines after a link reference definition above it are, and to some it stands inside other code or HTML; put a blank line after the definition",
-      }[why]
-    }`,
-  unclosed: "This swimlane block has no closing fence, so an image link after it would be part of it; close it with the fence it opens with",
-  tab: "A tab in the indentation of this swimlane block's lines leaves its columns unsure, so it is not read; indent with spaces",
-  /** Two blocks of one name, which would be written to one image (DD-107) */
-  twice: (name: string, line: number) => `The swimlane block on line ${line} has the name '${name}' too, and both would be written to one image; give one of them another name`,
-  /** Two blocks whose names differ only in case: one image where a file system ignores it */
-  twiceCase: (other: string, line: number) => `The swimlane block on line ${line} has the name '${other}', which differs from this block's only in the case of its letters, and both would be written to one image where a file system ignores case; give one of them another name`,
-  /** An image region that is left alone (DD-107, item 23): why, and its first and last line (1-indexed) */
-  region: (why: RegionReason, from: number, to: number) =>
-    `The image link of this swimlane block is left as it is, and no image is written: ${
-      {
-        apart: `the begin marker, the link, and the end marker (lines ${from} to ${to}) stand in different list items or quotes, and writing them anew would change how the lines after them are read; put the three lines together, in one list item or quote or at the top, or delete all three`,
-        holds: `something other than one image link stands between its begin marker and its end marker (lines ${from} to ${to}), and writing them anew would delete it; move it out from between them, or delete the two markers`,
-        after: `writing its three lines (${from} to ${to}) anew would change how the lines after them are read; put a blank line after the end marker, or delete the three lines`,
-      }[why]
-    }`,
-  /** A block whose new image link would change how the line after it is read */
-  beside: "This swimlane block gets no image link, and no image is written: the link would change how the lines after the block are read; put a blank line after the block",
-  /** The heading of an error shown in a page or told by a plugin */
-  heading: "Swimlane diagram error",
-  /** Where an error is, after the heading in a page, up to its message */
-  where: (line: number, column: number | undefined) => ` (line ${line}${column ? `, column ${column}` : ""}): `,
-  /** Between the heading and the message of an error told by a plugin */
-  then: ": ",
-};
-
-type MarkdownWording = typeof EN;
-
-const JA: MarkdownWording = {
-  text: (why) =>
-    `このスイムレーンのブロックは Markdown では文として読まれるため、描かれません。${
-      {
-        lazy: "上の段落の続きとして読まれます（入るはずの引用やリスト項目の記号がない行です）",
-        backtick: "バッククォートのフェンスの後に続く語には、バッククォートを含められません",
-        indent: "上の段落の続きとして読まれます。フェンスは、リスト項目や引用の記号から 3 文字以内の空白の後に置きます",
-        html: "HTML ブロックの中にあります。HTML ブロックは空行で終わるので、前に空行を入れてください",
-        number: "1 以外の番号で始まるリスト項目は段落を中断できないため、上の段落の続きとして読まれます。前に空行を入れてください",
-        definition: "上にあるリンク参照定義の後の行は読み手によって解釈が異なり、別のコードや HTML の中にあるものとして読まれることがあります。定義の後に空行を入れてください",
-      }[why]
-    }`,
-  unclosed: "このスイムレーンのブロックには閉じるフェンスがないため、後ろに置く画像リンクもブロックの一部になります。開いたときと同じフェンスで閉じてください",
-  tab: "このスイムレーンのブロックは、行の字下げにタブがあって列が定まらないため、読み込みません。字下げには空白を使ってください",
-  twice: (name, line) => `${line} 行目のスイムレーンのブロックにも名前「${name}」があり、両方が同じ画像に書き出されます。どちらかの名前を変えてください`,
-  twiceCase: (other, line) => `${line} 行目のスイムレーンのブロックの名前「${other}」は、このブロックの名前と大文字・小文字が違うだけです。大文字と小文字を区別しないファイルシステムでは、両方が同じ画像に書き出されます。どちらかの名前を変えてください`,
-  region: (why, from, to) =>
-    `このスイムレーンのブロックの画像リンクはそのまま残し、画像も書き出しません。${
-      {
-        apart: `開始の印、リンク、終了の印（${from}～${to} 行目）が別々のリスト項目や引用の中にあり、書き直すと後の行の読まれ方が変わります。3 行を同じリスト項目や引用の中（または外）にまとめるか、3 行とも削除してください`,
-        holds: `開始の印と終了の印の間（${from}～${to} 行目）に画像リンク 1 つのほかにも内容があり、書き直すと消えてしまいます。その内容を印の外に移すか、2 つの印を削除してください`,
-        after: `3 行（${from}～${to} 行目）を書き直すと、後の行の読まれ方が変わります。終了の印の後に空行を入れるか、3 行とも削除してください`,
-      }[why]
-    }`,
-  beside: "このスイムレーンのブロックには画像リンクを付けず、画像も書き出しません。リンクを入れると後の行の読まれ方が変わります。ブロックの後に空行を入れてください",
-  heading: "スイムレーン図のエラー",
-  where: (line, column) => `（${line} 行${column ? ` ${column} 列` : ""}）：`,
-  then: "：",
-};
-
-/**
- * The messages for a language. Not by `inLanguage` of `options.ts`, whose
- * error shows the value it was given in quotes.
- *
- * @throws RangeError for a language other than "en" and "ja"
- */
-function markdownWording(locale: Locale = "en"): MarkdownWording {
-  if (locale === "en") return EN;
-  if (locale === "ja") return JA;
-  throw new RangeError(`Option 'locale' must be "en" or "ja", got ${String(locale)}`);
-}
-
 /**
  * An error of a block as a plugin tells it to its host (remark's
  * `file.message`): the heading and the message, in the language given.
@@ -238,7 +148,13 @@ export function diagramErrorText(error: MarkdownDiagramError, locale?: Locale): 
   return `${w.heading}${w.then}${error.message}`;
 }
 
-const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+/**
+ * What the name of a diagram may be: the word after `swimlane` on its fence,
+ * also for the plugins. Internal: not exported by the package.
+ *
+ * @internal
+ */
+export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const MARKER_BEGIN = /^<!-- suiren:begin (\S+) -->$/;
 const MARKER_END = "<!-- suiren:end -->";
 /** A line that is one link to an SVG alone, as the sync writes it between its markers */
@@ -307,9 +223,10 @@ function htmlStart(rest: string, afterParagraph: boolean): (typeof HTML_BLOCKS)[
  * @param markdown - Markdown text
  * @param options - Language of the problems (DD-106)
  * @returns Blocks in document order
- * @throws RangeError for invalid option values
+ * @throws RangeError for invalid option values, or a text that is none
  */
 export function findSwimlaneBlocks(markdown: string, options: ParseOptions = {}): SwimlaneBlock[] {
+  checkSource("markdown", markdown);
   options = stated(options);
   return scanDocument(sourceLines(markdown), markdownWording(options.locale)).blocks.map(publicBlock);
 }
@@ -357,17 +274,29 @@ interface MarkdownScan {
   readonly state: string;
   /** Whether it has link reference definitions, which readers take out of their paragraphs at different times */
   readonly defines: boolean;
-  /** Whether a line is read otherwise by a reader that takes a ">" for a quote's behind any indentation (or a block's start, below a quote in a quote) */
-  readonly loose: boolean;
+  /** What stands on the lines read otherwise by a reader that takes a ">" for a quote's behind any indentation (or a block's start, below a quote in a quote) */
+  readonly loose: readonly Cause[];
 }
 
-/** The open fence of a scan: its character and length, its indentation, its depth of containers, and the swimlane block it holds */
+/** What leaves it unsure which lines are a block's: its place (1-indexed), and whether a tab is in it */
+interface Cause {
+  readonly line: number;
+  readonly column: number;
+  readonly tab: boolean;
+}
+
+/**
+ * The open fence of a scan: its character and length, its indentation, its depth of containers, and the swimlane block
+ * it holds. Of the block's causes, `unsure` is on a line of it that readers take differently, `before` on such a line
+ * above it in the same containers, and `deep` on a line of it whose ">" stands behind a tab or 4 spaces of the line,
+ * those of a list item among them
+ */
 interface OpenFence {
   readonly char: string;
   readonly length: number;
   readonly indent: number;
   readonly depth: number;
-  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; opened: string; containers: readonly Container[]; column: number; unsure: boolean } | null;
+  readonly block: { name: string | null; startLine: number; content: string[]; offsets: number[]; prefix: string; lead: string; opened: string; containers: readonly Container[]; quoted: boolean; before?: Cause; deep?: Cause; unsure?: Cause; tabbed?: true; fence?: Cause } | null;
 }
 
 /** Where a line is read: a character and its column (tabs stop every 4) */
@@ -376,10 +305,13 @@ interface Cursor {
   col: number;
 }
 
-/** Columns of spaces and tabs from the cursor on */
-function indentAt(text: string, at: Cursor): number {
+/**
+ * Columns of spaces and tabs from the cursor on; with a limit, read no further than it needs, so that a line's
+ * whitespace is not read anew for each of its containers
+ */
+function indentAt(text: string, at: Cursor, limit = Infinity): number {
   let col = at.col;
-  for (let k = at.pos; k < text.length; k++) {
+  for (let k = at.pos; k < text.length && col - at.col < limit; k++) {
     if (text[k] === " ") col++;
     else if (text[k] === "\t") col += 4 - (col % 4);
     else break;
@@ -425,17 +357,34 @@ function quoteMarker(text: string, at: Cursor): Cursor | null {
 }
 
 /**
+ * Where the end of a line begins that holds one mark of a thematic break and blanks alone (its length, if none): no
+ * break starts before it. A line of many list marks asks at each of them, and the pattern alone would read on to the
+ * line's end each time
+ */
+function breakStart(text: string): number {
+  let mark = "";
+  let start = text.length;
+  for (; start > 0; start--) {
+    const c = text[start - 1];
+    if (c === " " || c === "\t" || c === mark) continue;
+    if (mark !== "" || (c !== "-" && c !== "*" && c !== "_")) break;
+    mark = c;
+  }
+  return start;
+}
+
+/**
  * A list item's marker at the cursor, with the column its content starts at;
  * after a paragraph only an item that may interrupt it (not empty; an
  * ordered one that starts at 1)
  */
-function listMarker(text: string, at: Cursor, afterParagraph: boolean): { at: Cursor; width: number } | null {
+function listMarker(text: string, at: Cursor, afterParagraph: boolean, breaks = breakStart(text)): { at: Cursor; width: number } | null {
   const indent = indentAt(text, at);
   if (indent > 3) return null;
   const next = { ...at };
   skip(text, next, indent);
   const rest = text.slice(next.pos);
-  if (THEMATIC_BREAK.test(rest)) return null;
+  if (next.pos >= breaks && THEMATIC_BREAK.test(rest)) return null;
   const marker = LIST_MARKER.exec(rest);
   if (!marker) return null;
   const after = rest[marker[0].length];
@@ -480,6 +429,51 @@ function unsureTab(text: string, at: Cursor): boolean {
   return /.>\t/.test(text.slice(0, at.pos + 1)) && !isBlank(text.slice(at.pos));
 }
 
+/** The column that a place of a line stands at (0-indexed), its tabs counted to the next stop of 4 */
+function columnAt(text: string, pos: number): number {
+  let col = 0;
+  for (let k = 0; k < pos; k++) col += text[k] === "\t" ? 4 - (col % 4) : 1;
+  return col;
+}
+
+/** What the tabs of a line of a block leave of it */
+interface TabReading {
+  /** Why it is unsure which lines or which text are the block's */
+  readonly unsure?: Cause;
+  /** Its text begins with a tab, after the containers' marks and indentation */
+  readonly tabbed?: true;
+  /** A fence behind spaces and a tab, inside a container: where its block has a line of the kind above, unsure too */
+  readonly fence?: Cause;
+}
+
+/**
+ * Reads the tabs of a line of a block (DD-107). Unsure is a tab right after a ">" that does not open its line, and one
+ * in the marks and indentation that the line goes on with, which readers count from different places (a list item's
+ * continuation). A tab after those is the diagram's text, as in a file; but inside a container, whether a fence behind
+ * a tab closes the block depends on where the tab's columns are counted from.
+ *
+ * @param i - The line, 0-indexed
+ * @param at - Past the containers that the line goes on with
+ */
+function tabsOf(text: string, i: number, at: Cursor): TabReading {
+  const found = (pos: number): Cause => ({ line: i + 1, column: pos + 1, tab: true });
+  if (unsureTab(text, at)) return { unsure: found(text.search(/.>\t/) + 2) };
+  const rest = text.slice(at.pos);
+  if (isBlank(rest)) return {};
+  // (a tab right after a ">" that opens the line is certain)
+  const marks = text.slice(0, at.pos).replace(/^>\t/, ">");
+  if (marks.includes("\t")) return { unsure: found(text.indexOf("\t")) };
+  if (marks === ">") return {};
+  // A tab taken in part is in the indentation; one that is whole stands after it
+  if (rest[0] === "\t" && at.col > columnAt(text, at.pos)) return { unsure: found(at.pos) };
+  // (outside every container a tab is the diagram's text, wherever it stands)
+  if (marks === "" || !/^ *\t/.test(rest)) return {};
+  const tab = found(text.indexOf("\t", at.pos));
+  const fence = /^[ \t]*(?:```|~~~)/.test(rest);
+  if (rest[0] !== "\t") return fence ? { fence: tab } : {};
+  return fence ? { unsure: tab } : { tabbed: true };
+}
+
 /**
  * Whether the line (from the cursor) is a heading or a thematic break, its
  * indentation counted in columns: what is left of a tab taken in part after
@@ -503,8 +497,8 @@ function startsBlock(text: string, at: Cursor): boolean {
  * though it is indented by four columns or more: below a quote in a quote,
  * where that no longer counts for the start of a block (DD-107)
  */
-function endsNested(text: string, at: Cursor, left: readonly Container[]): boolean {
-  return left.filter((c) => c.kind === "quote").length > 1 && startsBlock(unindented(text.slice(at.pos)), { pos: 0, col: 0 });
+function endsNested(text: string, at: Cursor, quotes: readonly number[], matched: number): boolean {
+  return (quotes.at(-2) ?? -1) >= matched && startsBlock(unindented(text.slice(at.pos)), { pos: 0, col: 0 });
 }
 
 /**
@@ -525,14 +519,12 @@ function goesOn(text: string, at: Cursor, container: Container, i: number, loose
     if (next) Object.assign(at, next);
     return next !== null;
   }
-  if (!isBlank(text.slice(at.pos))) {
-    if (indentAt(text, at) < container.width) return false;
-    skip(text, at, container.width);
-    return true;
-  }
-  // A blank line goes on with a list item, and loses what of its spaces the item takes; not right after a bare marker
-  if (container.bare === i - 1) return false;
-  skip(text, at, Math.min(container.width, indentAt(text, at)));
+  // A blank line goes on with a list item, and loses what of its spaces the item takes; not right after a bare marker.
+  // (Each test reads no more than the item's width: a line is read once, however many items it goes through)
+  const short = indentAt(text, at, container.width) < container.width;
+  const blank = (): boolean => isBlank(text.slice(at.pos));
+  if (container.bare === i - 1 ? short || blank() : short && !blank()) return false;
+  skip(text, at, container.width);
   return true;
 }
 
@@ -629,7 +621,7 @@ function readDefinition(first: string, next: (k: number) => string | null): { re
  */
 function scanMarkdown(lines: readonly string[], w: MarkdownWording, within: readonly Container[] = []): MarkdownScan {
   const scan = readLines(lines, w, within, false);
-  if (!scan.defines && !scan.loose) return scan;
+  if (!scan.defines && scan.loose.length === 0) return scan;
   const other = readLines(lines, w, within, true);
   const theirs = new Map(other.blocks.map((b) => [b.startLine, b]));
   const ours = new Set(scan.blocks.map((b) => b.startLine));
@@ -637,18 +629,36 @@ function scanMarkdown(lines: readonly string[], w: MarkdownWording, within: read
   const told = (b: FoundBlock): FoundBlock => {
     const column = lines[b.startLine - 1].search(/(?:`{3,}|~{3,})[ \t]*swimlane/) + 1;
     if (scan.defines) return textBlock(w, b.startLine - 1, column, "definition");
-    return { ...b, source: "", offsets: [0], problem: { message: w.tab, line: b.startLine, column } };
+    // The line before the block that the readers take differently, the nearest one
+    return unread(b, w, scan.loose.filter((cause) => cause.line < b.startLine).at(-1) ?? { line: b.startLine, column, tab: true });
   };
   const blocks = scan.blocks.map((b) => {
     const their = theirs.get(b.startLine);
     if (b.problem || (their && !their.problem && plain(their) === plain(b))) return b;
     return their?.problem && scan.defines ? their : told(b);
   });
-  blocks.push(...other.blocks.filter((b) => !ours.has(b.startLine)).map((b) => (b.problem ? b : told(b))));
+  for (const b of other.blocks) if (!ours.has(b.startLine)) blocks.push(b.problem ? b : told(b));
   blocks.sort((a, b) => a.startLine - b.startLine);
   const either = (a: readonly boolean[], b: readonly boolean[]): boolean[] => a.map((x, k) => x || b[k]);
   // A marker that one of them has in code or HTML is none; a definition itself shows nothing, wherever it stands, so what is held is the text after it
   return { ...scan, blocks, code: either(scan.code, other.code), hidden: either(scan.hidden, other.hidden), held: other.held, pieces: other.pieces, state: scan.state + other.state };
+}
+
+/**
+ * The cause on a line that readers take differently: the first tab of its indentation, or else what stands behind it
+ *
+ * @param i - The line, 0-indexed
+ * @param at - Past the containers that the line goes on with, whose marks and indentation leave nothing unsure
+ */
+function causeAt(text: string, i: number, at: Cursor): Cause {
+  const indentation = /^[ \t]*/.exec(text.slice(at.pos))![0];
+  const tab = indentation.indexOf("\t");
+  return { line: i + 1, column: at.pos + (tab < 0 ? indentation.length : tab) + 1, tab: tab >= 0 };
+}
+
+/** A block that is not read because its lines are unsure: told at what makes them so */
+function unread(block: Pick<FoundBlock, "name" | "startLine" | "endLine" | "prefix" | "lead" | "opened" | "containers" | "closed">, w: MarkdownWording, { line, column, tab }: Cause): FoundBlock {
+  return { ...block, source: "", offsets: [0], problem: { message: tab ? w.tabInIndent : w.spacesBeforeMark, line, column } };
 }
 
 /**
@@ -694,6 +704,39 @@ function textBlock(w: MarkdownWording, i: number, column: number, why: TextReaso
   };
 }
 
+/** What {@link readLines} remembers from one line to the next */
+interface Reading {
+  /** The block quotes and list items that are open, outermost first */
+  readonly stack: Container[];
+  /** Where in the stack its block quotes are, in rising order */
+  readonly quotes: number[];
+  /** A copy of the stack as it is, for the lines that leave it as it is; unset once it changes */
+  copy?: readonly Container[];
+  /** What the last line left open inside them */
+  leaf: "none" | "paragraph" | "code" | "html";
+  /** The last lazy line of a paragraph, which is no line of a table (-1: none) */
+  lazy: number;
+  /** Whether the open paragraph is a table's rows (while `leaf` is "paragraph") */
+  table: boolean;
+  /**
+   * Whether an underline makes the open paragraph a heading: not a table, nor
+   * one that begins with a link reference definition (unless read apart)
+   */
+  titled: boolean;
+  /** The line after the last definition read apart */
+  past: number;
+  /** Whether there is any definition in the document */
+  defines: boolean;
+  /** What stands on the lines on which the reading apart may go on with other containers than this one */
+  readonly loose: Cause[];
+  /** The last of them in the containers that are open now */
+  near?: Cause;
+  /** The open HTML block, while `leaf` is "html" */
+  html: (typeof HTML_BLOCKS)[number];
+  /** The open fenced code block, of any language */
+  fence: OpenFence | null;
+}
+
 /**
  * Reads a Markdown document line by line as CommonMark does for what
  * matters here (DD-107): block quotes and list items as containers, a
@@ -713,80 +756,89 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
   const code = lines.map(() => false);
   const hidden = lines.map(() => false);
   const inner = [...lines];
-  // A bare marker among them is not right before the first line: no blank line ends its item any more
-  const stack: Container[] = within.map((c) => ({ ...c, bare: undefined }));
   const open = new Map<number, readonly Container[]>();
   const held = lines.map(() => "");
   const pieces = lines.map(() => "");
-  /** The last lazy line of a paragraph, which is no line of a table, and whether the open paragraph is a table's rows (while `leaf` is "paragraph") */
-  let lazy = -1;
-  let table = false;
-  const standing = (containers: readonly Container[]): string => {
-    const quotes = containers.filter((c) => c.kind === "quote").length;
-    return `${quotes} ${containers.length - quotes}`;
+  const reading: Reading = {
+    // A bare marker among them is not right before the first line: no blank line ends its item any more
+    stack: within.map((c) => ({ ...c, bare: undefined })),
+    quotes: within.flatMap((c, k) => (c.kind === "quote" ? [k] : [])),
+    leaf: "none",
+    lazy: -1,
+    table: false,
+    titled: false,
+    past: 0,
+    defines: false,
+    loose: [],
+    html: HTML_BLOCKS[0],
+    fence: null,
   };
-  const isTable = (i: number): boolean => lazy < i - 1 && tableRule(inner[i]) && cells(inner[i]) === cells(inner[i - 1]);
-  let leaf: "none" | "paragraph" | "code" | "html" = "none";
-  /**
-   * Whether an underline makes the open paragraph a heading: not a table, nor
-   * one that begins with a link reference definition (unless read apart)
-   */
-  let titled = false;
-  /** The line after the last definition read apart, and whether there is any definition in the document */
-  let past = 0;
-  let defines = false;
-  let loose = false;
+  const standing = (): string => `${reading.quotes.length} ${reading.stack.length - reading.quotes.length}`;
+  const copied = (): readonly Container[] => (reading.copy ??= [...reading.stack]);
+  const enter = (container: Container): void => {
+    if (container.kind === "quote") reading.quotes.push(reading.stack.length);
+    reading.stack.push(container);
+    reading.copy = undefined;
+  };
+  const isTable = (i: number): boolean => reading.lazy < i - 1 && tableRule(inner[i]) && cells(inner[i]) === cells(inner[i - 1]);
   /** The paragraph's line `j` if it goes on there (perhaps as a lazy line), without its marks and indentation, else null */
   const paragraphLine = (j: number): string | null => {
     if (j >= lines.length) return null;
     const at: Cursor = { pos: 0, col: 0 };
-    stack.every((container) => goesOn(lines[j], at, container, j, apart));
+    reading.stack.every((container) => goesOn(lines[j], at, container, j, apart));
     const rest = unindented(lines[j].slice(at.pos));
     return rest === "" || startsBlock(lines[j], at) ? null : rest;
   };
-  /** The open HTML block, while `leaf` is "html" */
-  let html: (typeof HTML_BLOCKS)[number] = HTML_BLOCKS[0];
-  let fence: OpenFence | null = null;
   const prefixOf = (containers: readonly Container[]): string => containers.map((c) => (c.kind === "quote" ? "> " : " ".repeat(c.width))).join("");
   const close = (endLine: number, closer: number | null): void => {
-    const b = fence?.block;
-    fence = null;
+    const b = reading.fence?.block;
+    reading.fence = null;
     if (!b) return;
     const offsets = [...b.offsets, closer ?? b.offsets[b.offsets.length - 1] ?? 0];
-    blocks.push(
-      b.unsure
-        ? { name: b.name, source: "", startLine: b.startLine, endLine, offsets: [0], prefix: b.prefix, lead: b.lead, opened: b.opened, containers: b.containers, closed: closer !== null, problem: { message: w.tab, line: b.startLine, column: b.column } }
-        : { name: b.name, source: b.content.join("\n"), startLine: b.startLine, endLine, offsets, prefix: b.prefix, lead: b.lead, opened: b.opened, containers: b.containers, closed: closer !== null }
-    );
+    const found = { name: b.name, startLine: b.startLine, endLine, prefix: b.prefix, lead: b.lead, opened: b.opened, containers: b.containers, closed: closer !== null };
+    // A block with a `deep` line is never read; where readers take another line differently, that one is told
+    const unsure = b.unsure ?? (b.tabbed ? b.fence : undefined) ?? (b.deep && (b.before ?? b.deep));
+    blocks.push(unsure ? unread(found, w, unsure) : { ...found, source: b.content.join("\n"), offsets });
   };
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i];
+    const breaks = breakStart(text);
     const at: Cursor = { pos: i === 0 && text.startsWith(BOM) ? 1 : 0, col: 0 };
     // The containers that the line goes on with
     let matched = 0;
-    for (const container of stack) {
+    for (const container of reading.stack) {
+      if (at.pos >= text.length) {
+        // Nothing is left of the line: every item goes on, up to the next quote, but a bare one right after its marker
+        matched = blankEnd(matched, i);
+        break;
+      }
+      // A ">" behind a tab or 4 spaces, in a block of a quote: no quote mark to CommonMark, while markdown-it reads the
+      // quote on; which lines are the block's is not certain (DD-107)
+      if (reading.fence?.block && matched === reading.quotes[0] && indentAt(text, at, 4) >= 4 && /^[ \t]*>/.test(text.slice(at.pos))) reading.fence.block.unsure ??= causeAt(text, i, at);
       if (!goesOn(text, at, container, i, apart)) {
-        loose ||= !apart && goesOn(text, { ...at }, container, i, true);
+        if (!apart && goesOn(text, { ...at }, container, i, true)) reading.loose.push(causeAt(text, i, at));
         break;
       }
       matched++;
     }
-    if (apart && i < past) {
+    if (apart && i < reading.past) {
       // A line of a definition, after its first
       inner[i] = text.slice(at.pos);
       continue;
     }
-    if (fence !== null) {
-      const f: OpenFence = fence;
-      // A tab in the whitespace before a ">": CommonMark counts it to a stop of 4 (no quote mark then), markdown-it
-      // reads the quote on; which lines are the block's is not certain (DD-107)
-      if (f.block && /^(?:[ \t]*\t| {4,})[ \t]*>/.test(text)) f.block.unsure = true;
+    if (reading.fence !== null) {
+      const f: OpenFence = reading.fence;
+      // Counted from the line's start, with the indentation of the list items around the quote: a block so deep is not
+      // read, also where that line is certain, since a paragraph above it may end elsewhere for markdown-it (DD-107)
+      if (f.block?.quoted && /^(?:[ \t]*\t| {4,})[ \t]*>/.test(text)) f.block.deep ??= causeAt(text, i, { pos: 0, col: 0 });
       if (matched >= f.depth) {
         code[i] = true;
-        // A tab in the marks that a line of the block goes on with, other than right after a ">" that opens it: the
-        // readers count it from different places (a list item's continuation, DD-107)
-        const marks = text.slice(0, at.pos).replace(/^>\t/, ">");
-        if (f.block && (unsureTab(text, at) || (!isBlank(text.slice(at.pos)) && (marks.includes("\t") || (text[at.pos] === "\t" && !/^>$/.test(marks)))))) f.block.unsure = true;
+        if (f.block) {
+          const tabs = tabsOf(text, i, at);
+          f.block.unsure ??= tabs.unsure;
+          f.block.tabbed ||= tabs.tabbed;
+          f.block.fence ??= tabs.fence;
+        }
         const rest = text.slice(at.pos);
         if (indentAt(text, at) <= 3 && new RegExp(`^[ \\t]*\\${f.char}{${f.length},}[ \\t]*$`).test(rest)) {
           // The closing fence's offset: past what its line loses of the fence's indentation (characters, not columns)
@@ -804,137 +856,156 @@ function readLines(lines: readonly string[], w: MarkdownWording, within: readonl
       }
       // Its container ended: so did the fence, unclosed
       close(i, null);
-      leaf = "none";
+      reading.leaf = "none";
     }
-    if (leaf === "code") {
-      if (matched === stack.length && (isBlank(text.slice(at.pos)) || indentAt(text, at) >= 4)) {
+    if (reading.leaf === "code") {
+      if (matched === reading.stack.length && (isBlank(text.slice(at.pos)) || indentAt(text, at) >= 4)) {
         code[i] = true;
         continue;
       }
-      leaf = "none";
+      reading.leaf = "none";
     }
-    if (leaf === "html") {
+    if (reading.leaf === "html") {
       const rest = text.slice(at.pos);
-      if (matched === stack.length && !(html.end === null && isBlank(rest))) {
+      if (matched === reading.stack.length && !(reading.html.end === null && isBlank(rest))) {
         // A line of the HTML block: raw text for the browser
         hidden[i] = true;
         inner[i] = rest;
-        if (html.shown && SWIMLANE_FENCE.test(rest)) blocks.push(textBlock(w, i, columnOf(i, at.pos), "html"));
-        if (html.end?.test(rest)) leaf = "none";
+        if (reading.html.shown && SWIMLANE_FENCE.test(rest)) blocks.push(textBlock(w, i, columnOf(i, at.pos), "html"));
+        if (reading.html.end?.test(rest)) reading.leaf = "none";
         continue;
       }
-      leaf = "none";
+      reading.leaf = "none";
     }
-    if (matched < stack.length) {
+    if (matched < reading.stack.length) {
       // (a table has no lazy lines: one ends it, and its list item or quote with it)
-      if (leaf === "paragraph" && !table && !isBlank(text.slice(at.pos)) && !startsBlock(text, at) && !(apart && endsNested(text, at, stack.slice(matched)))) {
+      if (reading.leaf === "paragraph" && !reading.table && !isBlank(text.slice(at.pos)) && !startsBlock(text, at) && !(apart && endsNested(text, at, reading.quotes, matched))) {
         // A lazy line of the paragraph: the containers stay open
-        loose ||= !apart && endsNested(text, at, stack.slice(matched));
+        if (!apart && endsNested(text, at, reading.quotes, matched)) reading.loose.push(causeAt(text, i, at));
+        if (reading.loose.at(-1)?.line === i + 1) reading.near = reading.loose.at(-1);
         inner[i] = text.slice(at.pos);
-        lazy = i;
-        if (isMarker(inner[i])) open.set(i, [...stack]);
+        reading.lazy = i;
+        if (isMarker(inner[i])) open.set(i, copied());
         if (SWIMLANE_FENCE.test(inner[i])) blocks.push(textBlock(w, i, columnOf(i, at.pos), "lazy"));
         continue;
       }
-      stack.length = matched;
-      leaf = "none";
+      reading.stack.length = matched;
+      reading.near = undefined;
+      while ((reading.quotes.at(-1) ?? -1) >= matched) reading.quotes.pop();
+      reading.copy = undefined;
+      reading.leaf = "none";
     }
     // A line of spaces that are no blanks ends a table, and is text after it
-    if (table && leaf === "paragraph" && text.slice(at.pos).trim() === "") leaf = "none";
+    if (reading.table && reading.leaf === "paragraph" && text.slice(at.pos).trim() === "") reading.leaf = "none";
     // New containers
     for (;;) {
       const quote = quoteMarker(text, at);
       if (quote) {
         Object.assign(at, quote);
-        stack.push({ kind: "quote", width: 0 });
-        leaf = "none";
+        enter({ kind: "quote", width: 0 });
+        reading.leaf = "none";
         continue;
       }
       // (any item ends a table, also one that may not interrupt a paragraph)
-      const item = listMarker(text, at, leaf === "paragraph" && !table);
+      const item = listMarker(text, at, reading.leaf === "paragraph" && !reading.table, breaks);
       if (!item) break;
       Object.assign(at, item.at);
-      stack.push({ kind: "item", width: item.width, ...(item.at.pos >= text.length ? { bare: i } : {}) });
-      leaf = "none";
+      enter({ kind: "item", width: item.width, ...(item.at.pos >= text.length ? { bare: i } : {}) });
+      reading.leaf = "none";
     }
     const rest = text.slice(at.pos);
     inner[i] = rest;
-    if (isMarker(rest)) open.set(i, [...stack]);
+    if (isMarker(rest)) open.set(i, copied());
     if (isBlank(rest)) {
-      leaf = "none";
+      reading.leaf = "none";
       continue;
     }
-    if (leaf !== "paragraph") held[i] = standing(stack);
+    if (reading.leaf !== "paragraph") held[i] = standing();
     const indent = indentAt(text, at);
-    if (indent >= 4 && (leaf !== "paragraph" || table)) {
-      leaf = "code";
+    if (indent >= 4 && (reading.leaf !== "paragraph" || reading.table)) {
+      reading.leaf = "code";
       code[i] = true;
-      pieces[i] = `code ${standing(stack)}`;
+      pieces[i] = `code ${standing()}`;
       continue;
     }
     const opening = indent <= 3 ? /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(rest) : null;
     if (opening && !(opening[1][0] === "`" && opening[2].includes("`"))) {
       code[i] = true;
-      pieces[i] = `fence ${standing(stack)}`;
-      leaf = "none";
+      pieces[i] = `fence ${standing()}`;
+      reading.leaf = "none";
       const words = opening[2].trim().split(/\s+/);
-      fence = {
+      reading.fence = {
         char: opening[1][0],
         length: opening[1].length,
         indent,
-        depth: stack.length,
-        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(stack), lead: leadOf(text, at), opened: " ".repeat(indent) + rest.replace(/^[ \t]*/, ""), containers: [...stack], column: text.indexOf(opening[1], at.pos) + 1, unsure: unsureTab(text, at) } : null,
+        depth: reading.stack.length,
+        block: words[0] === "swimlane" ? { name: words[1] !== undefined && NAME_PATTERN.test(words[1]) ? words[1] : null, startLine: i + 1, content: [], offsets: [], prefix: prefixOf(reading.stack), lead: leadOf(text, at), opened: " ".repeat(indent) + rest.replace(/^[ \t]*/, ""), containers: copied(), quoted: reading.quotes.length > 0, before: reading.near, unsure: unsureTab(text, at) ? { line: i + 1, column: text.search(/.>\t/) + 3, tab: true } : undefined } : null,
       };
       continue;
     }
-    const started: (typeof HTML_BLOCKS)[number] | undefined = indent <= 3 ? htmlStart(rest, (leaf as string) === "paragraph") : undefined;
+    const started: (typeof HTML_BLOCKS)[number] | undefined = indent <= 3 ? htmlStart(rest, reading.leaf === "paragraph") : undefined;
     if (started) {
       // An HTML block (DD-107): what follows on its lines is the browser's, up to its end
-      html = started;
-      pieces[i] = `html ${standing(stack)}`;
-      leaf = started.end?.test(rest) ? "none" : "html";
+      reading.html = started;
+      pieces[i] = `html ${standing()}`;
+      reading.leaf = started.end?.test(rest) ? "none" : "html";
       continue;
     }
     if (SWIMLANE_FENCE.test(rest)) {
       // After a paragraph, an item numbered other than 1 is no item, and its fence is text (CommonMark)
       const numbered = /^[ \t]*(\d{1,9})[.)][ \t]/.exec(rest);
-      blocks.push(textBlock(w, i, columnOf(i, at.pos), opening ? "backtick" : numbered && Number(numbered[1]) !== 1 && (leaf as string) === "paragraph" ? "number" : "indent"));
+      blocks.push(textBlock(w, i, columnOf(i, at.pos), opening ? "backtick" : numbered && Number(numbered[1]) !== 1 && reading.leaf === "paragraph" ? "number" : "indent"));
     }
     // An underline of "=" or "-" makes the paragraph a heading, which ends it (DD-107); as a lazy line it is text (above)
-    const below: boolean = (leaf as string) === "paragraph";
-    const underline: boolean = below && titled && indent <= 3 && SETEXT_UNDERLINE.test(unindented(rest));
-    if (!below) table = false;
+    const below: boolean = reading.leaf === "paragraph";
+    const underline: boolean = below && reading.titled && indent <= 3 && SETEXT_UNDERLINE.test(unindented(rest));
+    if (!below) reading.table = false;
     else if (isTable(i)) {
-      table = true;
+      reading.table = true;
       pieces[i] = held[i] = "table";
       // Its head starts it, also right after a line of text
-      pieces[i - 1] ||= `text ${standing(stack)}`;
+      pieces[i - 1] ||= `text ${standing()}`;
     }
-    leaf = underline || headingOrBreak(text, at) ? "none" : "paragraph";
-    if (leaf === "none") {
-      pieces[i] = `${underline ? "underline" : "heading"} ${standing(stack)}`;
+    reading.leaf = underline || headingOrBreak(text, at) ? "none" : "paragraph";
+    if (reading.leaf === "none") {
+      pieces[i] = `${underline ? "underline" : "heading"} ${standing()}`;
       continue;
     }
     if (below) {
-      titled = titled && !table;
+      reading.titled = reading.titled && !reading.table;
       continue;
     }
-    pieces[i] = `text ${standing(stack)}`;
+    pieces[i] = `text ${standing()}`;
     const read = readDefinition(unindented(rest), (k) => paragraphLine(i + k));
-    if (read) defines = true;
-    titled = !read || apart;
+    if (read) reading.defines = true;
+    reading.titled = !read || apart;
     if (read?.taken && apart) {
       // Its lines are gone, and the next starts anew
-      past = i + read.count;
-      leaf = "none";
+      reading.past = i + read.count;
+      reading.leaf = "none";
       pieces[i] = held[i] = "";
     }
   }
-  const state = JSON.stringify([stack.map((c) => [c.kind, c.width, c.bare === lines.length - 1]), leaf, titled, table, lazy === lines.length - 1, leaf === "html" && HTML_BLOCKS.indexOf(html), fence && { ...(fence as OpenFence), block: null }]);
+  const state = JSON.stringify([reading.stack.map((c) => [c.kind, c.width, c.bare === lines.length - 1]), reading.leaf, reading.titled, reading.table, reading.lazy === lines.length - 1, reading.leaf === "html" && HTML_BLOCKS.indexOf(reading.html), reading.fence && { ...reading.fence, block: null }]);
   // A fence open at the end runs to the last line
-  if (fence !== null) close(lines.length, null);
+  if (reading.fence !== null) close(lines.length, null);
   blocks.sort((a, b) => a.startLine - b.startLine);
-  return { blocks, code, hidden, inner, open, held, pieces, state, defines, loose };
+  return { blocks, code, hidden, inner, open, held, pieces, state, defines: reading.defines, loose: reading.loose };
+
+  /** How many containers a line goes on with whose text is used up after the first `from` of them */
+  function blankEnd(from: number, i: number): number {
+    let low = 0;
+    let high = reading.quotes.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (reading.quotes[middle] < from) low = middle + 1;
+      else high = middle;
+    }
+    const quote = reading.quotes[low];
+    if (quote !== undefined) return quote;
+    const last = reading.stack.length - 1;
+    return reading.stack[last].bare === i - 1 ? Math.max(from, last) : reading.stack.length;
+  }
 
   /** The column of the fence on a line that looks like a swimlane block, from the content of its line on */
   function columnOf(i: number, pos: number): number {
@@ -990,18 +1061,35 @@ function blockNames(blocks: readonly SwimlaneBlock[], prefix: string): string[] 
   return blocks.map((b) => b.name ?? (b.problem ? `${prefix}-line-${b.startLine}` : `${prefix}-${++unnamed}`));
 }
 
+/** What the diagrams of a page so far have taken: the names that their ids are made from, and the ids */
+export interface PageIds {
+  readonly names: Set<string>;
+  readonly ids: Set<string>;
+}
+
 /**
- * The name under which a block's ids are made in a page: its own, or, where
- * an earlier block's ids have it, the first free of `NAME-2`, `NAME-3`, ...
- * Internal: not exported by the package.
+ * Draws a block under its own name, or, where an earlier block has that name
+ * or an id that the drawing would have, under the first free of `NAME-2`,
+ * `NAME-3`, ...: the id of one diagram can be that of a part of another
+ * (`a-title` is also the title's of `a`). Internal: not exported by the
+ * package.
  *
- * @param used - The names that earlier blocks' ids have; the one given is added
+ * @param used - What earlier blocks have taken; what this one takes is added
+ * @param draw - Draws the block with ids made from the name given
+ * @param htmlOf - The HTML of a drawing, whose ids are read
  */
-export function freeName(name: string, used: Set<string>): string {
-  let free = name;
-  for (let n = 2; used.has(free); n++) free = `${name}-${n}`;
-  used.add(free);
-  return free;
+export function drawFree<T>(name: string, used: PageIds, draw: (idName: string) => T, htmlOf: (drawn: T) => string): T {
+  for (let n = 1; ; n++) {
+    const idName = n === 1 ? name : `${name}-${n}`;
+    if (used.names.has(idName)) continue;
+    const drawn = draw(idName);
+    // (a text of a diagram is escaped, so only an attribute reads so)
+    const ids = Array.from(htmlOf(drawn).matchAll(/ id="([^"]*)"/g), (m) => m[1]);
+    if (ids.some((id) => used.ids.has(id))) continue;
+    used.names.add(idName);
+    for (const id of ids) used.ids.add(id);
+    return drawn;
+  }
 }
 
 /** A block as the public API gives it, without what the scan keeps for writing */
@@ -1058,14 +1146,15 @@ function renderBlock(
  * stays visible as code, preceded by an error message, so a document never
  * loses content. Use it in static site generators or Markdown previews that
  * accept HTML; the default theme here is "auto". Every diagram has ids of
- * its own: a block whose name an earlier one has gets `NAME-2`, ... in them.
+ * its own: a block whose name or ids an earlier one has gets `NAME-2`, ... in them.
  *
  * @param markdown - Markdown text
  * @param options - Layout and render options for every diagram
  * @returns Markdown with inline SVG
- * @throws RangeError for invalid option values, also without a diagram
+ * @throws RangeError for invalid option values, also without a diagram, or a text that is none
  */
 export function renderMarkdown(markdown: string, options: MarkdownOptions = {}): string {
+  checkSource("markdown", markdown);
   options = stated(options);
   checkPageOptions(options);
   const lines = sourceLines(markdown);
@@ -1078,10 +1167,11 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
   // Runs of lines joined at the end, never spread into arguments: a long document overflowed the stack
   const out: (readonly string[])[] = [];
   let next = 0;
-  const used = new Set<string>();
+  const used: PageIds = { names: new Set(), ids: new Set() };
   blocks.forEach((block, k) => {
     out.push(lines.slice(next, block.startLine - 1));
-    const result = renderBlock(block, names[k], { theme: "auto", ...options }, true, "", lines, freeName(names[k], used));
+    const draw = (idName: string) => renderBlock(block, names[k], { theme: "auto", ...options }, true, "", lines, idName);
+    const result = drawFree(names[k], used, draw, (drawn) => ("svg" in drawn ? drawn.svg : ""));
     // In a quote or a list item, every line keeps the marks of its containers (DD-107)
     const within = (html: string): string[] => html.split("\n").map((line, i) => (i === 0 ? block.lead : block.prefix) + line);
     if ("svg" in result) {
@@ -1121,12 +1211,13 @@ export interface SwimlaneHtmlOptions extends MarkdownOptions {
  * @param source - Diagram source (the block's content)
  * @param options - Block name, fence line, and layout and render options
  * @returns HTML and, for a source with an error, the error
- * @throws RangeError for invalid option values
+ * @throws RangeError for invalid option values, or a text that is none
  */
 export function renderSwimlaneHtml(
   source: string,
   options: SwimlaneHtmlOptions = {}
 ): { readonly html: string; readonly error?: MarkdownDiagramError } {
+  checkSource("source", source);
   return swimlaneHtml(source, options);
 }
 
@@ -1137,7 +1228,7 @@ export function renderSwimlaneHtml(
  * Internal: not exported by the package.
  *
  * @param markdown - The Markdown document that holds the block, if known
- * @param idName - The name the diagram's ids are made from, if not the block's ({@link freeName})
+ * @param idName - The name the diagram's ids are made from, if not the block's ({@link drawFree})
  */
 export function swimlaneHtml(
   source: string,
@@ -1242,9 +1333,10 @@ function refusalsOf(lines: readonly string[], blocks: readonly FoundBlock[], nam
  * package.
  *
  * @param options - The name prefix of unnamed blocks, and the language
- * @throws RangeError for a language other than "en" and "ja"
+ * @throws RangeError for a language other than "en" and "ja", or a text that is none
  */
 export function refusedBlocks(markdown: string, options: Pick<MarkdownImageOptions, "namePrefix" | "locale"> = {}): MarkdownDiagramError[] {
+  checkSource("markdown", markdown);
   const lines = sourceLines(markdown);
   const w = markdownWording(options.locale);
   const { blocks } = scanDocument(lines, w);
@@ -1533,12 +1625,13 @@ function altText(title: string): string {
  * @param markdown - Markdown text
  * @param options - Image folder, name prefix, and layout and render options
  * @returns Updated Markdown, SVG files to write, and errors
- * @throws RangeError for invalid option values, also without a diagram
+ * @throws RangeError for invalid option values, also without a diagram, or a text that is none
  */
 export function syncMarkdownImages(
   markdown: string,
   options: MarkdownImageOptions = {}
 ): MarkdownSyncResult {
+  checkSource("markdown", markdown);
   options = stated(options);
   checkPageOptions(options);
   const lines = sourceLines(markdown);

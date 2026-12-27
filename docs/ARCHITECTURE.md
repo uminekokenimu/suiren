@@ -8,42 +8,66 @@ rules and points to the decisions behind them.
 
 | File | Role | Environment |
 |------|------|-------------|
-| `src/index.ts` | Public API: `render(source, options)` and re-exports | any |
-| `src/parser.ts` | DSL text → lanes, nodes, edges (`ParseResult`); errors and their hints in English or Japanese (DD-106) | any |
-| `src/layout.ts` | Runs the stages of the layout → `LayoutResult`: one pass, retries with more room, modes, width fitting, orientation (DD-071) | any |
+| `src/index.ts` | Public API: `render(source, options)`, re-exports, and the functions that check content and drawings of a caller before they hand them on (DD-152) | any |
+| `src/parser.ts` | Step two of reading: the statements → lanes, nodes, edges (`ParseResult`) and their places (DD-139); errors and their hints in English or Japanese (DD-106); `parse` and `locate`, which run both steps | any |
+| `src/parserwords.ts` | The messages of `parser.ts`, every error and hint, in English and Japanese (DD-106, DD-149) | any |
+| `src/statements.ts` | Step one of reading: DSL text → the statements as written, as plain data (DD-139); the patterns of the notation and the functions that look at one line of text only | any |
+| `src/layout.ts` | The entrance of the layout: checks options and limits, defaults of the modes, the order of the lanes → `LayoutResult` (DD-143) | any |
+| `src/integrating.ts` | The integrating part (`integrate`, DD-143): runs the parts of the layout, again with more room (DD-113, DD-154), to fit a width, or for overview mode under two settings, and chooses the drawing | any |
 | `src/numbers.ts` | The numbers of the steps of `swimlane numbered` (DD-079), for the layout | any |
-| `src/metrics.ts` | Layout options and the sizes derived from them; lines of text and sizes of steps | any |
+| `src/metrics.ts` | The sizes derived from the options of the layout; lines of text and sizes of steps; the numbers that the drawing must agree on (DD-151) | any |
+| `src/labelsizes.ts` | The size of an arrow's label and the straight line it needs (DD-063, DD-146), for placement and labelling | any |
 | `src/options.ts` | The checks of option values for every public function: one `RangeError` per wrong value, naming the option, the value, and what is allowed; the bounds of the numeric options (DD-108) | any |
-| `src/ranks.ts` | The row of each step: loops, the longest path, handoffs on a row, fork/join bars, phases one after the other (DD-075) | any |
+| `src/entrance.ts` | The check of data that a caller made or changed by hand: the content handed to the layout and the two lane suggestions, a drawing handed to the renderer, the scroll box and the line anchors. One `RangeError` that names the field and what is allowed; called once, in `index.ts` (DD-152) | any |
+| `src/loops.ts` | The arrows that close a loop (DD-014) or lead back to an earlier phase (DD-075) | any |
+| `src/ranks.ts` | The row of each step: the longest path, handoffs on a row, fork/join bars, phases one after the other (DD-075) | any |
 | `src/flows.ts` | The separate flows of a diagram (no arrow between them), which of them stand woven into each other in a lane, and their turns (DD-133), for the ranks | any |
 | `src/packing.ts` | Grids of equivalent steps (DD-033) | any |
-| `src/placement.ts` | Lanes and their groups (DD-076), rows, bands of the phases, positions of steps, bar spans, routing tracks | any |
-| `src/labels.ts` | Placement of edge labels on their routes, called by the layout | any |
-| `src/router.ts` | Orthogonal edge routing, called by the layout: the order of the arrows, which share ports and trunks, where each may go (DD-071) | any |
-| `src/routegrid.ts` | The router's sparse grid: ports of steps, lines to run on, who occupies them | any |
-| `src/routesearch.ts` | The search of one route (A*), its costs, and the trees of arrows that run together | any |
+| `src/placement.ts` | Content, settings, and hints → the placed diagram (`place`, DD-140); the planning behind it (size and row of every step) | any |
+| `src/positions.ts` | Lanes and their groups (DD-076), rows, bands of the phases, positions of steps, bar spans | any |
+| `src/asking.ts` | Placed diagram and content → the request to the routing (`ask`, DD-141): boxes, links, and the lines that arrows may run on | any |
+| `src/finishing.ts` | Placed diagram, lines, and labels → `LayoutResult` (`finish`, DD-140): the size of the whole, turning for horizontal lanes, title, connectors, old names | any |
+| `src/labelling.ts` | The entrance of labelling (DD-142): request, lines, and texts → the boxes of the labels (`label`), and the lines evened with them (`even`) | any |
+| `src/labels.ts` | Placement of edge labels on their routes, and what becomes of them when a line moves | any |
+| `src/routing.ts` | The entrance of the routing: a request → its lines (`route`, DD-141, DD-145); how many lines a request lacks (`linesMissing`, DD-154) | any |
+| `src/router.ts` | Orthogonal routing of links between boxes: the order of the links, which share ports and trunks, where each may go (DD-071) | any |
+| `src/routegrid.ts` | The router's sparse grid: ports of boxes, lines to run on, who occupies them | any |
+| `src/routesearch.ts` | The search of one route (A*), its costs, and the trees of links that run together | any |
 | `src/routequeue.ts` | The priority queue of that search | any |
 | `src/routecommit.ts` | Recording a found route in the grid's occupancy: runs, shared trunks, taken ports | any |
-| `src/routemend.ts` | The second search of a stretch of a route that crosses an arrow twice or runs close against one (DD-095) | any |
-| `src/routeslide.ts` | Even lines about the lanes' boundaries: stretches of the finished lines slide to a better track of their gap (DD-136) | any |
+| `src/routemend.ts` | The second search of a stretch of a route that crosses a link twice or runs close against one (DD-095) | any |
+| `src/routeslide.ts` | Even lines about the lanes' boundaries: stretches of the finished lines slide to a better track of their gap (DD-136); called by `labelling.ts` | any |
 | `src/laneorder.ts` | Optional lane order suggestion (DD-022); a group of lanes stays in one piece (DD-076) | any |
 | `src/laneswap.ts` | The one swap of two neighbouring lanes that leaves the fewest crossings, by trial drawings (DD-132); above the layout, used by the check when asked | any |
 | `src/renderer.ts` | `LayoutResult` → SVG string, themes, interaction style | any |
+| `src/connectortags.ts` | Connector tags (DD-049): where they may go, what they keep clear of, and the place and link of each one | any |
 | `src/linemarks.ts` | Junction dots, crossing gaps by importance, patches on dashed lines (DD-048), the number of crossings that a reader counts (DD-132) | any |
-| `src/check.ts` | Likely mistakes that still parse: names that look the same or are one name spelled two ways, lanes and phases without steps, syntax of other notations inside a name, lines of other notations read as something else (a lane named `> S: Order`, a label like a step, a step named like a lane), an arrow in a comment after content, loose ends, a decision's arrow without a label, a decision with one way out, a loop that no arrow leaves, one answer on two arrows of a decision, steps without an id in a text with ids and a number on its `ids` line that is behind (DD-130), and, only when asked, a swap of two lanes with fewer crossings (DD-132) (`suiren check`, DD-047, DD-065, DD-068, DD-075, DD-083, DD-084, DD-085, DD-109); the findings and the titles of their fixes in English or Japanese (DD-106) | any |
+| `src/evaluation.ts` | The plain sums of a drawing (its size, and what the makers of lines and labels report), and which of two drawings of one diagram is better in an order of sums (DD-137); the full evaluation stands with the tests (DD-147) | any |
+| `src/forms.ts` | The forms of the data that pass between the parts of the tool, and the options of the layout (DD-138); types only | any |
+| `src/spacing.ts` | Distances between lines that parts share which do not use each other: the pitch of the lines that arrows may run on and their distance from a box, for placement and asking (DD-141); what is a close run, for routing and labelling (DD-142) | any |
+| `src/check.ts` | Likely mistakes that still parse: names that look the same or are one name spelled two ways, lanes and phases without steps, syntax of other notations inside a name, lines of other notations read as something else (a lane named `> S: Order`, a label like a step, a step named like a lane), an arrow in a comment after content, loose ends, a decision's arrow without a label, a decision with one way out, a loop that no arrow leaves, one answer on two arrows of a decision, steps without an id in a text with ids and a number on its `ids` line that is behind (DD-130), and, only when asked, a swap of two lanes with fewer crossings (DD-132) (`suiren check`, DD-047, DD-065, DD-068, DD-075, DD-083, DD-084, DD-085, DD-109); the findings and the titles of their fixes in English or Japanese (DD-106). A list of rules, each a function of the facts (DD-144) | any |
+| `src/checkwords.ts` | The words of `check.ts`, every finding and title of a fix, in English and Japanese (DD-106, DD-149) | any |
+| `src/checkfacts.ts` | The facts of the check: what several of its rules ask, worked out once from what was read (DD-144) | any |
+| `src/checknames.ts` | What one name holds: syntax of other notations, and the keys under which two names count as one (DD-065, DD-068, DD-083) | any |
 | `src/ids.ts` | The forms of a text with ids of steps, there and back as edits of the references alone (`suiren ids`, DD-130) | any |
+| `src/idwords.ts` | The messages of `ids.ts` in English and Japanese (DD-106, DD-149) | any |
 | `src/diff.ts` | The difference between two versions of a diagram: lanes, steps, and arrows added, removed, or changed, with their places; what else changed; the united diagram (the new version with the removed parts where they stood) that the layout and the renderer draw with its marks; the summary in English or Japanese (`suiren diff`, DD-090) | any |
+| `src/diffwords.ts` | The words of `diff.ts` in English and Japanese, and the types of what else changed (DD-106, DD-149) | any |
 | `src/accessibility.ts` | Generated text: default title and summary, step names and descriptions, English or Japanese (DD-045) | any |
-| `src/utils.ts` | Text width estimate, XML escaping, the lines of a text (`sourceLines`, DD-073), applying edits to a source (`applyEdits`, DD-070) | any |
+| `src/accessibilitywords.ts` | The words of `accessibility.ts` in English and Japanese (DD-106, DD-149) | any |
+| `src/utils.ts` | Text width estimate (`getTextEm`, DD-067) | any |
+| `src/helpers.ts` | Plain helpers for every part (DD-138): the lines of a text (`sourceLines`, DD-073), applying edits to a source (`applyEdits`, DD-070), XML escaping (DD-059), small sums of pixels and lanes | any |
 | `src/glyphwidths.ts` | Advance widths of ASCII, Latin-1, Greek, and Cyrillic letters, read from fonts by `tools/glyph-widths.mjs` (DD-067) | any |
 | `src/wrap.ts` | Line breaking of names: Latin between words, Japanese between phrases and words by character class (DD-034, DD-064, DD-119) | any |
 | `src/scroll.ts` | Scroll box HTML with sticky lane names (`renderScrollable`, DD-037), and its rules for print in a `<style>` scoped to the box (DD-114) | any |
 | `src/markdown.ts` | ```` ```swimlane ```` blocks in Markdown: inline SVG or image sync (DD-032); line anchors for editor previews (DD-055) | any |
+| `src/markdownwords.ts` | The messages of `markdown.ts` in English and Japanese (DD-106, DD-149) | any |
 | `src/anchors.ts` | Where steps are written and drawn, by row; the longest run in order; the line ↔ scroll position map (DD-055) | any |
 | `src/markdown-it.ts` | markdown-it plugin (`suiren/markdown-it`, DD-050) | any |
 | `src/remark.ts` | remark plugin (`suiren/remark`, DD-050) | any |
 | `src/interactive.ts` | Click and keyboard events for diagrams in a page (`suiren/interactive`) | browser |
 | `src/cli.ts` | The `suiren` command (the only module that reads and writes files) | Node.js |
+| `src/cliwords.ts` | The words of `cli.ts` in English and Japanese (DD-106, DD-149) | any |
 | `vscode/extension.cjs` | VS Code extension: the markdown-it plugin in the Markdown preview (DD-052); `.swim` preview, problems, outline (DD-053); completion, rename, quick fixes, saving as SVG and PNG (DD-070); hover on ids (DD-130); not in the npm package | VS Code |
 | `vscode/swim.mjs` | The extension's parts that need no VS Code: preview page, problems, outline, places, links (DD-053); what completion offers, the edits of a rename and of quick fixes, the files to save, the queue of the render thread (DD-070); what an id stands for (DD-130) | any |
 | `vscode/render-worker.cjs` | The thread that draws previews and files to save, one job at a time (DD-070) | Node.js worker |
@@ -54,6 +78,40 @@ rules and points to the decisions behind them.
 `test/boundaries.test.js` enforces the environment column, and that the modules import each
 other in no circle, imports of types included.
 
+What the tool tells a person is made from keys (DD-106): the place that finds something names a
+key and hands values, and the sentence comes from the English or the Japanese table of that
+module's words file (`parserwords.ts` beside `parser.ts`, and so on; DD-149). A words file holds
+the tables, what only they use, and the function that gives the table of a language; it imports
+nothing of the logic.
+
+## Parts and who may use whom (DD-138)
+
+The files belong to parts. A part takes and gives plain data, in forms that a person could
+write by hand, and uses only the parts named here. Every part may use the forms and the plain helpers:
+
+| Part | Does | May use, besides the forms and the plain helpers | Files |
+|------|------|------|------|
+| entrances and features | the command, the library's entry, Markdown and its plugins, the check, the difference | layout, reading, evaluation, drawing | `cli.ts`, `cliwords.ts`, `index.ts`, `interactive.ts`, `scroll.ts`, `markdown.ts`, `markdownwords.ts`, `markdown-it.ts`, `remark.ts`, `anchors.ts`, `check.ts`, `checkwords.ts`, `checkfacts.ts`, `checknames.ts`, `ids.ts`, `idwords.ts`, `diff.ts`, `diffwords.ts`, `laneswap.ts` |
+| layout | content and options → finished diagram: checks the limits, fills in the mode, orders the lanes, and has it drawn | integrating part | `layout.ts`, `laneorder.ts` |
+| integrating part | runs the parts, measures, compares, chooses; computes no place and no line itself | placement, asking, routing, labelling, finishing, evaluation | `integrating.ts` |
+| reading | text → content of the diagram | nothing | `parser.ts`, `parserwords.ts`, `statements.ts` |
+| placement | content and settings → where lanes, rows and steps stand | sizes, facts | `placement.ts`, `ranks.ts`, `packing.ts`, `positions.ts` |
+| asking | placed diagram and content → what the routing is asked, in rectangles and points | facts | `asking.ts` |
+| routing | rectangles and the arrows wanted between them → lines | nothing | `routing.ts`, `router.ts`, `routegrid.ts`, `routequeue.ts`, `routesearch.ts`, `routecommit.ts`, `routemend.ts` |
+| labelling | lines and texts → places of the labels; lines evened together with their labels | sizes | `labelling.ts`, `labels.ts`, `routeslide.ts` |
+| finishing | placed diagram, lines and labels → finished diagram | sizes, facts | `finishing.ts` |
+| evaluation | drawing → its plain sums; which of two is better in an order of sums | nothing | `evaluation.ts` |
+| drawing | finished diagram → SVG | sizes | `renderer.ts`, `connectortags.ts`, `linemarks.ts`, `accessibility.ts`, `accessibilitywords.ts` |
+| sizes | how wide a text is, how names wrap, how large steps and labels are | nothing | `metrics.ts`, `labelsizes.ts`, `utils.ts`, `glyphwidths.ts`, `wrap.ts` |
+| facts | what follows from the content alone: separate flows, arrows that close loops, numbers of steps | nothing | `flows.ts`, `loops.ts`, `numbers.ts` |
+| plain helpers | the lines of a text and edits to it, escaping, small sums of pixels and lanes | nothing | `helpers.ts` |
+| forms | the forms of the data, and the checks of settings and of data from outside | nothing | `types.ts`, `forms.ts`, `options.ts`, `entrance.ts`, `spacing.ts` |
+
+`test/parts.json` holds the same table as data, and `test/parts.test.js` compares the two and
+every import between the files with it. No import goes against the table. An
+exception would be listed in `test/parts.json` with what has to move for it to go; an import against
+the table that is not listed fails the test, and so does an entry whose import is gone.
+
 ## Data flow
 
 ```
@@ -61,10 +119,32 @@ DSL text ─ parse ─▶ ParseResult ─ layout (+ router) ─▶ LayoutResult 
                                                                      └ markdown / cli wrap it
 ```
 
-## Parser (`parser.ts`, DSL in [DSL.md](DSL.md))
+## Parser (`parser.ts` with `statements.ts`, DSL in [DSL.md](DSL.md))
+
+Reading takes two steps with plain data between them, the statements as written (DD-139;
+the forms are at the head of `statements.ts`):
+
+1. `statementsOf` in `statements.ts`: the text in, the statements out. It asks nothing about
+   lanes or ids. Of the lines around it a line needs only the shape of the text: whether it
+   is the first statement (`statementsOf`), stands below an arrow at a line's end (`flowAt`,
+   `goOn`), or inside a list (`listAt`). `LINE_KINDS` holds the order in which the kinds are
+   tried. What is no statement becomes one of the kind `fault`, and reading goes on.
+2. `contentOf` in `parser.ts`: the statements in, the content, the places, and the errors out.
+   `settle` walks down once and says what each reference means, given the lanes and the
+   `ids` line above it; `holds` is the one rule that chooses between the two readings a
+   reference may have. `resolveIds` finds what each id stands for. `tie` puts the references to one
+   step together, and what is said of it: shape, phase, links, notes, arrows.
+
+A fault is a key with what fills its message until `inWords` puts it into the language asked
+for, from the tables of `parserwords.ts`; hints for other notations (`syntaxHint`) are keys too. What stands above the first
+fault is tied before that fault is told, so an earlier conflict comes first; in a text with
+an `ids` line the fault is told at once. `readSource` runs both steps for `parse`, `locate`,
+the check, and the forms of ids, and hands out the statements too (`written`). The check has its arrows
+(`arrowsByLine`) and the places of the comments from them; it looks at the raw lines for what a
+message quotes, for whether the rest of a line is empty, and for the few places that DD-139 names.
 
 Line by line (a line ends with a line feed, a carriage return, or both: `sourceLines`
-in `utils.ts`, which the check, `applyEdits()`, and the Markdown functions share, so a
+in `helpers.ts`, which the check, `applyEdits()`, and the Markdown functions share, so a
 line number means the same everywhere, DD-073): control characters and the separators
 U+2028 and U+2029 are read as spaces (DD-059); comments are stripped; arrows, list braces, `＃`, `＝`, and the colon
 after a lane's alias typed in full width are read as their half-width forms, one
@@ -77,7 +157,7 @@ Name = target` lines (DD-024), then
 `ALIAS = Name` lanes, then lines with arrows (split at every `-->` or `--label-->`), then
 standalone `ALIAS: Name` nodes; anything else is a `ParseError` with line and column.
 A line with arrows that ends in one goes on with the next line past comment lines, also
-into a list or out of one (`readStatement`, DD-128); `readSource` gives the check the
+into a list or out of one (`goOn`, DD-128); `readSource` gives the check the
 places of those arrows with the result and the locations.
 A node takes the phase of the last `phase` line above its first mention, or of the one
 above a line on which it stands alone. The lanes of a `group` line are defined above it,
@@ -103,32 +183,76 @@ full-width patterns are applied only up to their last closing, and link lines an
 that look like a lane are read by hand (`linkParts`, `laneLike`). `test/limits.test.js`
 holds each of these to its pattern on random lines.
 
-A step across lanes (`S+L: Name`, DD-124) is read by `spanMatch` only when every part
+`test/reading.test.js` holds what is read and refused in tables: every error with its
+place and its details, the lines that two kinds of statement could take, and which of
+two faults in one source is told. `test/statements.test.js` holds the statements between the
+two steps.
+
+A step across lanes (`S+L: Name`, DD-124) is read as one only when every part
 is a defined alias; its node keeps the home lane in `lane` and gets `lanes`. A second
-pass reads the text again with a map from each covered lane and name to the step: every
+walk ties the settled statements again with a map from each covered lane and name to the step: every
 reference writes all its lanes (in any order), and one that names a covered lane alone,
 or another set, is an error (`spanLanes`). The allowed shapes are checked there too; the
 lanes need not stand next to each other (DD-124).
 
-A text with an `ids` line (DD-130) is read twice: `@5` may stand above the place that names
-it. The first reading finds the first place of each id that has the name (a lane taken over
-from an id is noted as that id, `resolveIds` follows them); the second reads the diagram with
-the names known. Steps across lanes add their second reading after that. `readSource` also
+In a text with an `ids` line (DD-130) `@5` may stand above the place that names it. Between
+settling and tying, `resolveIds` finds the first place of each id that has the name (a lane
+taken over from an id is noted as that id, and followed). `readSource` also
 gives every reference with its end and its id (`refs`), for what edits the references.
 
 ## Layout (`layout.ts` and its stages)
 
-`layout.ts` runs the steps below and decides how often; the steps themselves live in
-`metrics.ts` (4), `packing.ts` (2), `flows.ts` and `ranks.ts` (1, 3), `placement.ts` (5 and the tracks
-for 6), `router.ts` (6), and `labels.ts` (7). Each module uses only the ones before it in
+`layout.ts` is the entrance: it checks the options, does step 0, and hands over to the integrating
+part (`integrating.ts`, DD-143), which runs the steps below and decides how often. The steps themselves live in
+`metrics.ts` (4), `loops.ts` (1), `packing.ts` (2), `flows.ts` and `ranks.ts` (3), `positions.ts` (5),
+`placement.ts` (puts 1 to 5 together), `asking.ts` and `routing.ts` with `router.ts` (6),
+`labelling.ts` with `labels.ts` (7), and `finishing.ts` (9, 10). Of the modules up to `placement.ts` each uses only the ones before it in
 that list (DD-071).
+
+Inside placement the sizes and the plan of the rows are two things (DD-148). `Metrics` holds what follows from the
+options and the texts. `stepShapes` measures every step once, and `stepSizes` gives the map of finished sizes that is
+handed on. The rows have a type for each state: `RowPlan` (by the steps in them), `RoomyRowPlan` (`withLabelRoom`:
+with room for labels), and `PlacedRows` (`placeRows`: with their tops), which `rowTop`, `positionPhases`, and
+`positionNodes` take. Lanes touch: each begins where the one before it ends (`positionLanes`), and `laneStretch` gives
+the start and the width of neighbouring ones.
+
+The rows come from `assignRanksAroundBars(input)` in `ranks.ts`. `RankingInput` holds all that does not change while
+they are given out, and `Ranking` what comes out: the row of each step, and the place of each packed group on its
+rows (DD-038). Which cells of a lane and a row are taken is kept in a grid of its own (`RankGrid`: `firstFreeRow`,
+`takeRow`, `takeBlock`).
+
+The forms of `forms.ts` stand between the steps as plain data (DD-140, DD-141, DD-142). `place(content, settings,
+hints)` gives the **placed diagram** (`Placed`): lanes, groups, phases, rows, steps, blocks, and
+the size of the ground, with nothing about arrows. `finish(placed, drawn, content)` makes the
+finished diagram from it and the lines and labels; with `null` for them it gives the boxes
+alone. A round that is to differ says so in **hints**: `room` (16 px more beside the steps of
+every lane and 24 px between rows, so many times) or `narrow` (names wrapped at a share of the
+usual width, lanes at their least padding). The planning (rows, sizes, grids) stays inside
+`placement.ts`. `place` alone plans afresh each time and remembers nothing; the run that draws one
+diagram makes a place to keep the plans (`keepPlans`) and hands it to every call as a fourth argument,
+unread, so a round with more room plans nothing again (DD-150). Room in one direction alone is asked for in the
+settings (`roomier`, DD-154).
+
+Between placing and routing stands the **request** (`Request`, DD-141). `ask(placed, content)`
+makes it: the steps as boxes with an outline, the arrows as links, and the lines that
+arrows may run on, called tracks below: about every boundary of two lanes, between the columns
+of a block, and between the rows. It names no lane and no type of a step. `route(request)` gives
+the lines, the conflicts, and the work: it hands the request as it is to the router, which reads
+nothing but its fields (DD-145). The tests check what is asked, for every example and for requests written
+by hand (`checkRequest` in `test/requestcheck.js`), and find lines for those that name none (`findLines` in
+`test/routelines.js`, DD-147).
+
+After it stands labelling (DD-142). `label(request, lines, content, placed, settings)` gives a box for each
+label and the penalty of the places it had to take (`Labels`); `even(request, lines, labels, content,
+placed, settings)` gives the lines and the boxes as drawn (`Drawn`), and runs once, for the drawing that is chosen.
 
 0. **Mode** (DD-049): the mode (option, then file, then `document`) fills in defaults
    under the explicit options. `screen`: `staircase`, `evenRows` (every row as tall as
    the tallest), `rowHeight: 70`, and with vertical lanes `maxWidth: 1240`; `overview`:
    `packedGroups: "side"`, `wrapWidth: 120`. In `overview` steps 1 to 5 also run with the
-   options of `document`, and the smaller of the two is drawn (`layoutOverview`, DD-126):
-   the one smaller as placed is routed, the other only if it could still be smaller.
+   options of `document`, and the smaller of the two is drawn (`smallerOfTwo`, DD-126):
+   the one smaller as placed is routed (`leastArea`), the other only if it could still be
+   smaller; two placed diagrams that are the same data are one drawing.
    After the steps below, `screen` marks arrows whose ends are more than a screen apart
    (1180 px across, 640 px along the flow) as connectors.
 1. **Loops**: a DFS finds the edges that close loops (DD-014); ranking ignores them.
@@ -166,18 +290,20 @@ that list (DD-071).
    are sized so their text fits; `uniform` equalizes sizes (DD-035). Rows with taller
    nodes grow individually.
 5. **Positions**: lanes side by side, nodes on their lane's line (packed nodes in
-   columns around it); bars stretch over their branches' lanes (DD-020, DD-023). A data
+   columns around it); bars stretch over their branches' lanes (DD-020, DD-023), towards the
+   middle of a step across lanes, but never over a step on their own row (a bar held back so
+   is widened over its own lane where there is room). A data
    store or document that one step alone writes to stands beside that step on its row
    (DD-048): on the right, or on the left when the step hands over to its right. The
    step stays on the line, so a lane is as wide as its content reaches on both sides of
    its line (`laneExtents`), and the line of a lane with records is not in its middle
    (DD-074). Where a labeled arrow runs
    straight between two steps with nothing between them, the gap below the upper one, or
-   the two lanes, grow as far as the label needs with 20 px of its line in sight
-   (DD-063). Below the last row of a phase
+   the two lanes, grow as far as the label needs with 20 px of its line in
+   sight (DD-063, DD-146). Below the last row of a phase
    there are 24 px more (`PHASE_GAP`), with the line between the two bands in their
    middle, and the routing tracks of that corridor keep a track's distance from the line
-   (`corridorTracks`). A band is at least as long as its title needs, and the titles
+   (`linesAcross` in `asking.ts`). A band is at least as long as its title needs, and the titles
    stand in a band of their own beyond the first lane (`phaseHeaderSize`: `offsetX`, or
    `offsetY` with horizontal lanes, reaches that far; DD-075). The names of the groups
    of lanes have the first part of the header band (`withLaneGroups`:
@@ -197,26 +323,36 @@ that list (DD-071).
    key holds the kind, the wrap width, the weight, and the number.
 6. **Routing** (below). If routes conflict or labels cannot be placed cleanly, lane
    padding and row height grow and the layout is repeated (up to 6 times, 7 while routes
-   still conflict, best kept; DD-113);
+   still conflict, best kept; DD-113). Rounds that are certain to end with conflicts, because more
+   arrows have to pass a place than lines run there (`linesMissing` in `routing.ts`), are passed over
+   when three or more follow each other, and drawn only if no later one comes out clean. Where all of
+   them end with conflicts, room is added in the direction that lacks lines alone (`roomWhereMissing`,
+   DD-154);
    for a label alone only while the drawing has taken less than 2,000,000 steps of the
    router's search, a count that is the same on every machine (DD-066). With
-   `limits.work` the search stops at that many steps (`maxWork` of the router's input,
-   a `LayoutError` from `routesearch.ts`): the first pass passes the error on, and a
-   later pass or a width fit ends there with the best drawing so far. `limits` on
+   `limits.work` the search stops at that many steps (`limit` of the request,
+   a `LayoutError` from `routesearch.ts`): the first routing passes the error on, and a
+   second routing of a pass, a later pass, or a width fit ends there with the best drawing so far. `limits` on
    lanes, steps, and arrows are checked before the first stage (DD-073).
-7. **Labels** (`labels.ts`): clear of nodes, other labels (8 px apart), and other edges'
+7. **Labels** (`label` in `labelling.ts`, `placeLabels` in `labels.ts`; DD-142): clear of nodes, other labels (8 px apart), and other edges'
    lines; on the arrow's own stretches first; among the free spots the one nearest to
    the source along the route, a spot beside the line counting as one 48 px further
    on; a decision is tested as its diamond, so a label may sit right beside a tip
    (DD-062). A label with no such spot takes the nearest free one around its line: a
    spot of its own within 40 px rather than lying across another arrow, and any free
-   spot within 160 px rather than lying over a step (DD-063).
+   spot within 160 px rather than lying over a step (DD-063). In `labels.ts` the places
+   to try (`candidatesAlong`, `spotsAround`), their order (`inOrder`), and the test of a
+   place (`standsFree`, `isPlain`) are apart from
+   each other. A test asks what is near its place (`groundOf`: the steps and labels by the cells
+   they lie in, the lines by the straight tracks they run on), so that the time grows with
+   the number of places tried and hardly with what else the drawing holds.
 8. **Width fitting**: with `maxWidth`, steps 2 to 7 repeat with narrower wrapping
-   (DD-035); a step that would wrap no line differently is skipped (DD-066).
+   (DD-035); a share at which everything stands as in a drawing already made, with and
+   without more room, is skipped (DD-066, DD-140).
 9. **Orientation**: everything above works in flow space, where the flow runs down. For
    horizontal lanes every node's width and height are swapped (bars excepted), lanes are
    sized for their stacked title lines, the header band is as wide as the widest title,
-   and the finished result is transposed (DD-043).
+   and `finish` turns the finished result (DD-043).
 10. **Title** (DD-081): after the width fit and in the drawing's orientation,
    `withTitle` adds the visible title in a band of its own above everything
    (`titleBand` in `metrics.ts`: bold, `TITLE_SIZE_RATIO` = 4/3 of the font size,
@@ -232,30 +368,32 @@ of equivalent steps and records beside their steps are made within one phase onl
 
 A step across lanes (DD-124) takes the first row that is free in every lane it covers
 and marks the cell of each taken (`ranks.ts`), so no step and no grid (`packing.ts`
-leaves it out) lands beside it. `placement.ts` stretches its box from half a step before
+leaves it out) lands beside it. `positions.ts` stretches its box from half a step before
 the line of its first lane to half a step beyond that of its last; the first lane needs
 the left half of a step beside its line, the last the right half, the lanes between
 nothing of their own. When its lanes are not neighbours, its row is taken over its whole
 reach, the lanes in between included, and each run of neighbouring lanes (`laneRuns`,
-`utils.ts`) is a box (`PositionedNode.parts`), with the name wrapped at that box's width;
+`helpers.ts`) is a box (`PositionedNode.parts`), with the name wrapped at that box's width;
 what joins two boxes is a stretch at the middle of the row (`PositionedNode.joins`,
 `spanStrip` thick), where the tie is drawn. The renderer draws the boxes in the layer of
 the boxes and the tie under the arrows: two thin lines in `spanTie`, with the gaps where
-arrows cross from `tiePieces` in `linemarks.ts`. Across vertical lanes `layout.ts` places the lanes once
-before the rows are sized and gives `metrics.ts` the width of each such box
-(`spanWrapEm`, the narrowest part's with lanes in between): the name wraps at it, and `nodeSize` keeps a step's width with the
-height of those lines.
+arrows cross from `tiePieces` in `linemarks.ts`. Across vertical lanes `placement.ts` places the lanes once
+before the rows are sized, and `boxWidths` gives the width of each such box (the narrowest
+part's with lanes in between): `stepSizes` in `metrics.ts` wraps the name at it, and the step
+keeps its width with the height of those lines. A word wider than that box is
+broken, since the box does not grow with it (`wordWidth`, DD-155).
 
-## Routing (`router.ts`, `routegrid.ts`, `routesearch.ts`, `routemend.ts`, `routeslide.ts`)
+## Routing (`router.ts`, `routegrid.ts`, `routesearch.ts`, `routemend.ts`), and the evening of the lines (`routeslide.ts`)
 
-`router.ts` routes the arrows one after another: `startRouting` builds the grid and an
+The router knows boxes, links, and bands (DD-145); below they are called by what they are in a swimlane: steps,
+arrows, and lanes. `router.ts` routes the arrows one after another: `startRouting` builds the grid and an
 empty record of who runs where (`routegrid.ts`), `routingOrder` puts the arrows that can
 be one straight line first and then the short ones (DD-074), and for each arrow `findRoute` takes the ports it may use (`usablePorts`, `endAnchors`),
 the routed arrows it may run with (`sharedTrees`), and searches near its ends before the
 whole grid (`searchRoute` in `routesearch.ts`); `searchAgain` (`routemend.ts`) mends
 the route where it wrongs a routed arrow; `commitRoute` records the route.
 
-In the end `slide` (`routeslide.ts`, DD-136) evens the lines of the layout that is drawn, without
+In the end labelling (`even` in `labelling.ts`, `slide` in `routeslide.ts`; DD-136, DD-142) evens the lines of the layout that is drawn, without
 any search: a stretch beside a lane's boundary, with all arrows that share it, goes to a
 free track of the same gap, on its own side next to the boundary, or on the side with fewer
 lines when it joins the two lanes (DD-129). It moves only where no line, step, or
@@ -337,23 +475,24 @@ packed columns), corridor tracks (between rows), and the lines through node port
   at a head. A second search stops after twice the steps of the first, and all of them
   take at most 5% of the first searches' steps plus 20,000; they count in `work`. A
   routing that ends with conflicts is done once more without mending, up to 1,000,000
-  steps, and the one with fewer conflicts is kept (`routeEdges`, `routeAll`).
+  steps, and the one with fewer conflicts is kept (`routeEdges`, `routeAll`); the first
+  one where the limit of the request ends the second (DD-073).
 - A route that steps aside (a piece across, a piece along, a piece back onto the same
   line) is made straight where no other arrow runs on that line, when that leaves fewer
   steps aside and wrongs no more arrows, crosses no more arrows of its own steps, and no
   more at heads (`straightenAsides`, DD-097; no search).
-- A step across lanes (DD-124) gets the lanes from the layout (`RouterInput.lanes`, given
+- A step across lanes (DD-124) gets the lanes from the request (`Request.bands`, given
   only then). `meetingPart` (`routegrid.ts`) says where it meets each connected node:
   over the lane of a step under it, at that step's line; over the lanes another such
   step covers too; over the lane at the end that faces a step beside it. The usual
   spread of top and bottom ports stands around each such point (`connectedOffsets`),
-  and `overItsLane` keeps an arrow to the ports there, falling back to every port when
+  and `overItsBand` keeps an arrow to the ports there, falling back to every port when
   none reaches. The box blocks passing arrows as any box. With lanes in between, only the
-  solid parts are boxes (`solidBoxes`) and carry ports; `meetingPart` picks the part
+  solid parts are boxes (`solidExtents`) and carry ports; `meetingPart` picks the part
   under the other node or the nearest one (the earlier of two as near). Each join
-  is a fork/join bar to the grid (`bandBoxes`, DD-036): crossed upright at the cost of
-  crossing an arrow (`BAND_CROSSING_COST`) and 200 more outside its middle, where the
-  tint is full (`bandEdgeCost`), never along, and not by the step's own arrows.
+  is a fork/join bar to the grid (`tieExtents`, DD-036): crossed upright at the cost of
+  crossing an arrow (`TIE_CROSSING_COST`) and 200 more outside its middle, where the
+  tint is full (`tieEdgeCost`), never along, and not by the step's own arrows.
 
 ## Renderer (`renderer.ts`)
 
@@ -371,8 +510,9 @@ junction dots from `linemarks.ts` (the less important line yields; DD-048), then
 the source has `legend` lines. A node's text is one block centered in its shape: the
 name (`<tspan font-weight="bold">N.</tspan>` before its first line when numbered, bold
 when marked), and with a note a `suiren-note-rule` hairline as wide as `textWidth` and
-a `suiren-node-note` text of the paragraphs, a gap between two; the renderer derives
-the note's line height and gaps from the font sizes as `metrics.ts` does (DD-078). A
+a `suiren-node-note` text of the paragraphs, a gap between two; the renderer takes
+the note's line height and gaps from `noteSpacing` of `metrics.ts`, as the layout does
+(DD-078). A
 marked step's outline is 2.5 times as thick (`suiren-marked`), its inner lines are not
 (DD-080).
 Every node is a `<g class="suiren-node-group" data-id>` and every edge a
@@ -400,7 +540,7 @@ at the path's start: dashes are counted from where a path begins, and counted fr
 each arrow's own start they filled each other's gaps on the shared stretch, which then
 read as a solid line (DD-075).
 A connector (DD-049) is drawn as two 18 px stubs with tags naming the other end, placed
-clear of steps, lines, labels, and other tags (`tagPlace`: five places at the stub, then
+clear of steps, lines, labels, and other tags (`tagPlace` in `connectortags.ts`: five places at the stub, then
 a grid around its end; a tag never lies on a step, and covers a line, a label, or another
 tag only where nothing nearby is free). A tag away from its stub is joined to it by a thin
 link in the tag's group (`tagLink`: straight, else with one bend); a place whose link
@@ -409,6 +549,24 @@ link. Junction dots and crossing gaps leave it out. In interactive diagrams the 
 follows to the other end.
 Class hooks (`suiren-*`) are named in the guide.
 
+## Measures of a drawing (`evaluation.ts`, DD-137)
+
+The integrating part compares its rounds by `better(a, b, order)`: the first sum of the order in which the two
+drawings differ decides. Its orders (`ORDERS`, DD-143) read only the size and what the routing and the labelling
+report of their work, which `plainSums` gives without a look at the lines.
+
+The full evaluation stands beside the tool, with the tests (`test/evaluation.js`, DD-147).
+`evaluate(drawing)` reads boxes, lines, and labels as drawn (a `LayoutResult`, or the same
+few fields written by hand) and gives data: for each arrow its corners, the side and the part
+of the side of both ends, its length, its crossings, the arrows it lies on, and how much of its line
+its text leaves bare (less than 20 px: the text hides the line, DD-146); two arrowheads
+right beside each other on one side of a step; for the gap about each boundary of two lanes
+the lines that run in it and those that have room; and the sums, with an order for them (`ORDER`).
+The measures move nothing. An order of the integrating part that names a sum of the lines needs this evaluation
+handed in with the parts (`Parts.evaluate`), and has every round measured in full; without it the order is
+refused. The pieces of the lines are sorted by where
+they stand, and lines on exactly one stretch are one track, so that a layout can afford to measure a large diagram.
+
 ## Errors
 
 `SwimlaneProcessingError` (`src/types.ts`) with `type` (`ParseError` or `LayoutError`),
@@ -416,6 +574,16 @@ Class hooks (`suiren-*`) are named in the guide.
 before any work (`src/options.ts`, DD-108): `Option 'name' must be <what is allowed>,
 got <value>`; unknown names are ignored except inside `limits`, `colors`, `darkColors`.
 The CLI prints errors as `file:line:column: message`.
+
+**What comes in from outside is checked once, where it comes in** (DD-152); inside, the parts
+trust each other. There are four doors: the text of a diagram (the reading, `parser.ts`),
+options (the first lines of each exported function, `options.ts`), content handed to
+`layout`, `suggestLaneOrder`, or `suggestLaneSwap`, and a drawing handed to `renderLayout`,
+`scrollableHtml`, or `lineAnchors`. The last two are functions in `index.ts` that call
+`checkContent` or `checkDrawing` (`entrance.ts`) and then the function of the same work
+inside, which the package's own functions call without a check; `lineAnchors` reads the steps
+of a drawing alone and asks for those alone (`checkSteps`). A refusal is a `RangeError`:
+`Argument 'content.nodes[2].lane' must be <what is allowed>, got <value>`.
 
 ## Differences between versions (`diff.ts`, DD-090)
 
@@ -431,7 +599,7 @@ the old one that is gone put back right after the part before it in the old vers
 carrying `change`; a removed lane that would split a group of lanes goes after the
 group. It is laid out and rendered as any diagram, so the layout's invariants hold for
 it; the stages only carry `change` to the positioned lanes, steps, and arrows
-(`placement.ts`, `layout.ts`), and a removed step gets no number (`stepNumbers`). The
+(`positions.ts`, `finishing.ts`), and a removed step gets no number (`stepNumbers`). The
 renderer draws the marks from `LayoutResult` alone: a badge for each part that differs
 (`renderBadge`; on an arrow at a place clear of steps, labels, and other lines where
 there is one, `edgeBadgeCenter`), removed steps hollow, dashed, without shadow, and struck

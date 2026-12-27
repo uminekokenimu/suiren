@@ -18,6 +18,12 @@ on:
       - ".github/workflows/visual.yml"
   workflow_dispatch:
 
+# Every job needs to read the repository and nothing more, so it is said once
+# for the workflow (release.yml and pages.yml name it per job, where the jobs
+# differ; DD-153)
+permissions:
+  contents: read
+
 jobs:
   visual:
     runs-on: ubuntu-latest
@@ -25,6 +31,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22

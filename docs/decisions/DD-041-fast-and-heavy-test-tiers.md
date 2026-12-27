@@ -19,3 +19,5 @@ The rule for when the heavy tier runs on a pull request was widened to every fil
 
 Which seeds of a sweep run in which tier, and how a case is shared between them, is in
 [DD-110](DD-110-seeded-cases-split-between-the-tiers.md).
+
+**Note, 2026-12-27**: the fast tier no longer takes about 10 s; it takes longer today, and [CONTRIBUTING.md](../../CONTRIBUTING.md) says how long.

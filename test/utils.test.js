@@ -1,10 +1,11 @@
 /**
- * Unit tests for utils.ts
+ * Unit tests for utils.ts and helpers.ts
  */
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { applyEdits, isFullWidth, escapeXml, commentText, getTextEm, sourceLines } from "../dist/utils.js";
+import { applyEdits, escapeXml, commentText, sourceLines } from "../dist/helpers.js";
+import { isFullWidth, getTextEm } from "../dist/utils.js";
 
 describe("isFullWidth", () => {
   it("returns false for ASCII characters", () => {

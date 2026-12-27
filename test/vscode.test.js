@@ -385,6 +385,26 @@ describe("VS Code extension: preview of .swim files (DD-053)", () => {
     assert.match((await panel.sent((m) => isUpdate(m) && m.html !== null, sent + 2)).message.html, /suiren-theme-dark/);
   });
 
+  it("asks for one drawing after changes within the wait, which each change starts again", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { fake } = await start();
+    const doc = fake.open("/w/flow.swim", SWIM, { active: true });
+    await fake.vscode.commands.executeCommand("suiren.showPreview", doc.uri);
+    const [panel] = fake.state.panels;
+    await panel.sent(isUpdate);
+    // Every request to draw is told to the page at once
+    const requests = () => panel.webview.posted.filter((m) => m.type === "drawing").length;
+    const before = requests();
+    fake.edit(doc, SWIM.replace("Ship", "Ship goods"));
+    t.mock.timers.tick(100);
+    fake.edit(doc, SWIM.replace("Ship", "Ship goods now"));
+    t.mock.timers.tick(200);
+    assert.strictEqual(requests(), before, "the wait runs from the last change");
+    t.mock.timers.tick(100);
+    assert.strictEqual(requests(), before + 1);
+    assert.match((await panel.sent(isUpdate, 2)).message.html, /Ship goods now/);
+  });
+
   it("draws on another thread, and never shows a drawing of a text that has changed", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const { fake } = await start();

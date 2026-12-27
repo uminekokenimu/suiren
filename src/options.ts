@@ -10,7 +10,7 @@
  * it is an error, since a misspelt limit would quietly lift a bound.
  */
 
-import type { LayoutLimits, LayoutOptions } from "./metrics.js";
+import type { LayoutLimits, LayoutOptions } from "./forms.js";
 import type { ColorTheme, Locale, RendererOptions } from "./types.js";
 
 /** The bounds of a numeric option: from `min` (or above `above`) to `max` */
@@ -48,8 +48,10 @@ export const NUMBER_BOUNDS = {
 /** The bounds of every limit of `limits` (DD-073) */
 const LIMIT_BOUNDS: NumberBounds = { min: 1, whole: true };
 
-const MODES = ["document", "screen", "overview"] as const;
-const LAYOUT_CHOICES = {
+/** The modes (DD-049), as an option and as a word of the diagram's first line */
+export const MODES = ["document", "screen", "overview"] as const;
+/** The words that each option of the layout with a set of values takes */
+export const LAYOUT_CHOICES = {
   mode: MODES,
   defaultMode: MODES,
   laneOrder: ["source", "auto"],
@@ -73,10 +75,35 @@ const CSS_LENGTH = /^(?:none|0|(?:\d+(?:\.\d+)?|\.\d+)(?:[A-Za-z]{1,5}|%))$/;
 /** What a name prefix of the Markdown functions may hold (DD-108) */
 const NAME_PREFIX = /^[A-Za-z0-9_-]+$/;
 
+/**
+ * What a color that goes into a style sheet may not hold (DD-152): whatever
+ * could end its declaration, its rule or the sheet, or begin a text, an
+ * escape or a comment that swallows what follows. Everything that is a color
+ * in CSS does without: functions, variables, and `url(#id)` too.
+ */
+const ENDS_COLOR = /[;{}<>"'\\\p{Cc}]|\/\*/u;
+
+/** The brackets that open a block of CSS in a value, with their closing marks; "{" is refused by itself */
+const CLOSED_BY: Readonly<Record<string, string>> = { "(": ")", "[": "]" };
+
+/**
+ * Whether a "(" or a "[" is left open: in a style sheet its block swallows the
+ * rules behind it. Inside a block only its own closing mark ends it.
+ */
+function leavesOpen(value: string): boolean {
+  const awaited: string[] = [];
+  for (const char of value) {
+    if (Object.hasOwn(CLOSED_BY, char)) awaited.push(CLOSED_BY[char]);
+    else if (char === awaited.at(-1)) awaited.pop();
+  }
+  return awaited.length > 0;
+}
+
 /** The languages of generated words (DD-045) */
 export const LOCALES = ["en", "ja"] as const;
 
-const RENDER_CHOICES = {
+/** The words that each option of the drawing with a set of values takes */
+export const RENDER_CHOICES = {
   theme: ["light", "dark", "auto"],
   locale: LOCALES,
   part: ["all", "header", "body", "title"],
@@ -89,7 +116,7 @@ const COLOR_KEYS: readonly (keyof ColorTheme)[] = [
 ];
 
 /** A value as an error message shows it: texts in quotes, lists and objects as JSON while short */
-function shown(value: unknown): string {
+export function shown(value: unknown): string {
   if (typeof value === "string") return JSON.stringify(value.length > 40 ? `${value.slice(0, 40)}…` : value);
   if (typeof value === "function") return "a function";
   if (typeof value === "bigint") return `${value}n`;
@@ -204,6 +231,18 @@ export function optionError(name: string, allowed: string, value: unknown): Rang
 }
 
 /**
+ * The error of an argument that is no option: its name, what is allowed, and
+ * the value given.
+ *
+ * @param name - The argument, such as "source"; for a part of it the way to that part, such as "content.nodes[2].lane"
+ * @param allowed - What it may be, such as "a text"
+ * @param value - What it was given
+ */
+export function argumentError(name: string, allowed: string, value: unknown): RangeError {
+  return new RangeError(`Argument '${name}' must be ${allowed}, got ${shown(value)}`);
+}
+
+/**
  * The words of a module in a language (DD-106). In each module the English
  * table is written with the types of its parameters, and the Japanese one
  * is declared as `typeof` it: a derived type instead of an interface, so
@@ -224,7 +263,7 @@ export function inLanguage<Words>(en: Words, ja: Words, locale: Locale): Words {
 }
 
 /** A list of choices in words: `"a", "b", or "c"` */
-function choiceWords(choices: readonly string[]): string {
+export function choiceWords(choices: readonly string[]): string {
   const quoted = choices.map((c) => JSON.stringify(c));
   if (quoted.length <= 2) return quoted.join(" or ");
   return `${quoted.slice(0, -1).join(", ")}, or ${quoted.at(-1)}`;
@@ -290,6 +329,16 @@ export function checkText(name: string, value: unknown, filled = false): void {
   if (value == null) return;
   if (typeof value !== "string") throw optionError(name, filled ? "a text that is not blank" : "a text", value);
   if (filled && value.trim() === "") throw optionError(name, "a text that is not blank", value);
+}
+
+/**
+ * Checks a text that a function must be given, such as the source of a
+ * diagram or a Markdown document: unlike an option, it may not be left out.
+ *
+ * @throws RangeError for anything that is no text
+ */
+export function checkSource(name: string, value: unknown): asserts value is string {
+  if (typeof value !== "string") throw argumentError(name, "a text", value);
 }
 
 /**
@@ -360,6 +409,13 @@ export function checkRendererOptions(options: RendererOptions): void {
     const colors = given[name];
     if (checkObject(name, colors, COLOR_KEYS)) {
       for (const key of COLOR_KEYS) checkText(`${name}.${key}`, colors[key], true);
+    }
+  }
+  // Under the theme "auto" the dark colors are written into a style sheet, where escaping for XML does not
+  // hold a value back; `colors` are written into attributes alone, which escaping keeps whole
+  for (const [key, value] of Object.entries(given.darkColors ?? {})) {
+    if (typeof value === "string" && (ENDS_COLOR.test(value) || leavesOpen(value))) {
+      throw optionError(`darkColors.${key}`, 'a CSS color without quotes, a backslash, ";", "{", "}", "<", ">", "/*", an unclosed "(" or "[", or a line break', value);
     }
   }
 }

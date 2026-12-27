@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import MarkdownIt from "markdown-it";
 import { findSwimlaneBlocks, renderMarkdown, renderSwimlaneHtml, syncMarkdownImages } from "../dist/index.js";
+import { refusedBlocks } from "../dist/markdown.js";
 
 const DOC = `# Title
 
@@ -282,5 +283,22 @@ describe("syncMarkdownImages: work that grows with the document (DD-073)", () =>
     const synced = syncMarkdownImages(nested).markdown;
     assert.strictEqual(synced, `${nested}\n<!-- suiren:begin a -->\n![a](diagrams/a.svg)\n<!-- suiren:end -->\n`);
     assert.strictEqual(syncMarkdownImages(synced).markdown, synced);
+  });
+});
+
+describe("what is no text, given where a document's text goes", () => {
+  it("is refused with the argument's name", () => {
+    const functions = [
+      [findSwimlaneBlocks, "markdown"],
+      [renderMarkdown, "markdown"],
+      [syncMarkdownImages, "markdown"],
+      [refusedBlocks, "markdown"],
+      [renderSwimlaneHtml, "source"],
+    ];
+    for (const [fn, name] of functions) {
+      for (const value of [undefined, null, 5, {}, ["A = L"], Buffer.from("A = L")]) {
+        assert.throws(() => fn(value), (e) => e instanceof RangeError && e.message.includes(`'${name}'`) && /a text/.test(e.message), `${fn.name}(${String(value)})`);
+      }
+    }
   });
 });
