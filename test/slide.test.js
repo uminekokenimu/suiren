@@ -10,6 +10,15 @@ import { readFileSync } from "node:fs";
 import { layout } from "../dist/layout.js";
 import { parse } from "../dist/parser.js";
 import { routeChecked as route } from "./requestcheck.js";
+import { integrate } from "../dist/integrating.js";
+import { place, roomier } from "../dist/placement.js";
+import { ask } from "../dist/asking.js";
+import { linesMissing, route as routed } from "../dist/routing.js";
+import { even, label, labelOnOneLine } from "../dist/labelling.js";
+import { finish, leastArea, withMarks, withTitle } from "../dist/finishing.js";
+import { plainSums } from "../dist/evaluation.js";
+import { labelHeight } from "../dist/labelsizes.js";
+import { textMeasure } from "../dist/metrics.js";
 import { labelsAfterSlide } from "../dist/labels.js";
 import { slide } from "../dist/routeslide.js";
 import { readability } from "../tools/readability.mjs";
@@ -171,6 +180,38 @@ describe("the labels of lines that slid (DD-136)", () => {
   });
 });
 
+describe("the steps, lines and labels of a drawing, kept for the moves that are asked of it (DD-165)", () => {
+  const edges = [{ from: "a", to: "b", label: "yes" }, { from: "c", to: "d", label: null }];
+  const nodes = [{ id: "a", label: "a", lane: "l", type: "process", x: 100, y: 110, width: 100, height: 40 }];
+  const metrics = { labelFontSize: 12, labelHeight: 18, text: {}, transposed: false, headerHeight: 0 };
+  const on = { x: 150, y: 150, width: 28, height: 18 };
+  const was = { lines: [line(150, -36, 150, 110, 310), line(400, 300, 400, 0, 9)], boxes: [on, null] };
+  const move = { was, lines: [line(150, -12, 150, 110, 310), was.lines[1]], members: [0], from: 164, to: 188, lo: 110, hi: 310 };
+
+  it("are made again for other steps", () => {
+    assert.deepStrictEqual(labelsAfterSlide(edges, move, nodes, metrics), [{ ...on, x: 174 }, null]);
+    // Steps all along the new place of the line, for the drawing that was asked about a moment ago
+    const wall = { ...nodes[0], id: "x", x: 205, y: 210, width: 30, height: 260 };
+    assert.strictEqual(labelsAfterSlide(edges, move, [...nodes, wall], metrics), null);
+    assert.deepStrictEqual(labelsAfterSlide(edges, move, nodes, metrics), [{ ...on, x: 174 }, null]);
+  });
+
+  it("are not changed by an answer: the same question has the same answer", () => {
+    const first = labelsAfterSlide(edges, move, nodes, metrics);
+    assert.deepStrictEqual(labelsAfterSlide(edges, move, nodes, metrics), first);
+    assert.deepStrictEqual(was.boxes, [on, null]);
+  });
+
+  it("tell what an answer was read from: the way of the stretch, the places asked about, and the arrows", () => {
+    const seen = { places: [], arrows: new Set() };
+    labelsAfterSlide(edges, { ...move, seen }, nodes, metrics);
+    const holds = (r, x, y) => r.x <= x && r.x + r.width >= x && r.y <= y && r.y + r.height >= y;
+    // The way from 164 to 188, the label where it stood, and where it stands
+    for (const [x, y] of [[176, 200], [164, 159], [188, 159]]) assert.ok(seen.places.some((r) => holds(r, x, y)), `${x}, ${y}`);
+    assert.deepStrictEqual([...seen.arrows], [0]);
+  });
+});
+
 describe("whole drawings with their lines slid (DD-136)", () => {
   /** What a layout is judged by: broken rules; crossings, close runs, and pairs that cross twice */
   const judged = (result) => ({ broken: checkLayout(result), counts: [...crossingsAndCloseRuns(linesOf(result)), readability(result).doubleCrossings] });
@@ -204,5 +245,75 @@ describe("whole drawings with their lines slid (DD-136)", () => {
     const { edges, lanes } = layout(parse(example("business/contract-review.swim")));
     const loop = edges.find((e) => e.loop);
     assert.strictEqual(loop.waypoints[0].x, lanes[2].x - 12);
+  });
+});
+
+describe("a refusal of the labels is kept while what it was read from stands (DD-165)", () => {
+  /** How often the labels are asked for each line that moves, at most; asked again after every move it is five times as often here */
+  const MOST_PER_LINE_MOVED = 6;
+
+  /** How often the move of the first line, which is always refused, is asked for, while the second line moves; `tell` enters what the refusal was read from */
+  function askedFor(tell) {
+    const given = input("l0 > l2, r2 > r4");
+    const { lines } = route(given);
+    let asked = 0;
+    const { lines: after } = slid(lines, given, undefined, (move) => {
+      if (move.members[0] !== 0) return move.was.boxes;
+      asked++;
+      tell(move.seen);
+      return null;
+    });
+    assert.deepStrictEqual([places(lines), places(after)], [[[-36], [36]], [[-36], [12]]]);
+    return asked;
+  }
+
+  it("is asked for again where nothing is told of it", () => {
+    assert.strictEqual(askedFor(() => {}), 2);
+  });
+
+  it("stands while no line and no label changes in a place it names, and no line of an arrow it names", () => {
+    // The second line goes from x 236 to 212 between y 310 and 510: this place ends a pixel before it
+    assert.strictEqual(askedFor((seen) => seen.places.push({ x: 150, y: 100, width: 61, height: 220 })), 1);
+    assert.strictEqual(askedFor((seen) => seen.arrows.add(0)), 1);
+  });
+
+  it("is forgotten when a line moves in a place it names, or the line of an arrow it names", () => {
+    assert.strictEqual(askedFor((seen) => seen.places.push({ x: 220, y: 450, width: 1, height: 1 })), 2);
+    // A place that the way of the line only touches, at a corner, counts
+    assert.strictEqual(askedFor((seen) => seen.places.push({ x: 150, y: 100, width: 62, height: 210 })), 2);
+    assert.strictEqual(askedFor((seen) => seen.arrows.add(1)), 2);
+  });
+
+  /** 80 labelled arrows between 40 steps on each side of six lanes: the arrows share their steps, and many moves are refused */
+  const source = `swimlane horizontal\n${Array.from({ length: 6 }, (_, i) => `L${i} = Team ${i}\n`).join("")}${Array.from({ length: 80 }, (_, i) => `L0: a${i % 40} --a label of several words ${i}--> L5: b${(i * 37) % 40}\n`).join("")}`;
+
+  /** What `even` is given for the layout of a diagram that is drawn */
+  function givenToEven(text) {
+    let given;
+    const parts = { place, roomier, ask, route: routed, linesMissing, label, labelOnOneLine, even: (...all) => even(...(given = all)), finish, withTitle, withMarks, leastArea, plainSums };
+    integrate({ content: parse(text), mode: "document", settings: {}, maxWork: Infinity }, parts);
+    return given;
+  }
+
+  /** Slides the lines as `even` does, and counts how often the labels are asked; without `told` the slide does not learn what an answer was read from */
+  function slidAs([request, lines, labels, content, placed, settings], told) {
+    const arrows = request.links.map(({ from }, k) => ({ from, label: content.edges[k].label }));
+    const sizes = { labelFontSize: placed.labelFontSize, labelHeight: labelHeight(placed.labelFontSize), text: textMeasure(settings), transposed: placed.turned, headerHeight: placed.headerHeight, ...(placed.oneLineLabels && { oneLineLabels: true }) };
+    let asked = 0;
+    const drawn = slide({ lines: lines.lines, boxes: labels.boxes }, request.links, request.boxes, request.lines.down, (move) => {
+      asked++;
+      return labelsAfterSlide(arrows, told ? move : { ...move, seen: undefined }, request.boxes, sizes);
+    });
+    return { drawn, asked };
+  }
+
+  it("gives the lines and labels that asking every time gives, with far fewer questions", () => {
+    const given = givenToEven(source);
+    const [kept, plain] = [slidAs(given, true), slidAs(given, false)];
+    assert.deepStrictEqual(kept.drawn, plain.drawn);
+    assert.deepStrictEqual(kept.drawn, even(...given));
+    const moved = kept.drawn.lines.filter((line, k) => JSON.stringify(line) !== JSON.stringify(given[1].lines[k])).length;
+    assert.ok(moved >= 30, `${moved} lines moved`);
+    assert.ok(kept.asked <= MOST_PER_LINE_MOVED * moved && plain.asked > 3 * kept.asked, `${kept.asked} questions with refusals kept, ${plain.asked} without, for ${moved} lines moved`);
   });
 });

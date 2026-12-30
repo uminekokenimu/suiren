@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import { wrapText } from "../dist/wrap.js";
 import { getTextEm } from "../dist/utils.js";
+import { rng } from "./generators.js";
 import { wrapProblems } from "./generators.js";
 
 /** Wraps and joins the lines with "|", so that a test reads like the drawing */
@@ -278,5 +279,74 @@ describe("Every name gives itself back, whatever its characters (DD-119)", () =>
 
   it("starts no line with a space", () => {
     assert.deepStrictEqual(wrapText("x ’ y", 1), ["x ’", "y"]);
+  });
+});
+
+describe("Words are measured once for all the widths that balancing tries (DD-165)", () => {
+  /** Words without a place to break inside: Latin, Cyrillic, kanji, katakana, hiragana */
+  const WORDS = ["a", "order", "the", "review", "Übergröße", "iii", "WWW", "Щит", "承認", "確認", "受付", "東京都", "カタカナ", "システム", "ひらがな"];
+  const OPTIONS = [{}, { bold: true }, { monospace: true }, { wide: true }, { wide: true, bold: true }, { scale: 1.13 }];
+  /** How many narrower widths balancing tries after the full one */
+  const HALVINGS = 12;
+  /** A word is measured alone and with the space after it; the rest is for lines that come close to their limit */
+  const MOST_PER_WORD = 6;
+
+  /** The balanced lines of words that each fit a line, the plain way: every line is measured as a whole, at every width */
+  function plainLines(words, em, options) {
+    const fill = (limit) => {
+      const lines = [];
+      for (const word of words) {
+        const longer = `${lines[lines.length - 1]} ${word}`;
+        if (lines.length > 0 && getTextEm(longer, options) <= limit) lines[lines.length - 1] = longer;
+        else lines.push(word);
+      }
+      return lines;
+    };
+    const full = fill(em);
+    let [lo, hi, best] = [Math.max(...words.map((word) => getTextEm(word, options))), em, full];
+    for (let step = 0; full.length > 1 && step < HALVINGS; step++) {
+      const mid = (lo + hi) / 2;
+      const lines = fill(mid);
+      if (lines.length <= full.length) [best, hi] = [lines, mid];
+      else lo = mid;
+    }
+    return best;
+  }
+
+  it("gives the lines of a plain filling, also at widths that some words fill exactly", () => {
+    let [texts, exact] = [0, 0];
+    for (const seed of [1, 2, 3]) {
+      const r = rng(seed);
+      const pick = (list) => list[Math.floor(r() * list.length)];
+      for (let n = 0; n < 300; n++) {
+        const words = Array.from({ length: 2 + Math.floor(r() * 39) }, () => pick(WORDS));
+        const options = pick(OPTIONS);
+        const widest = Math.max(...words.map((word) => getTextEm(word, options)));
+        // The width of some words in a row, which fill a line to its limit; or any width from the widest word on
+        const from = Math.floor(r() * words.length);
+        const filled = getTextEm(words.slice(from, from + 1 + Math.floor(r() * 6)).join(" "), options);
+        const em = r() < 0.5 && filled >= widest ? filled : widest + Math.floor(r() * 200) / 10;
+        const lines = wrapText(words.join(" "), em, options);
+        assert.deepStrictEqual(lines, plainLines(words, em, options), `seed ${seed}, text ${n}: ${words.join(" ")} at ${em} with ${JSON.stringify(options)}`);
+        texts++;
+        if (lines.length > 1 && lines.some((line) => getTextEm(line, options) === em)) exact++;
+      }
+    }
+    assert.ok(texts === 900 && exact >= 50, `${exact} of ${texts} texts have a line that is exactly as wide as the limit`);
+  });
+
+  it("measures a text a few times for each word, however many widths are tried", () => {
+    const words = Array.from({ length: 3000 }, (_, k) => ["a", "bcd", "ef"][k % 3]);
+    let measured = 0;
+    // Each measuring of a text reads the scale once
+    const options = {
+      get scale() {
+        measured++;
+        return undefined;
+      },
+    };
+    const lines = wrapText(words.join(" "), 30, options);
+    assert.deepStrictEqual(lines, plainLines(words, 30, {}));
+    assert.ok(lines.length > 50 && measured > 0 && measured <= MOST_PER_WORD * words.length, `${measured} texts measured for ${words.length} words on ${lines.length} lines`);
   });
 });

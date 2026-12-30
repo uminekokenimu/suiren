@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Diagrams with many labelled arrows are laid out faster, and no drawing changes (DD-165).
+  Measured with Node.js 22 on four cores: 120 labelled arrows across twenty lanes take 0.7 s
+  where they took 1.4 s, 240 take 3 s where they took 23 s, and a decision with 240 labelled
+  arrows takes 0.9 s where it took 1.5 s. A name of 130,000 words is laid out in a third of the
+  time (in a decision 0.5 s, before 1.6 s). Large diagrams whose time goes into the routing take
+  as long as before.
+
 ## [0.4.1] - 2026-12-30
 
 ### Added

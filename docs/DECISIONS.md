@@ -172,3 +172,4 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-162](decisions/DD-162-a-block-named-like-a-device-is-unnamed.md) | A Block Named Like a Device Is Unnamed | Current |
 | [DD-163](decisions/DD-163-a-diagram-from-outside-is-drawn-within-limits.md) | A Diagram From Outside Is Drawn Within Limits | Current |
 | [DD-164](decisions/DD-164-the-preview-stops-a-drawing-and-opens-no-file-outside-the-workspace.md) | The Preview Stops a Drawing and Opens No File Outside the Workspace | Current |
+| [DD-165](decisions/DD-165-labels-and-names-are-not-worked-out-twice.md) | Labels and Names Are Not Worked Out Twice | Current |

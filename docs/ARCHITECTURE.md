@@ -29,6 +29,7 @@ rules and points to the decisions behind them.
 | `src/finishing.ts` | Placed diagram, lines, and labels → `LayoutResult` (`finish`, DD-140): the size of the whole, turning for horizontal lanes, title, connectors, old names | any |
 | `src/labelling.ts` | The entrance of labelling (DD-142): request, lines, and texts → the boxes of the labels (`label`), what they would report with one line each (`labelOnOneLine`, DD-156), and the lines evened with them (`even`) | any |
 | `src/labels.ts` | Placement of edge labels on their routes, and what becomes of them when a line moves | any |
+| `src/labelplaces.ts` | The places on and beside its line that a label could take, in the order of trying, made as far along the line as they are asked for (DD-165) | any |
 | `src/routing.ts` | The entrance of the routing: a request → its lines (`route`, DD-141, DD-145); how many lines a request lacks (`linesMissing`, DD-154) | any |
 | `src/router.ts` | Orthogonal routing of links between boxes: the order of the links, which share ports and trunks, where each may go (DD-071) | any |
 | `src/routegrid.ts` | The router's sparse grid: ports of boxes, lines to run on, who occupies them | any |
@@ -98,7 +99,7 @@ write by hand, and uses only the parts named here. Every part may use the forms 
 | placement | content and settings → where lanes, rows and steps stand | sizes, facts | `placement.ts`, `ranks.ts`, `packing.ts`, `positions.ts` |
 | asking | placed diagram and content → what the routing is asked, in rectangles and points | facts | `asking.ts` |
 | routing | rectangles and the arrows wanted between them → lines | nothing | `routing.ts`, `router.ts`, `routegrid.ts`, `routequeue.ts`, `routesearch.ts`, `routecommit.ts`, `routemend.ts` |
-| labelling | lines and texts → places of the labels; lines evened together with their labels | sizes | `labelling.ts`, `labels.ts`, `routeslide.ts` |
+| labelling | lines and texts → places of the labels; lines evened together with their labels | sizes | `labelling.ts`, `labels.ts`, `labelplaces.ts`, `routeslide.ts` |
 | finishing | placed diagram, lines and labels → finished diagram | sizes, facts | `finishing.ts` |
 | evaluation | drawing → its plain sums; which of two is better in an order of sums | nothing | `evaluation.ts` |
 | drawing | finished diagram → SVG | sizes | `renderer.ts`, `connectortags.ts`, `linemarks.ts`, `accessibility.ts`, `accessibilitywords.ts` |
@@ -287,7 +288,8 @@ placed, settings)` gives the lines and the boxes as drawn (`Drawn`), and runs on
    Latin, Greek, and Cyrillic, an em for CJK (also in bold, DD-118), nothing for marks that sit on another
    character, more than an em for an emoji (DD-067), with own widths for wide fonts
    such as Verdana (DD-046); labels wrap into balanced lines without cutting
-   words, Japanese ones included (`wrap.ts`; DD-034, DD-064, DD-119); decisions
+   words, Japanese ones included (`wrap.ts`; DD-034, DD-064, DD-119), and the words are
+   measured once for all the widths that balancing tries (DD-165); decisions
    are sized so their text fits; `uniform` equalizes sizes (DD-035). Rows with taller
    nodes grow individually.
 5. **Positions**: lanes side by side, nodes on their lane's line (packed nodes in
@@ -353,9 +355,11 @@ placed, settings)` gives the lines and the boxes as drawn (`Drawn`), and runs on
    on; a decision is tested as its diamond, so a label may sit right beside a tip
    (DD-062). A label with no such spot takes the nearest free one around its line: a
    spot of its own within 40 px rather than lying across another arrow, and any free
-   spot within 160 px rather than lying over a step (DD-063). In `labels.ts` the places
-   to try (`candidatesAlong`, `spotsAround`), their order (`inOrder`), and the test of a
-   place (`standsFree`, `isPlain`) are apart from
+   spot within 160 px rather than lying over a step (DD-063). The places
+   on and beside the line (`candidatesAlong`) and their order (`inOrder`) are in `labelplaces.ts`;
+   they are made only as far along the line as they are asked for (`placesAlong`, DD-165), since
+   most labels take one near its start. The spots around a line (`spotsAround`) and the test of a
+   place (`standsFree`, `isPlain`) are in `labels.ts`, apart from
    each other. A test asks what is near its place (`groundOf`: the steps and labels by the cells
    they lie in, the lines by the straight tracks they run on), so that the time grows with
    the number of places tried and hardly with what else the drawing holds.
@@ -412,7 +416,10 @@ free track of the same gap, on its own side next to the boundary, or on the side
 lines when it joins the two lanes (DD-129). It moves only where no line, step, or
 arrowhead is in between and no line then runs close beside another, so nothing crosses that
 did not. After each move `labelsAfterSlide` (`labels.ts`) takes the labels along; where one of
-them finds no place, the stretch stays.
+them finds no place, the stretch stays. Such a refusal is kept with the places and arrows that
+it was read from, and the move is not asked for again until a move changes one of them; the
+steps, labels and lines of a drawing are indexed once for all the moves that are asked of it,
+and only the tracks of the lines that moved are made again (DD-165).
 
 A* search on a sparse grid made of gutter tracks (beside lane boundaries and between
 packed columns), corridor tracks (between rows), and the lines through node ports.

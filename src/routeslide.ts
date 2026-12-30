@@ -35,6 +35,38 @@ export interface Slid {
   readonly hi: number;
   /** Whether it went to the other side of the boundary */
   readonly over: boolean;
+  /**
+   * For whoever answers for the labels to enter all that the answer was read
+   * from: {@link slide} then does not ask for a refusal again while that
+   * stands. A refusal of which nothing is entered is asked for every time.
+   */
+  readonly seen?: Seen;
+}
+
+/**
+ * What an answer about the labels of a move was read from, besides the move
+ * itself and the steps, which do not change: while no line and no label
+ * changes in one of the places, and no line of one of the arrows, the same
+ * move has the same answer.
+ */
+export interface Seen {
+  /** Each place in which lines or labels were looked for, with the room around it that the look reached */
+  readonly places: Rect[];
+  /** Each arrow whose line was read as a whole */
+  readonly arrows: Set<number>;
+}
+
+/** What a move changed. */
+interface Change {
+  /** The arrows whose lines moved */
+  readonly arrows: readonly number[];
+  /** Where a line or a label stood or stands that is not the same before and after */
+  readonly places: readonly Rect[];
+}
+
+/** Whether two rectangles overlap or touch. */
+function touches(a: Rect, b: Rect): boolean {
+  return a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
 }
 
 /** Straight piece `s` of line `k`: at x along the flow, at y across it */
@@ -186,7 +218,7 @@ function unevenness(lines: readonly (readonly Point[])[], { boundary, arrows }: 
  * @param edges - The arrows
  * @param nodes - The boxes of the steps
  * @param down - The tracks, those between two lanes with the boundary they stand about
- * @param carry - Gives the labels after a move, or null when one of them has no place
+ * @param carry - Gives the labels after a move, or null when one of them has no place; it may tell what a refusal was read from ({@link Slid.seen})
  * @returns The lines and the labels, moved where that is free and better
  */
 export function slide(
@@ -199,16 +231,55 @@ export function slide(
   let now = drawn;
   const nodeX = new Map(nodes.map((n) => [n.id, n.x]));
 
-  /** Moves a bar to a track; false, and nothing moved, where it cannot go */
-  const move = (gap: Gap, bar: Bar, to: number): boolean => {
-    if (!isFree(bar, to, now.lines, gap)) return false;
+  /**
+   * The moves that the labels refused, each with what its refusal was read
+   * from. A step of the slide asks for the moves of every bar anew, and after
+   * one move nearly all of them are the same questions as before: these are
+   * not asked again. The answer is the same as an asking would give, since a
+   * refusal is kept only as long as all that it was read from stands:
+   *
+   * - a move is named by its gap, the track and the ends of its bar, and the
+   *   track it goes to. Which lines the bar holds is not named: one that
+   *   comes to the bar or leaves it moves on or off that track beside it, and
+   *   so changes the way of the stretch, the first place every refusal holds;
+   * - every move that is made forgets the refusals that hold one of its
+   *   arrows or a place that it changed ({@link forget}), and so does every
+   *   move that is taken back ({@link makeRoom});
+   * - a refusal of which nothing was told is not kept.
+   *
+   * Whether the bar is free to go (`isFree`) is not kept: it is asked first,
+   * every time that no refusal stands.
+   */
+  const refused = new Map<string, Seen>();
+  /** Forgets every refusal that was read from something that a move changed, or changes back */
+  const forget = ({ arrows, places }: Change): void => {
+    for (const [key, seen] of refused) {
+      if (arrows.some((k) => seen.arrows.has(k)) || seen.places.some((a) => places.some((b) => touches(a, b)))) refused.delete(key);
+    }
+  };
+
+  /** Moves a bar to a track and gives what that changed; null, and nothing moved, where it cannot go */
+  const move = (gap: Gap, bar: Bar, to: number): Change | null => {
+    const key = [gap.boundary, bar.x, to, bar.lo, bar.hi].join("|");
+    if (refused.has(key) || !isFree(bar, to, now.lines, gap)) return null;
     const lines = [...now.lines];
     for (const { k, s } of bar.parts) lines[k] = lines[k].map((p, c) => (c === s || c === s + 1 ? { x: to, y: p.y } : p));
-    const boxes = carry({ was: now, lines, members: membersOf(bar), from: bar.x, to, lo: bar.lo, hi: bar.hi, over: bar.x < gap.boundary !== to < gap.boundary });
-    if (boxes === null) return false;
+    const members = membersOf(bar);
+    const seen: Seen = { places: [], arrows: new Set() };
+    const boxes = carry({ was: now, lines, members, from: bar.x, to, lo: bar.lo, hi: bar.hi, over: bar.x < gap.boundary !== to < gap.boundary, seen });
+    if (boxes === null) {
+      if (seen.places.length + seen.arrows.size > 0) refused.set(key, seen);
+      return null;
+    }
+    // The lines change between the two tracks alone: there the bar stood and stands, and the
+    // pieces across that lead to it are longer or shorter by that way
+    const between: Rect = { x: Math.min(bar.x, to), y: bar.lo, width: Math.abs(to - bar.x), height: bar.hi - bar.lo };
+    const labels = boxes.flatMap((box, k) => (box === now.boxes[k] ? [] : [box, now.boxes[k]].filter((b): b is Rect => b !== null)));
+    const change: Change = { arrows: members, places: [between, ...labels] };
+    forget(change);
     now = { lines, boxes };
     gap.pieces = piecesOf(lines, gap.arrows, gap.first, gap.last);
-    return true;
+    return change;
   };
 
   /** The sides of a boundary, as signs, on which the lines of a bar begin and end */
@@ -243,9 +314,14 @@ export function slide(
     const { rank } = judge(holder, gap);
     const offset = to - boundary;
     const other = gap.tracks.find((t) => Math.abs(t - boundary + offset) < 0.5);
-    if (other === undefined || rank(-offset) > rank(offset) || !move(gap, holder, other)) return false;
-    if (move(gap, bar, to) && unevenness(now.lines, gap) <= unevenness(before.lines, gap)) return true;
+    const first = other === undefined || rank(-offset) > rank(offset) ? null : move(gap, holder, other);
+    if (first === null) return false;
+    const second = move(gap, bar, to);
+    if (second !== null && unevenness(now.lines, gap) <= unevenness(before.lines, gap)) return true;
+    // Taken back: what the moves changed is changed again, so the refusals read from it since are forgotten too
     [now, gap.pieces] = [before, held];
+    forget(first);
+    if (second !== null) forget(second);
     return false;
   };
 
@@ -259,7 +335,7 @@ export function slide(
       const better = tracks
         .filter((t) => Math.abs(t - boundary) <= Math.abs(offset) + 0.01 && order(t - boundary, offset) < 0)
         .sort((a, b) => order(a - boundary, b - boundary));
-      if (better.some((t) => move(gap, bar, t) || (own && makeRoom(gap, bar, t)))) return true;
+      if (better.some((t) => move(gap, bar, t) !== null || (own && makeRoom(gap, bar, t)))) return true;
     }
     return false;
   };
