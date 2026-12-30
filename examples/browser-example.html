@@ -85,6 +85,10 @@
       overflow: auto;
     }
     #selection { color: var(--muted); font-size: 14px; }
+    #status { color: var(--muted); font-size: 14px; margin: 8px 0; }
+    #status:empty { margin: 0; }
+    #copyBox { margin: 8px 0; }
+    #copyText { height: 140px; margin: 6px 0 2px; }
     #error {
       color: var(--error-fg);
       background: var(--error-bg);
@@ -121,6 +125,15 @@
         <label>Sample
           <select id="sample"></select>
         </label>
+        <button id="copyForAi" aria-describedby="copyHint">Copy for AI</button>
+        <label><input type="checkbox" id="withDiagram"> with my diagram</label>
+        <span id="copyHint" hidden>Copies a guide to the language, to paste into an AI assistant with what the diagram should show. Paste its answer into the editor.</span>
+      </div>
+      <p id="status" aria-live="polite"></p>
+      <div id="copyBox" role="group" aria-label="Text for an AI assistant" hidden>
+        <label for="copyText">The text is selected: press Ctrl+C (Cmd+C on a Mac).</label>
+        <textarea id="copyText" readonly spellcheck="false"></textarea>
+        <button id="closeCopyBox">Close</button>
       </div>
       <textarea id="source" spellcheck="false" aria-describedby="error"></textarea>
       <div class="toolbar">

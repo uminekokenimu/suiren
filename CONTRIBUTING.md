@@ -76,8 +76,11 @@ follows the English: a change of `README.md` changes `README.ja.md` too, and
 ## The playground
 
 The playground at <https://uminekokenimu.github.io/suiren/> is
-`examples/browser-example.html` (with its script `browser-example.js` and its samples
-`browser-samples.js`), so a change to the page changes the site (DD-122).
+`examples/browser-example.html` (with its script `browser-example.js`, its samples
+`browser-samples.js`, and `browser-ai.js` for the button **Copy for AI**), so a change to
+the page changes the site (DD-122). The guide that the button copies, `browser-guide.js`,
+is made from `docs/llms.txt` by `node tools/ai-guide.mjs` (part of `npm run examples`):
+run it after a change of the guide (DD-158).
 `tools/pages.mjs` assembles the site from the built `dist/`: the page as `index.html`,
 exactly the modules it imports, and the version and the commit in its footer.
 

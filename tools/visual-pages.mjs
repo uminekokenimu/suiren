@@ -3,7 +3,8 @@
 // served over HTTP from this machine under /suiren/ (as GitHub Pages serves
 // it; modules do not load from file://), and used as a reader would: the
 // default sample is drawn, the Japanese sample is picked, an error is typed,
-// every control is used, on a wide and a narrow screen and in dark colors.
+// every control is used, a text for an AI assistant is copied and an answer
+// pasted (DD-158), on a wide and a narrow screen and in dark colors.
 // The console must hold no error and no policy violation, and no request may
 // leave the site's origin. The visual check runs it; alone:
 //
@@ -20,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { assemble } from "./pages.mjs";
 import { launchBrowser, unservedRequests } from "./browser.mjs";
+import { GUIDE } from "../examples/browser-guide.js";
 
 /** The path that GitHub Pages serves a project's site under */
 const BASE = "/suiren/";
@@ -210,6 +212,71 @@ export async function pagesCheck(browser, { shots } = {}) {
     expect(refused && after.length === before + 1 && after.at(-1).startsWith("connect-src"), `the policy should refuse a connection: ${after.join("; ")}`);
     wide.problems.splice(0, wide.problems.length, ...wide.problems.filter((p) => !/connect-src|Failed to fetch|Fetch API cannot load/.test(p)));
     expect(before === 0, `no control may break the policy: ${after.slice(0, before).join("; ")}`);
+
+    // Copy for AI (DD-158): the guide alone, with the diagram, with its error
+    const chat = await open(browser, url, { viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+    opened.push(chat);
+    await chat.page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: server.origin });
+    const clipboard = () => chat.page.evaluate(() => navigator.clipboard.readText());
+    const status = (start) => chat.page.waitForFunction((s) => document.getElementById("status").textContent.startsWith(s), start);
+    const editor = () => chat.page.inputValue("#source");
+    const isPrompt = (text) => text.startsWith("You write swimlane diagrams in the suiren language.") && text.endsWith("\n\nWhat I want: ") && text.includes(`\n${GUIDE}\n`);
+    const old = await editor();
+    await chat.page.focus("#sample");
+    await chat.page.keyboard.press("Tab");
+    await chat.page.keyboard.press("Enter");
+    await status("Copied: the guide.");
+    let copied = await clipboard();
+    expect(isPrompt(copied) && !copied.includes("My diagram now:"), "Copy for AI should copy the guide between its first and its last words");
+    await chat.page.keyboard.press("Tab");
+    await chat.page.keyboard.press("Space");
+    await chat.page.click("#copyForAi");
+    await status("Copied: the guide and your diagram.");
+    copied = await clipboard();
+    expect(isPrompt(copied) && copied.includes(`My diagram now:\n\`\`\`swimlane\n${old}\n\`\`\`\n`) && !copied.includes("suiren says about it:"), "with the checkbox on, the text should hold the editor's");
+    await chat.page.focus("#source");
+    await chat.page.keyboard.press("Control+End");
+    await chat.page.keyboard.type("X: Unknown lane");
+    await chat.page.click("#copyForAi"); // before the drawing has followed the typing
+    await status("Copied: the guide, your diagram, and its error.");
+    copied = await clipboard();
+    expect(isPrompt(copied) && /suiren says about it:\nUndefined lane alias 'X'.* \(line \d+, column 1\)\n\nWhat I want: $/.test(copied), `the error should go with the diagram: ${copied.slice(-120)}`);
+    expect(await chat.page.isHidden("#copyBox"), "no box to copy by hand where copying works");
+
+    // An answer pasted into the editor: its diagram takes the place of the text, and undo brings the text back
+    const paste = async (text) => {
+      await chat.page.evaluate((t) => navigator.clipboard.writeText(t), text);
+      await chat.page.focus("#source");
+      await chat.page.keyboard.press("Control+V");
+    };
+    const typed = await editor();
+    const diagram = "A = 申請者\nB = 承認者\n\nA: (申請) --> B: ((承認))";
+    await chat.page.focus("#source");
+    await chat.page.keyboard.press("Control+Home");
+    await paste(`Here is the diagram.\n\n\`\`\`swimlane\n${diagram}\n\`\`\`\n\nTell me what to change.`);
+    await status("The diagram was taken out of the pasted answer");
+    expect((await editor()) === diagram, `a pasted answer should leave its diagram alone in the editor: ${await editor()}`);
+    await chat.page.waitForFunction(() => document.querySelector("#diagram svg.suiren-diagram-body")?.textContent.includes("申請"));
+    expect(await chat.page.isHidden("#error"), "the pasted diagram should be drawn without an error");
+    await chat.page.keyboard.press("Control+Z");
+    expect((await editor()) === typed, `undo should bring the old text back: ${await editor()}`);
+    expect((await chat.page.textContent("#status")) === "", "after undo the page should not say that the text was replaced");
+    await chat.page.keyboard.press("Control+Home");
+    await paste("# just a line\n");
+    expect((await editor()) === `# just a line\n${typed}`, "any other paste should go in where the cursor stands");
+
+    // A clipboard that refuses: the text in a box, selected
+    await chat.page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")) } }));
+    await chat.page.uncheck("#withDiagram");
+    await chat.page.click("#copyForAi");
+    await chat.page.waitForSelector("#copyBox:not([hidden])");
+    const box = await chat.page.evaluate(() => {
+      const text = document.getElementById("copyText");
+      return { value: text.value, selected: text.selectionEnd - text.selectionStart, focused: document.activeElement === text, readOnly: text.readOnly };
+    });
+    expect(isPrompt(box.value) && box.selected === box.value.length && box.focused && box.readOnly, "where copying is refused, the text should stand selected in a read-only box");
+    await chat.page.click("#closeCopyBox");
+    expect((await chat.page.isHidden("#copyBox")) && (await chat.page.evaluate(() => document.activeElement.id)) === "copyForAi", "Close should hide the box and go back to the button");
 
     // Narrow and dark: the editor above the drawing, no sideways scroll of the page
     const narrow = await open(browser, url, { viewport: { width: 375, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark" });

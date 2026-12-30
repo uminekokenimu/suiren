@@ -37,6 +37,10 @@ draws as you type, with the line and column of an error. Its page allows no conn
 at all, so nothing typed there leaves the browser. It runs the latest `main` and names
 its commit at the bottom; it is `examples/browser-example.html`, which a local web
 server (`npx serve .`) also shows with the library built in the working tree (DD-122).
+Without knowing the language, press **Copy for AI** there, paste the text into an AI
+assistant, and write at its end what the diagram should show; tick **with my diagram** to
+have the one in the editor changed. Paste the whole answer into the editor: the diagram in
+it replaces the text, and undo brings the old text back (DD-158).
 
 ```sh
 npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz flow.swim

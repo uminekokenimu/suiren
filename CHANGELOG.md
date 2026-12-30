@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- The playground has a button **Copy for AI**: it copies a guide to the language, to paste into
+  an AI assistant with what the diagram should show, and on request the diagram in the editor with
+  its error. An answer pasted into the editor leaves its diagram there, without the words around
+  it, and undo brings the old text back (DD-158).
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
