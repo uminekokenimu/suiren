@@ -14,8 +14,8 @@
  *                                            diagrams (docs/llms.txt)
  */
 
-import { accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { render } from "./index.js";
@@ -457,6 +457,8 @@ interface Output {
   readonly content: string;
   /** The input that it replaces on purpose: a Markdown document whose links are kept */
   readonly rewrites?: string;
+  /** The folder where it is named, which it must really lie in (DD-161), when that is not the folder of its path: the folder of an image's document */
+  readonly within?: string;
 }
 
 /** Which file a path is, whatever its spelling: links and case followed; undefined when there is none */
@@ -471,8 +473,9 @@ function identity(path: string): string | undefined {
 
 /**
  * The file that writing a path replaces: where a link leads for a file that
- * is there (writing through it, as before), else the path with its "." and
- * ".." taken away, as the folders for it are made.
+ * is there (writing through it; {@link outputProblem} has judged where it
+ * leads), else the path with its "." and ".." taken away, as the folders for
+ * it are made.
  */
 function placeOf(path: string): string {
   try {
@@ -482,10 +485,72 @@ function placeOf(path: string): string {
   }
 }
 
-/** Whether a file would change: it is not there, or has other bytes */
+/** How many links, one leading to the next, are followed to where an output leads; the system follows about as many */
+const LINK_HOPS = 40;
+
+/**
+ * Where the bytes written to a path would really go (DD-161), every link on
+ * disk followed: the real path of what is there; for what is not there, the
+ * place that a link without a target leads to, or else its name in the real
+ * path of its folder, found in the same way (so the nearest folder that is
+ * there decides).
+ *
+ * @throws The system's error for a path that cannot be followed (links in a circle, a folder without permission)
+ */
+function realTarget(path: string, hops = 0): string {
+  try {
+    return realpathSync(path);
+  } catch (e) {
+    if (codeOf(e) !== "ENOENT" && codeOf(e) !== "ENOTDIR") throw e;
+  }
+  const full = resolve(path);
+  if (dirname(full) === full) return full;
+  const folder = realTarget(dirname(full), hops);
+  const place = join(folder, basename(full));
+  let link: string;
+  try {
+    link = readlinkSync(place);
+  } catch {
+    // Nothing is there, and no link
+    return place;
+  }
+  if (hops >= LINK_HOPS) throw Object.assign(new Error("too many symbolic links"), { code: "ELOOP" });
+  return realTarget(isAbsolute(link) ? link : `${folder}${sep}${link}`, hops + 1);
+}
+
+/** Whether a real path lies in a real folder; the folder itself does, and is told as a folder where a file is wanted */
+function liesIn(path: string, folder: string): boolean {
+  const rest = relative(folder, path);
+  return rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest);
+}
+
+/**
+ * Why an output would be written outside the folder where it is named
+ * (DD-161), or null: where a link on disk leads (the file, a folder above
+ * it, a link to a link, a link whose target is not there), and the place of
+ * the file itself, which a new file takes.
+ *
+ * @throws The system's error for a path that cannot be followed
+ */
+function leavesFolder(output: Output, words: CliWording): string | null {
+  const folder = realTarget(output.within ?? dirname(output.path));
+  const full = resolve(output.path);
+  const places = [realTarget(output.path), join(realTarget(dirname(full)), basename(full))];
+  const outside = places.find((place) => !liesIn(place, folder));
+  return outside === undefined ? null : words.outsideFolder(outside, folder);
+}
+
+/**
+ * Whether a file would change: it is not there, or has other bytes. Only a
+ * regular file of the content's size is read: a device or a pipe has no end.
+ */
 function differs(path: string, content: string): boolean {
   try {
-    return !readFileSync(placeOf(path)).equals(Buffer.from(content));
+    const place = placeOf(path);
+    const stats = statSync(place);
+    const bytes = Buffer.from(content);
+    if (!stats.isFile() || stats.size !== bytes.length) return true;
+    return !readFileSync(place).equals(bytes);
   } catch {
     return true;
   }
@@ -493,20 +558,28 @@ function differs(path: string, content: string): boolean {
 
 /**
  * What is wrong with an output before anything is written (DD-123): the
- * same file as an input, a folder, a path that the system refuses, or a
- * place that cannot be written (not asked under --check, which writes
- * nothing).
+ * same file as an input, a folder, a path that the system refuses, a place
+ * outside the folder where the output is named or one that holds no regular
+ * file (DD-161; both under --check too, which would read it), or a place
+ * that cannot be written (not asked under --check, which writes nothing).
  *
  * @param inputs - The identity of each input file, and its name
  * @returns The problem, or null
  */
 function outputProblem(output: Output, inputs: ReadonlyMap<string, string>, check: boolean, words: CliWording): string | null {
   const place = placeOf(output.path);
+  let outside: string | null;
+  try {
+    outside = leavesFolder(output, words);
+  } catch (e) {
+    return words.cannotWrite(reasonOf(e, words));
+  }
   let stats;
   try {
     stats = statSync(place);
   } catch (e) {
     if (codeOf(e) !== "ENOENT") return words.cannotWrite(reasonOf(e, words));
+    if (outside !== null) return outside;
     if (check) return null;
     // A new file: the nearest folder there is must take it
     let folder = dirname(place);
@@ -521,6 +594,9 @@ function outputProblem(output: Output, inputs: ReadonlyMap<string, string>, chec
   if (stats.isDirectory()) return words.cannotWrite(reasonOf({ code: "EISDIR" }, words));
   const input = inputs.get(identity(place) ?? "");
   if (input !== undefined && (output.rewrites === undefined || identity(output.rewrites) !== identity(place))) return words.outputIsInput(input);
+  if (outside !== null) return outside;
+  // A device or a pipe is never read, and never replaced
+  if (!stats.isFile()) return words.notRegularFile;
   if (check) return null;
   try {
     accessSync(place, constants.W_OK);
@@ -536,7 +612,9 @@ function outputProblem(output: Output, inputs: ReadonlyMap<string, string>, chec
  * (DD-123). Every output is judged first; then each changed file is written
  * beside its place under a temporary name, and only when all are written are
  * they renamed into place, in the order given (images before the documents
- * that link to them). A rename replaces a file whole, so no file is ever left
+ * that link to them). An output that a link on disk leads out of the folder
+ * where it is named is refused with the others (DD-161); the judging and the
+ * writing are two steps, and a link put in place between them is followed. A rename replaces a file whole, so no file is ever left
  * half written; a failure before the renames leaves every file as it was and
  * removes the temporary files and the folders made for them, and nothing
  * that was there before the run. A failure
@@ -578,7 +656,7 @@ function writeOutputs(outputs: readonly Output[], inputs: readonly string[], che
   try {
     for (const output of changed) {
       current = { output };
-      // A link is followed, as writing through it did: the file it points to gets the content
+      // A link is followed, as writing through it did: the file it points to gets the content (inside the output's folder, DD-161)
       const real = placeOf(output.path);
       // The same file named twice with the same content (a document given twice) is written once
       if (places.has(real)) continue;
@@ -859,6 +937,9 @@ function syncMarkdownFiles(files: readonly string[], texts: ReadonlyMap<string, 
   }
   /** Where an image is written: its path beside its document; the clash check and the writing both use it (DD-107) */
   const imageFile = (file: string, path: string): string => join(dirname(file), path);
+  /** The folder that an image must really lie in (DD-161): its document's, or the one above it that --dir climbs to with ".." */
+  const climb = normalize(dir).split(sep).filter((_, k, parts) => parts.slice(0, k + 1).every((part) => part === "..")).join(sep);
+  const imageHome = (file: string): string => join(dirname(file), climb);
   /** Each image's first block, and its document (the same document given twice is no clash) */
   const written = new Map<string, { place: string; file: string }>();
   /** The same by the image's name in lower case, in its folder: one file to a file system that ignores case */
@@ -892,7 +973,7 @@ function syncMarkdownFiles(files: readonly string[], texts: ReadonlyMap<string, 
   }
   // The images of every document, then the documents: a document never links to an image that is not there yet
   const outputs: Output[] = [
-    ...synced.flatMap(({ file, result }) => result.images.map((image) => ({ path: imageFile(file, image.path), content: image.svg }))),
+    ...synced.flatMap(({ file, result }) => result.images.map((image) => ({ path: imageFile(file, image.path), content: image.svg, within: imageHome(file) }))),
     ...synced.map(({ file, result }) => ({ path: file, content: result.markdown, rewrites: file })),
   ];
   if (status !== EXIT_OK && !check) {

@@ -830,17 +830,20 @@ describe("draw and the render queue (DD-070)", () => {
     queue.request("a", "A1", (r) => done.push(r));
     queue.request("b", "B1", (r) => done.push(r));
     queue.cancel("b");
+    // Nobody waits for what is being drawn: it is stopped with its worker (DD-164)
     queue.cancel("a");
+    assert.ok(workers[0].terminated);
     workers[0].answer(0, "drawn A1");
     assert.deepStrictEqual(done, []);
     assert.strictEqual(workers[0].posted.length, 1);
     queue.request("c", "C1", (r) => done.push(r));
+    assert.deepStrictEqual(workers[1].posted.map((m) => m.job), ["C1"]);
     queue.dispose();
-    assert.ok(workers[0].terminated);
-    workers[0].answer(1, "drawn C1");
+    assert.ok(workers[1].terminated);
+    workers[1].answer(0, "drawn C1");
     queue.request("d", "D1", (r) => done.push(r));
     assert.deepStrictEqual(done, []);
-    assert.strictEqual(workers.length, 1);
+    assert.strictEqual(workers.length, 2);
   });
 
   it("draws here when the worker fails, what it was drawing first", async () => {

@@ -7,6 +7,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { applyEdits, checkDiagram, renderDiff, checkFixes, findSwimlaneBlocks, locate, parse, render, renderMarkdown, renderScrollable, renderSwimlaneHtml, syncMarkdownImages, SwimlaneProcessingError } from "../dist/index.js";
 import { layout, layoutWithEffort } from "../dist/layout.js";
 import { arrowsIn, laneLike, linkParts, noteParts } from "../dist/statements.js";
@@ -67,6 +68,29 @@ describe("long lines are read in time that grows with their length (DD-073)", ()
     assert.deepStrictEqual(checkDiagram(source), []);
     assert.ok(performance.now() - start < BOUND_MS, `${Math.round(performance.now() - start)} ms`);
   });
+
+  /**
+   * Names on which a pattern of the check took the square of their length:
+   * the one for a comma at the end of a name began at every space, the one
+   * for an arrow of another notation at every dash. At this size each took
+   * from half a minute up; the findings are those of the short name.
+   */
+  const names = {
+    "the check: a name with a long run of spaces": (n) => `x${" ".repeat(n)}y`,
+    "the check: the same in full width": (n) => `x${"\u3000".repeat(n)}y`,
+    "the check: a long run of spaces before a comma that ends the name": (n) => `x${" ".repeat(n)}y${" ".repeat(n)},`,
+    "the check: a long run of long vowel marks": (n) => `x ${"ー".repeat(n)}`,
+    "the check: a long run of dashes and equals signs": (n) => `x ${"-=".repeat(n / 2)} y`,
+  };
+
+  for (const [name, text] of Object.entries(names)) {
+    it(name, () => {
+      const start = performance.now();
+      const found = checkDiagram(`${head}A: ${text(SIZE / 2)}`);
+      assert.ok(performance.now() - start < BOUND_MS, `${Math.round(performance.now() - start)} ms`);
+      assert.deepStrictEqual(found.map((f) => f.kind), checkDiagram(`${head}A: ${text(4)}`).map((f) => f.kind));
+    });
+  }
 });
 
 describe("the faster scans read what the patterns read (DD-073)", () => {
@@ -236,6 +260,19 @@ describe("a carriage return alone ends a line (DD-073)", () => {
 });
 
 describe("limits for a layout (DD-073)", () => {
+  it("the limits of the guide's example refuse the arrows with texts that took seconds under wider ones", () => {
+    const guide = readFileSync(new URL("../docs/GUIDE.md", import.meta.url), "utf8");
+    const written = /render\(source, \{ limits: \{([^}]*)\} \}\)/.exec(guide);
+    assert.ok(written, "the example of 'Text nobody has checked'");
+    const limits = Object.fromEntries(Array.from(written[1].matchAll(/(\w+): ([\d_]+)/g), (m) => [m[1], Number(m[2].replaceAll("_", ""))]));
+    assert.deepStrictEqual(Object.keys(limits), ["lanes", "nodes", "edges", "work"]);
+    // Placing the texts of 390 arrows between two steps is not counted in `work`: only `edges` bounds it
+    const source = `${Array.from({ length: 19 }, (_, i) => `L${i} = Lane ${i}`).join("\n")}\n${Array.from({ length: 390 }, (_, i) => `L0: a <--x${i}--> L1: b`).join("\n")}`;
+    const start = performance.now();
+    assert.throws(() => render(source, { mode: "screen", limits }), (e) => e instanceof SwimlaneProcessingError && e.details.limit === "edges");
+    assert.ok(performance.now() - start < 1000, `${Math.round(performance.now() - start)} ms`);
+  });
+
   const source = "A = One\nB = Two\nA: (S) --> B: x --> A: y --> B: ((E))";
   const refused = (options, limit, value, max) => {
     assert.throws(

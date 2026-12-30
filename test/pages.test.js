@@ -174,6 +174,56 @@ describe("the playground site (DD-122)", () => {
   });
 });
 
+describe("a diagram that comes by a link is drawn within limits (DD-163)", () => {
+  /** A short text that takes long to draw: arrows between some hundred steps of eight lanes, in no order */
+  const fan = (arrows) => [...Array.from({ length: 8 }, (_, i) => `L${i} = L`), ...Array.from({ length: arrows }, (_, i) => `L${i % 8}: ${(i * 31) % 400} --> L${(i * 5) % 8}: ${(i * 17) % 400}`)].join("\n");
+  /** Whether an error says that a diagram is over a limit */
+  const overLimit = (e) => ["lanes", "nodes", "edges", "work"].includes(e.details?.limit);
+
+  it("the limits admit every sample and every example but the largest, and change no drawing of them", async () => {
+    const { LINK_LIMITS } = await import("../examples/browser-share.js");
+    const examples = filesIn(join(root, "examples")).filter((name) => name.endsWith(".swim"));
+    const texts = [...SAMPLES.map((s) => [s.id, s.source]), ...examples.map((name) => [name, readFileSync(join(root, "examples", name), "utf8")])];
+    assert.ok(texts.length >= 40, `${texts.length} texts`);
+    const refused = [];
+    for (const [name, text] of texts) {
+      // What the options of a link can ask for
+      for (const options of [{}, { orientation: "horizontal" }, { laneOrder: "auto" }, { uniform: true }, { packedGroups: "side" }]) {
+        try {
+          assert.strictEqual(render(text, { ...options, limits: LINK_LIMITS }), render(text, options), `${name} ${JSON.stringify(options)}: the drawing without limits`);
+        } catch (e) {
+          if (!overLimit(e)) throw e;
+          refused.push(`${name} ${JSON.stringify(options)}: ${e.details.limit}`);
+          break;
+        }
+      }
+    }
+    // 1110 steps and 2121 arrows, many seconds: its reader decides
+    assert.deepStrictEqual(refused, ["large/machine.swim {}: nodes"]);
+  });
+
+  it("a short text that takes many seconds is refused soon", async () => {
+    const { LINK_LIMITS } = await import("../examples/browser-share.js");
+    for (const arrows of [200, 400, 2200]) {
+      const began = performance.now();
+      assert.throws(() => render(fan(arrows), { limits: LINK_LIMITS }), overLimit, `${arrows} arrows`);
+      const took = performance.now() - began;
+      assert.ok(took < 2000, `${arrows} arrows: refused after ${Math.round(took)} ms`);
+    }
+  });
+
+  it("the page draws the text of a link within them, and offers to draw it anyway", async () => {
+    const { HEAVY_LINK } = await import("../examples/browser-share.js");
+    assert.match(HEAVY_LINK, /was not drawn/);
+    const page = readFileSync(join(site, "index.html"), "utf8");
+    assert.match(page, /<div id="heavyAnswers" role="group" aria-labelledby="linkSaid" hidden>\s*<button id="drawAnyway">Draw it anyway<\/button>\s*<\/div>/);
+    const script = readFileSync(join(site, "browser-example.js"), "utf8");
+    // Both views draw the link's text within the limits while the page is cautious, and only then
+    assert.strictEqual(script.split("limits: LINK_LIMITS").length - 1, 1);
+    assert.match(script, /cautious \? \{ \.\.\.options, limits: LINK_LIMITS \} : options/);
+  });
+});
+
 describe("the samples of the page (DD-122)", () => {
   it("are a few, with distinct names, in English and in Japanese", () => {
     assert.ok(SAMPLES.length >= 2 && SAMPLES.length <= 5, `${SAMPLES.length}`);

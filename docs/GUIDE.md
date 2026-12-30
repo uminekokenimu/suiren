@@ -49,9 +49,14 @@ also as a sample (DD-159).
 diagram; the site stores nothing. Anyone who has the link can read the diagram. A link may stop
 opening after a later change of the page: keep the text you need. Some mail and
 chat programs cut off long links; the page says when a link is longer than 2,000 characters (DD-160).
+A diagram that comes by a link is drawn within limits (40 lanes, 300 steps, 300 arrows, and
+400,000 steps of routing work; see [Text nobody has checked](#text-nobody-has-checked)), since a
+short text can keep the tab busy for a long time. A larger one stands in the editor, not drawn,
+beside a button **Draw it anyway**; after a press on it, after a change of the text, and for
+whatever you type or paste, the page draws without limits (DD-163).
 
 ```sh
-npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz flow.swim
+npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.1/suiren-0.4.1.tgz flow.swim
 ```
 
 This writes `flow.svg` next to the file. The address is the package file of a release: it
@@ -59,14 +64,14 @@ is already built, so nothing is built on your machine. The package is not on npm
 project, install the same file, and `npx suiren` runs it:
 
 ```sh
-npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz
+npm install --save-dev https://github.com/uminekokenimu/suiren/releases/download/v0.4.1/suiren-0.4.1.tgz
 ```
 
 `npm install --global` and the same address put the command `suiren` on your path.
 
 The second way takes the source from GitHub and builds it on your machine, a larger
-download: `npx github:uminekokenimu/suiren#v0.4.0 flow.swim`, or in a project
-`npm install --save-dev github:uminekokenimu/suiren#v0.4.0`. Without the tag that is the
+download: `npx github:uminekokenimu/suiren#v0.4.1 flow.swim`, or in a project
+`npm install --save-dev github:uminekokenimu/suiren#v0.4.1`. Without the tag that is the
 latest `main`, which may change any day.
 
 In this guide `suiren` stands for whichever you use:
@@ -296,11 +301,12 @@ A service that draws what its visitors send decides how much one request may cos
 
 ```js
 if (source.length > 20_000) throw new Error("The diagram is too long");
-const svg = render(source, { limits: { lanes: 20, nodes: 200, edges: 400, work: 2_000_000 } });
+const svg = render(source, { limits: { lanes: 20, nodes: 200, edges: 150, work: 300_000 } });
 ```
 
 - **The length of the text** is yours to check, before the call. Reading takes time
-  that grows with the length and nothing worse, whatever the text is.
+  that grows with the length and nothing worse, whatever the text is, and so does the
+  check (`checkDiagram()`).
 - **`lanes`, `nodes` (steps), `edges` (arrows)**: a larger diagram is refused before
   any work is done, with a `LayoutError` whose `details` name the limit, such as
   `{ limit: "nodes", value: 512, max: 200 }`. Its message is English whatever the
@@ -313,8 +319,12 @@ const svg = render(source, { limits: { lanes: 20, nodes: 200, edges: 400, work: 
   (`{ limit: "work", max }`). When the work runs out later, while a better drawing is
   looked for (the arrows drawn once more, more room for them, a narrower fit to
   `maxWidth`), the best one so far is returned. Placing the texts on the arrows is
-  not counted in `work`; only `edges` and the length of the text bound it, and it can
-  take several seconds for some hundred arrows with texts.
+  not counted in `work`; only `edges` and the length of the text bound it, so `edges`
+  is the limit to keep low. With the limits above, the slowest text of at most 20,000
+  characters found so far (150 arrows with texts between the same two steps,
+  `mode: "screen"`) took 2 seconds of one core; with `edges: 400` and
+  `work: 2_000_000` the same kind of text took 9 seconds. Measure with your own limits
+  and on your own machine before you count on a number.
 
 Every limit is optional, and without `limits` nothing is refused. `renderScrollable()`,
 `renderMarkdown()`, and the plugins take the same option; in Markdown the limits hold
@@ -638,7 +648,10 @@ This repository's own README and [cookbook](COOKBOOK.md) are written that way;
 workflow that commits updated diagrams on every push. Checks in pull requests are a
 workflow of a few lines too, and it needs only the right to read: copy
 [check-diagrams.yml](../examples/markdown/check-diagrams.yml), which fails on likely
-mistakes and on pictures out of date. GitHub itself compares the two versions of a
+mistakes and on pictures out of date. Such a job reads files that others wrote and shows
+what it finds in its log: an error or a finding quotes the text it is about, also from a
+file that a symbolic link named `x.swim` leads to, so keep nothing on the job's disk that
+the readers of its log may not see. GitHub itself compares the two versions of a
 changed image, SVG files included, so a team that commits its pictures sees the old and
 the new one in the pull request.
 
@@ -691,7 +704,9 @@ that would write one image are told by `suiren markdown` alone.
 What you can rely on in the images and links:
 
 - The image is `NAME.svg` in the folder of `--dir`. A name has Latin letters, digits, `_`,
-  and `-`, and begins with a letter or a digit; any other word counts as no name. The
+  and `-`, and begins with a letter or a digit; any other word counts as no name, and so
+  does a name that Windows keeps for a device (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to
+  `COM9`, `LPT1` to `LPT9`, in any case), which no file can have there (DD-162). The
   number of an unnamed block is its place among the unnamed ones, so it changes when one
   is added above: give names.
 - The link is three lines: `<!-- suiren:begin NAME -->`, `![TEXT](FOLDER/NAME.svg)`, and
@@ -816,6 +831,14 @@ editor. Build it with
 `npm run vscode` and install the `.vsix`, or install the `.vsix` attached to a
 [release](https://github.com/uminekokenimu/suiren/releases).
 
+The blocks of the Markdown preview are drawn in VS Code's extension host, which all extensions
+share, each within the limits that the playground has for a link (40 lanes, 300 steps, 300
+arrows, 400,000 steps of routing work): a larger block shows an error and its source (DD-163).
+The preview of a `.swim` file has no such limits. It is drawn on a thread of its own; a drawing
+is stopped when its preview is closed, and after 60 seconds, which the preview then says. A
+link in a diagram opens web pages, mail addresses, and files inside the folders that are open in
+VS Code; for a file anywhere else a message names the path that was not opened (DD-164).
+
 **Suiren: Show Changes Since the Last Commit** draws `suiren diff` between the version of
 the open `.swim` file in git HEAD (read through VS Code's Git) and the text in the editor
 (DD-100).
@@ -850,6 +873,20 @@ anything is written, and a run that fails writes nothing:
   doc.md` for several inputs, `--dir img` when `img` is a file), a name the file system
   refuses (too long, a file in the middle of the path), and a place without permission
   to write are refused too, each in one line, never with a stack trace.
+- An output is written only inside the folder where it is named (DD-161): for
+  `markdown`, the folder of the document (or the folder above it that `--dir ../img`
+  climbs to); for a render, `diff`, and `ids --write`, the folder of the output as the
+  command line names it (the folder of the source, or the one that `--out` names).
+  Symbolic links are followed first: one at the file, one at a folder on the way, a
+  link to a link, and a link whose target is not there yet. When the real place lies
+  outside the real folder, the output is refused with both (`diagrams/flow.svg: a link
+  on disk leads to /home/me/.profile, outside /work/repo; an output is written only
+  inside the folder where it is named`), the run writes nothing, and it exits with 2,
+  also under `--check`. So the files of a repository cannot lead the command to a file
+  beside the repository. What stands at an output's place must be a regular file: a
+  device, a pipe, or a socket is refused before it is read, under `--check` too. The
+  judging and the writing are two steps: a link that another program puts in place
+  between them is followed.
 - A diagram with an error stops the run: `suiren a.swim bad.swim` writes neither SVG;
   `suiren markdown a.md b.md` with a broken block in `b.md` writes no image and no
   document; `suiren ids --write` writes no file. `--check` still compares every output and names those out of date.
@@ -863,9 +900,10 @@ anything is written, and a run that fails writes nothing:
   one step for several files: if the system fails between two renames, or the process
   is killed then, the files renamed so far are new (each told by its `wrote` line) and
   the others old, and a kill while the temporary files are written can leave them
-  behind. A file keeps its permissions, and a symbolic link to an output is written
-  through, as before; a file with several hard links becomes a new file, and its
-  other links keep the old content.
+  behind. A file keeps its permissions. A symbolic link to an output that stays
+  inside the output's folder is written through: the file it leads to gets the
+  content, and a link to nothing is replaced by the file. A file with several hard
+  links becomes a new file, and its other links keep the old content.
 - `--out` and `--dir` are given once (a second one is wrong usage, not a silent
   replacement), and `--check` does not go with `--watch`.
 

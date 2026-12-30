@@ -18,13 +18,17 @@ const realClearTimeout = globalThis.clearTimeout;
 const WAIT_MS = 15000;
 
 /** Creates a fresh fake; `state` is what tests read and change. */
-export function createFakeVscode({ files = {}, config = {}, themeKind = 1, language = "en" } = {}) {
+export function createFakeVscode({ files = {}, config = {}, themeKind = 1, language = "en", folders = ["/w"] } = {}) {
   const listeners = { config: [], open: [], change: [], close: [], theme: [], visibleRanges: [], selection: [] };
   const state = {
     config,
     themeKind,
     language,
     files,
+    /** The folders of the workspace, as paths */
+    folders,
+    /** The paths that were looked for with workspace.fs.stat */
+    looked: [],
     commands: new Map(),
     executed: [],
     external: [],
@@ -242,8 +246,15 @@ export function createFakeVscode({ files = {}, config = {}, themeKind = 1, langu
         if (!(uri.path in state.files)) throw new Error(`no file ${uri.path}`);
         return document(uri.path, state.files[uri.path]);
       },
+      get workspaceFolders() {
+        return state.folders.map((path, index) => ({ uri: Uri.file(path), name: posix.basename(path), index }));
+      },
+      getWorkspaceFolder(uri) {
+        return this.workspaceFolders.find((folder) => uri.scheme === folder.uri.scheme && (uri.path === folder.uri.path || uri.path.startsWith(`${folder.uri.path}/`)));
+      },
       fs: {
         async stat(uri) {
+          state.looked.push(uri.path);
           if (!(uri.path in state.files) && !state.documents.some((d) => d.uri.path === uri.path)) throw new Error("FileNotFound");
           return { type: 1 };
         },

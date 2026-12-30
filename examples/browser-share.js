@@ -49,6 +49,22 @@ export const LINK_PROBLEMS = {
   unsupported: "The link cannot be opened: this browser is too old to unpack it.",
 };
 
+/**
+ * The largest diagram, and the most routing work, that the page draws
+ * unasked when the text came by a link (DD-163): the `limits` of the
+ * library. A link is short and its text is somebody else's, and without
+ * limits 4 kB of text can keep the tab busy for a quarter of a minute. Every
+ * sample of the page and every example of the repository but the 1000-part
+ * machine is drawn within them, unchanged, and a text over the routing work
+ * is refused after about a quarter of a second. Raising them breaks no
+ * link. The extension for VS Code has the same limits for the blocks of its
+ * Markdown preview (vscode/swim.mjs).
+ */
+export const LINK_LIMITS = Object.freeze({ lanes: 40, nodes: 300, edges: 300, work: 400_000 });
+
+/** What the page says about the diagram of a link that is over LINK_LIMITS, beside the button that draws it */
+export const HEAVY_LINK = "The diagram of the link was not drawn: it is larger than this page draws unasked, and drawing it can keep this tab busy for a long time. Its text is in the editor; it is drawn when you change it or press the button.";
+
 /** What the page says when it cannot make a link */
 export const SHARE_PROBLEMS = {
   "too-large": "No link was made: the text is too large for one.",

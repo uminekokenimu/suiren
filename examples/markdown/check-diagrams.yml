@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Install suiren
-        run: npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz
+        run: npm install --global https://github.com/uminekokenimu/suiren/releases/download/v0.4.1/suiren-0.4.1.tgz
       - name: Look for likely mistakes
         run: git ls-files -z -- '*.swim' '*.md' | xargs -0 -r suiren check
       - name: Check that the pictures are up to date

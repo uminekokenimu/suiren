@@ -33,6 +33,11 @@ In the previews:
 - The diagram follows the editor as you type; the Markdown preview also scrolls with it.
 - A mistake shows with its line and column; the `.swim` preview keeps the last good
   diagram, faded, under the message, and clicking the message selects the place.
+- A diagram in the Markdown preview is drawn within limits: 40 lanes, 300 steps, 300 arrows,
+  and 400,000 steps of the work of routing them. A larger one shows an error and its source;
+  as a `.swim` file it has no such limits.
+- The `.swim` preview draws on a thread of its own. A drawing is stopped when its preview is
+  closed, and after 60 seconds, which the preview then says.
 - The previews follow the editor: scrolling, and the step under the cursor, which is
   marked and scrolled into view while you type; scrolling the `.swim` preview scrolls the
   editor back. In the Markdown preview, the lane names of a tall diagram stay in view.
@@ -46,7 +51,9 @@ In the previews:
   preview keeps following the editor at every zoom. (VS Code's Markdown preview gives an
   extension no way to bind keys there.)
 - Clicking a step in the `.swim` preview selects where it is written; clicking a linked step
-  opens its target (`x.svg` opens `x.swim` when it exists).
+  opens its target (`x.svg` opens `x.swim` when it exists): a web page, a mail address, or a
+  file inside the folders that are open in VS Code. A file anywhere else is not opened, and a
+  message names its path.
 - Pointing at a step highlights its arrows; clicking or Tab traces its whole path; the arrow
   keys walk the flow; in the screen mode a tag at a long arrow moves to its other end.
 - Colors follow VS Code's light or dark color theme.
@@ -95,7 +102,7 @@ While you write:
 
 The DSL is described in [docs/DSL.md](https://github.com/uminekokenimu/suiren/blob/main/docs/DSL.md).
 GitHub cannot run this extension: to show the diagrams there as images, run
-`npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz markdown README.md` (see the
+`npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.1/suiren-0.4.1.tgz markdown README.md` (see the
 [guide](https://github.com/uminekokenimu/suiren/blob/main/docs/GUIDE.md#writing-diagrams-inside-markdown)).
 
 ## Settings
@@ -124,5 +131,5 @@ from its own lock file in `tools/packer/`.
 ```
 npm install
 npm run vscode      # build, copy the library into vscode/dist/, and package suiren-swimlane-<version>.vsix
-code --install-extension vscode/suiren-swimlane-0.4.0.vsix
+code --install-extension vscode/suiren-swimlane-0.4.1.vsix
 ```

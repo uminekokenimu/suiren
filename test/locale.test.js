@@ -11,7 +11,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../dist/cli.js";
@@ -461,6 +462,13 @@ describe("the command line in Japanese (DD-106)", () => {
     expect(ja(join(dir, "a.swim"), "-o", join(dir, "a.swim")), 2, `${join(dir, "a.swim")}: 入力 ${join(dir, "a.swim")} と同じファイルです。書くと入力が失われます。別の出力を指定してください\nどのファイルも書いていません。`);
     expect(ja("markdown", join(dir, "doc.md"), "--dir", "img"), 2, `${join(dir, "img")}: フォルダーではなくファイルです。--dir には図を書くフォルダーを指定します`);
     expect(ja(join(dir, "a.swim"), "-o", join(dir, `${"x".repeat(300)}.svg`)), 2, `${join(dir, `${"x".repeat(300)}.svg`)}: 書き込めません：名前がファイルシステムには長すぎます\nどのファイルも書いていません。`);
+    // An output that a link on disk leads out of its folder, and one whose place holds no file (DD-161)
+    symlinkSync(join(realpathSync(tmpdir()), "suiren-nowhere.svg"), join(dir, "far.svg"));
+    expect(ja(join(dir, "a.swim"), "-o", join(dir, "far.svg")), 2, `${join(dir, "far.svg")}: ディスク上のリンクが ${realpathSync(dir)} の外の ${join(realpathSync(tmpdir()), "suiren-nowhere.svg")} に通じています。出力は、指定されたフォルダーの中にだけ書きます\nどのファイルも書いていません。`);
+    if (process.platform !== "win32") {
+      execFileSync("mkfifo", [join(dir, "pipe.svg")]);
+      expect(ja(join(dir, "a.swim"), "-o", join(dir, "pipe.svg")), 2, `${join(dir, "pipe.svg")}: 通常のファイルではありません（デバイス、パイプ、ソケット）。読み込みも置き換えもしません\nどのファイルも書いていません。`);
+    }
     // The same in English, word for word where the language has no say
     assert.strictEqual(suiren(join(dir, "a.swim"), "-o", join(dir, "a.swim")).err, `${join(dir, "a.swim")}: the same file as the input ${join(dir, "a.swim")}, which writing it would destroy; name another output\nNothing was written.`);
     for (const text of texts) assert.deepStrictEqual(japaneseProblems(text), [], text);
@@ -471,7 +479,7 @@ describe("the command line in Japanese (DD-106)", () => {
     assertCovered(
       [
         { covers: ["severity", "summary", "clash", "clashCase", "nothingWritten"] },
-        { covers: ["noFileWritten", "reason", "notUtf8", "notCommand", "notMarkdown", "markdownHasItsCommand", "outputIsInput", "notFolder", "cannotWrite"] },
+        { covers: ["noFileWritten", "reason", "notUtf8", "notCommand", "notMarkdown", "markdownHasItsCommand", "outputIsInput", "notFolder", "cannotWrite", "outsideFolder", "notRegularFile"] },
       ],
       wordingKeys("cliwords.ts", "CLI_EN"),
       "cliwords.ts"

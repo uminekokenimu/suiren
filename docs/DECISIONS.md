@@ -168,3 +168,7 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-158](decisions/DD-158-a-text-for-an-ai-assistant.md) | A Text for an AI Assistant in the Playground | Current |
 | [DD-159](decisions/DD-159-the-check-and-the-difference-in-the-playground.md) | The Check and the Difference in the Playground | Current |
 | [DD-160](decisions/DD-160-a-link-that-holds-the-diagram.md) | A Link That Holds the Diagram | Current |
+| [DD-161](decisions/DD-161-an-output-stays-inside-the-folder-where-it-is-named.md) | An Output Stays Inside the Folder Where It Is Named | Current |
+| [DD-162](decisions/DD-162-a-block-named-like-a-device-is-unnamed.md) | A Block Named Like a Device Is Unnamed | Current |
+| [DD-163](decisions/DD-163-a-diagram-from-outside-is-drawn-within-limits.md) | A Diagram From Outside Is Drawn Within Limits | Current |
+| [DD-164](decisions/DD-164-the-preview-stops-a-drawing-and-opens-no-file-outside-the-workspace.md) | The Preview Stops a Drawing and Opens No File Outside the Workspace | Current |

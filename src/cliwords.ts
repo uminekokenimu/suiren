@@ -56,6 +56,10 @@ const CLI_EN = {
   /** A file where the option names a folder: --out with several inputs, or --dir */
   notFolder: (flag: string) => `a file, not a folder; ${flag} names the folder of the drawings`,
   cannotWrite: (reason: string) => `cannot be written: ${reason}`,
+  /** An output that a link on disk leads out of the folder where it is named (DD-161): where it would really be written, and that folder */
+  outsideFolder: (target: string, folder: string) => `a link on disk leads to ${target}, outside ${folder}; an output is written only inside the folder where it is named`,
+  /** An output's place that holds a device, a pipe, or a socket (DD-161) */
+  notRegularFile: "not a regular file (a device, a pipe, a socket); it is neither read nor replaced",
 };
 
 export type CliWording = typeof CLI_EN;
@@ -85,6 +89,8 @@ const CLI_JA: CliWording = {
   outputIsInput: (input) => `入力 ${input} と同じファイルです。書くと入力が失われます。別の出力を指定してください`,
   notFolder: (flag) => `フォルダーではなくファイルです。${flag} には図を書くフォルダーを指定します`,
   cannotWrite: (reason) => `書き込めません：${reason}`,
+  outsideFolder: (target, folder) => `ディスク上のリンクが ${folder} の外の ${target} に通じています。出力は、指定されたフォルダーの中にだけ書きます`,
+  notRegularFile: "通常のファイルではありません（デバイス、パイプ、ソケット）。読み込みも置き換えもしません",
 };
 
 /** The command line's words for a language that `renderOptions` has checked */
