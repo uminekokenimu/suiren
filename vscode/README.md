@@ -102,7 +102,7 @@ While you write:
 
 The DSL is described in [docs/DSL.md](https://github.com/uminekokenimu/suiren/blob/main/docs/DSL.md).
 GitHub cannot run this extension: to show the diagrams there as images, run
-`npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.1/suiren-0.4.1.tgz markdown README.md` (see the
+`npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.2/suiren-0.4.2.tgz markdown README.md` (see the
 [guide](https://github.com/uminekokenimu/suiren/blob/main/docs/GUIDE.md#writing-diagrams-inside-markdown)).
 
 ## Settings
@@ -131,5 +131,5 @@ from its own lock file in `tools/packer/`.
 ```
 npm install
 npm run vscode      # build, copy the library into vscode/dist/, and package suiren-swimlane-<version>.vsix
-code --install-extension vscode/suiren-swimlane-0.4.1.vsix
+code --install-extension vscode/suiren-swimlane-0.4.2.vsix
 ```
