@@ -4,5 +4,8 @@
   "description": "The packer of the VS Code extension, with a lock file of its own",
   "devDependencies": {
     "@vscode/vsce": "4.1.1"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }
