@@ -71,11 +71,11 @@
   "homepage": "https://github.com/uminekokenimu/suiren#readme",
   "devDependencies": {
     "@types/markdown-it": "^14.2.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/vscode": "1.75.0",
-    "markdown-it": "^15.0.3",
-    "playwright-core": "^1.65.2",
-    "typescript": "^7.0.2",
+    "markdown-it": "^15.2.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1"
   },
