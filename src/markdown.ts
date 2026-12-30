@@ -150,11 +150,13 @@ export function diagramErrorText(error: MarkdownDiagramError, locale?: Locale): 
 
 /**
  * What the name of a diagram may be: the word after `swimlane` on its fence,
- * also for the plugins. Internal: not exported by the package.
+ * also for the plugins. A name that Windows keeps for a device (`CON`, `NUL`,
+ * `COM1`, in any case) is none (DD-162): no image file can have it there.
+ * Internal: not exported by the package.
  *
  * @internal
  */
-export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+export const NAME_PATTERN = /^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[A-Za-z0-9][A-Za-z0-9_-]*$/i;
 const MARKER_BEGIN = /^<!-- suiren:begin (\S+) -->$/;
 const MARKER_END = "<!-- suiren:end -->";
 /** A line that is one link to an SVG alone, as the sync writes it between its markers */

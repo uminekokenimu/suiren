@@ -147,6 +147,10 @@ const EN_WORDS = {
   image: (/** @type {string} */ format) => `${format} image`,
   saved: (/** @type {string} */ file) => `Suiren: saved ${file}`,
   notFound: (/** @type {string} */ path) => `Suiren: cannot find ${path}`,
+  /** A link to a file that is not opened (DD-164) */
+  outside: (/** @type {string} */ path) => `Suiren: ${path} was not opened: a link opens only files inside the folders that are open in VS Code`,
+  /** In the place of a drawing that was stopped (DD-164) */
+  tooLong: (/** @type {number} */ seconds) => `Suiren stopped drawing this diagram after ${seconds} ${seconds === 1 ? "second" : "seconds"}: it takes too long to draw`,
   /** A command that needs a .swim file, run without one */
   openFirst: {
     preview: "Suiren: open a .swim file to preview it",
@@ -230,6 +234,8 @@ const JA_WORDS = {
   image: (format) => `${format} 画像`,
   saved: (file) => `Suiren: ${file} を保存しました`,
   notFound: (path) => `Suiren: ${path} が見つかりません`,
+  outside: (path) => `Suiren: ${path} は開きませんでした。リンクから開けるのは、VS Code で開いているフォルダーの中のファイルだけです`,
+  tooLong: (seconds) => `Suiren は ${seconds} 秒でこの図の描画を止めました。描画に時間がかかりすぎます`,
   openFirst: {
     preview: "Suiren: プレビューする .swim ファイルを開いてください",
     save: "Suiren: 図を保存する .swim ファイルを開いてください",
@@ -1353,6 +1359,22 @@ export function changesPage({ svg, text, background = "transparent", lang = "en"
 `;
 }
 
+// --- Drawing in the extension host (DD-163) ------------------------------------
+
+/**
+ * The largest diagram, and the most routing work, of a ```swimlane block in
+ * VS Code's Markdown preview (DD-163): the `limits` of the library. Those
+ * blocks are drawn in the extension host, which every extension of the
+ * window shares and where a drawing cannot be stopped; without limits 4 kB
+ * of text keep it busy for a quarter of a minute. A block over them shows
+ * an error and its source. Every example of the repository but the
+ * 1000-part machine is drawn within them, unchanged, and a text over the
+ * routing work is refused after about a quarter of a second. The playground
+ * has the same limits for a diagram that comes by a link
+ * (examples/browser-share.js); test/vscode.test.js keeps the two alike.
+ */
+export const MARKDOWN_LIMITS = Object.freeze({ lanes: 40, nodes: 300, edges: 300, work: 400_000 });
+
 // --- Drawing off the thread (DD-070) -------------------------------------------
 
 /**
@@ -1376,11 +1398,30 @@ export function draw(job) {
 }
 
 /**
+ * What stands in the place of a drawing that was stopped because it took
+ * longer than its time (DD-164): an error as {@link draw} reports one, in
+ * the language of the job.
+ *
+ * @param {{ kind?: "preview" | "svg" | "png" | "diff", options?: { locale?: string } }} job
+ * @param {number} timeLimit - The time the drawing had, in milliseconds
+ * @returns {object} For a preview: `{ rendered: { error }, steps: null }`; for a file or a difference: `{ error }`
+ */
+export function drawStopped(job, timeLimit) {
+  const error = { message: wordsOf(job.options?.locale).tooLong(timeLimit / 1000), line: 1, column: 1 };
+  return job.kind === "preview" || job.kind === undefined ? { rendered: { error }, steps: null } : { error };
+}
+
+/**
  * A queue that draws on another thread, one job at a time (DD-070), so
  * the extension host stays free while a large diagram is laid out.
  * - The latest request under a key wins: one that waits is replaced, and
  *   one that is being drawn is stopped with its worker, since the text it
  *   draws is out of date. Their `done` is never called.
+ * - A request that is cancelled while it is drawn is stopped with its
+ *   worker as well, and the next one starts (DD-164).
+ * - With a `timeLimit`, a drawing that takes longer is stopped the same
+ *   way, and its `done` gets what {@link drawStopped} says. What is drawn
+ *   here, without a worker, cannot be stopped.
  * - Without a worker (it cannot start, or it failed), jobs are drawn here,
  *   and `failed` is told why, once.
  * `done` is always called later, never inside `request`.
@@ -1390,9 +1431,10 @@ export function draw(job) {
  *   Starts a worker (a worker_threads Worker running render-worker.cjs) that answers `{ id, job }` with `{ id, result }`
  * @param {(job: any) => any} host.draw - Draws here: {@link draw}
  * @param {(reason: string) => void} [host.failed] - Told when the worker is given up
+ * @param {number} [host.timeLimit] - The longest that one drawing on the worker may take, in milliseconds; without it, as long as it needs
  * @returns {{ request(key: string, job: unknown, done: (result: any) => void): void, cancel(key: string): void, dispose(): void, readonly threaded: boolean }}
  */
-export function createRenderQueue({ start, draw: drawHere, failed = () => {} }) {
+export function createRenderQueue({ start, draw: drawHere, failed = () => {}, timeLimit = Infinity }) {
   let worker = null;
   let broken = false;
   let disposed = false;
@@ -1410,6 +1452,7 @@ export function createRenderQueue({ start, draw: drawHere, failed = () => {} }) 
   };
   const stop = () => {
     const old = worker;
+    clearTimeout(running?.timer);
     worker = null;
     running = null;
     // A stopped worker's last words are not for the queue (its listeners check who is asking)
@@ -1442,6 +1485,7 @@ export function createRenderQueue({ start, draw: drawHere, failed = () => {} }) 
           started.on("message", (message) => {
             if (started !== worker || !running || message?.id !== running.id) return;
             const finished = running.entry;
+            clearTimeout(running.timer);
             running = null;
             finish(finished, message.result);
             next();
@@ -1458,8 +1502,19 @@ export function createRenderQueue({ start, draw: drawHere, failed = () => {} }) 
         queueMicrotask(() => finish(entry, drawHere(entry.job)));
         continue;
       }
-      running = { key, entry, id: ++ids };
-      worker.postMessage({ id: running.id, job: entry.job });
+      const turn = { key, entry, id: ++ids, timer: undefined };
+      running = turn;
+      if (timeLimit < Infinity) {
+        // Over its time: stopped with its worker, and answered so; the next job gets a new worker
+        turn.timer = setTimeout(() => {
+          if (running !== turn) return;
+          stop();
+          finish(entry, drawStopped(entry.job, timeLimit));
+          next();
+        }, timeLimit);
+        turn.timer.unref?.();
+      }
+      worker.postMessage({ id: turn.id, job: entry.job });
     }
   };
 
@@ -1476,6 +1531,11 @@ export function createRenderQueue({ start, draw: drawHere, failed = () => {} }) 
     cancel(key) {
       latest.delete(key);
       waiting.delete(key);
+      // Nobody waits for what is being drawn under this key: stop it, and go on with the next
+      if (running?.key === key) {
+        stop();
+        next();
+      }
     },
     dispose() {
       disposed = true;

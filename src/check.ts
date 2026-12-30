@@ -25,7 +25,7 @@ import {
   LABEL_IN_PIPES,
   SHAPE_FORMS,
   STEP_LABEL,
-  TRAILING_MARK,
+  markAtEnd,
   WIDE_ALIAS,
   WIDE_ARROW_AFTER_KANA,
   lookAlikeKey,
@@ -469,7 +469,7 @@ function shapeOfThisNotation(facts: Facts, node: Step, { found, text }: NonNulla
 function withoutMark(facts: Facts, node: Step, mark: string): Proposal[] {
   const edits = mentionsOf(facts, node).flatMap((m) => {
     const name = writtenName(facts, m);
-    const at = TRAILING_MARK.exec(name);
+    const at = markAtEnd(name);
     return at ? [inName(m, at.index, name.length, "")] : [];
   });
   return edits.length > 0 ? [{ title: (w) => w.removeMark(mark), edits, preferred: true }] : [];

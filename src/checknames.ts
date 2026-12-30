@@ -17,10 +17,12 @@ import { ALIAS } from "./statements.js";
  * full-width arrow right after kana, which is read as part of the name;
  * Mermaid's dotted "-.->"; an arrow that points back ("<--", "<-", "<==",
  * "<..", "←"); and, between spaces, a line without a head or of another
- * length ("--", "-.-", "==", "===", "..", "...") (DD-083)
+ * length ("--", "-.-", "==", "===", "..", "...") (DD-083). A run of dashes
+ * is tried at its first dash only, so that a long run without a head is read
+ * once and not once from each of its dashes.
  */
 export const ARROW_IN_NAME = new RegExp(
-  String.raw`(-\.+->|<(?:-+|=+|\.+)|←|[-=ー－−―—–‐]+[>＞]|[→⇒➡➔⟶]|(?<=\s)(?:-\.+-|--|={2,}|\.{2,})(?=\s))\s*(${ALIAS})\s*[:：]`,
+  String.raw`(-\.+->|<(?:-+|=+|\.+)|←|(?<![-=ー－−―—–‐])[-=ー－−―—–‐]+[>＞]|[→⇒➡➔⟶]|(?<=\s)(?:-\.+-|--|={2,}|\.{2,})(?=\s))\s*(${ALIAS})\s*[:：]`,
 );
 /** An arrow that points back, from {@link ARROW_IN_NAME} */
 export const BACK_ARROW = /^(?:<|←)/;
@@ -168,8 +170,23 @@ export function resolves(text: string, type: string): boolean {
 
 /** The commas that JSON, YAML, and Mermaid put between the members of a list, in half and full width (DD-116) */
 const LIST_COMMA = /[,，、]/;
-/** A comma or a semicolon at the end of a name, with the spaces before it (DD-116) */
-export const TRAILING_MARK = /\s*([,，、;；])$/;
+/** A comma or a semicolon that ends a name by mistake, in half and full width (DD-116) */
+const END_MARKS = ",，、;；";
+
+/**
+ * A comma or a semicolon at the end of a name, with the spaces before it
+ * (DD-116). Read from the end of the name: a pattern for it began at every
+ * space of the name, and took the square of a long run of them.
+ *
+ * @returns The mark, and where it or the spaces before it begin, or null
+ */
+export function markAtEnd(name: string): { mark: string; index: number } | null {
+  const mark = name.slice(-1);
+  if (mark === "" || !END_MARKS.includes(mark)) return null;
+  let index = name.length - 1;
+  while (index > 0 && /\s/.test(name[index - 1])) index--;
+  return { mark, index };
+}
 
 /**
  * A comma or a semicolon at the end of a step's name (DD-116): a member of a
@@ -179,11 +196,11 @@ export const TRAILING_MARK = /\s*([,，、;；])$/;
  * @returns The mark, and the name without it, or null
  */
 export function trailingMark(label: string): { mark: string; name: string } | null {
-  const found = TRAILING_MARK.exec(label);
+  const found = markAtEnd(label);
   // The end of a character reference, "&amp;", is no mark
-  if (!found || (found[1] === ";" && /&#?\w+;$/.test(label))) return null;
+  if (!found || (found.mark === ";" && /&#?\w+;$/.test(label))) return null;
   const name = label.slice(0, found.index);
-  return name.trim() === "" ? null : { mark: found[1], name };
+  return name.trim() === "" ? null : { mark: found.mark, name };
 }
 
 /** Whether a name holds what was meant as syntax (the looks-like findings): its own fix comes first */

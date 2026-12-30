@@ -6,7 +6,7 @@
 // every control is used, a text for an AI assistant is copied and an answer
 // pasted (DD-158), the findings of the check are pressed and two versions
 // compared (DD-159), a link that holds the diagram is made and opened, also a
-// damaged and a hostile one (DD-160), on a wide and a narrow screen and in dark colors.
+// damaged and a hostile one (DD-160) and one that is heavy to draw (DD-163), on a wide and a narrow screen and in dark colors.
 // The console must hold no error and no policy violation, and no request may
 // leave the site's origin. The visual check runs it; alone:
 //
@@ -31,7 +31,7 @@ import { ENGINES, launchBrowser, unservedRequests } from "./browser.mjs";
 import { GUIDE } from "../examples/browser-guide.js";
 import { differenceOf, findingsOf } from "../examples/browser-check.js";
 import { PAIR } from "../examples/browser-pair.js";
-import { LINK_PROBLEMS, SHARED_OPTIONS, makeSharePart } from "../examples/browser-share.js";
+import { HEAVY_LINK, LINK_PROBLEMS, SHARED_OPTIONS, makeSharePart } from "../examples/browser-share.js";
 import { FIXED } from "../test/playground-links.js";
 
 /** The path that GitHub Pages serves a project's site under */
@@ -92,8 +92,9 @@ async function serve(dir) {
  * (`window.given`) and the words of everything it draws (`window.drawn`).
  *
  * @returns {Promise<{ page: import("playwright-core").Page, problems: string[], requests: string[], violations: () => Promise<string[]> }>}
+ * @param {string} [shown] - What the opened page shows: a drawing, unless the check expects something else
  */
-async function open(browser, url, options) {
+async function open(browser, url, options, shown = "#diagram svg.suiren-diagram-body") {
   const page = await browser.newPage(options);
   const problems = [];
   const requests = [];
@@ -118,7 +119,7 @@ async function open(browser, url, options) {
     }).observe(document, { childList: true, subtree: true });
   });
   await page.goto(url);
-  await page.waitForSelector("#diagram svg.suiren-diagram-body");
+  await page.waitForSelector(shown);
   await page.evaluate(() => document.fonts.ready);
   return { page, problems, requests, violations: () => page.evaluate(() => window.violations) };
 }
@@ -690,6 +691,28 @@ async function linksWork(browser, { url, opened, expect }, tell = () => {}) {
   await page.focus("#source");
   await page.keyboard.type("x");
   expect((await address(page)) === url && (await page.textContent("#linkSaid")) === "", `one typed character should take the link out of the address: ${await address(page)}`);
+
+  // A heavy link (DD-163): a short text that would keep the tab busy for most of a minute is not drawn.
+  // The page says so soon and keeps the text and the link; a lighter one of the kind is drawn at a press
+  const fan = (arrows) => [...Array.from({ length: 8 }, (_, i) => `L${i} = L`), ...Array.from({ length: arrows }, (_, i) => `L${i % 8}: ${(i * 31) % 400} --> L${(i * 5) % 8}: ${(i * 17) % 400}`)].join("\n");
+  const refused = (heavyPage) => heavyPage.evaluate(() => [document.getElementById("linkSaid").textContent, document.getElementById("heavyAnswers").hidden, document.getElementById("diagram").hidden, document.getElementById("error").hidden].join());
+  const { part: heavyPart } = await makeSharePart(fan(2200));
+  const began = Date.now();
+  const heavy = await open(browser, url + heavyPart, view, "#heavyAnswers:not([hidden])");
+  const answered = Date.now() - began;
+  opened.push(heavy);
+  expect(answered < 2000, `a link that is heavy to draw should be answered within two seconds: ${answered} ms`);
+  expect((await refused(heavy.page)) === `${HEAVY_LINK},false,true,true`, `a link that is heavy to draw should say that it was not drawn, and offer to: ${await refused(heavy.page)}`);
+  expect((await heavy.page.inputValue("#source")) === fan(2200) && (await address(heavy.page)) === url + heavyPart, "a link that is heavy to draw should leave its text in the editor and stay in the address");
+  const { part: lighterPart } = await makeSharePart(fan(100));
+  await heavy.page.evaluate((p) => { location.hash = p; }, lighterPart);
+  await heavy.page.waitForFunction((t) => document.getElementById("source").value === t && !document.getElementById("heavyAnswers").hidden, fan(100));
+  await heavy.page.click("#drawAnyway");
+  await heavy.page.waitForSelector("#diagram svg.suiren-diagram-body");
+  expect((await refused(heavy.page)) === "Opened from a link.,true,false,true" && (await address(heavy.page)) === url + lighterPart, `"Draw it anyway" should draw the diagram of the link: ${await refused(heavy.page)}`);
+  await heavy.page.check("#horizontal");
+  await heavy.page.waitForFunction(() => document.querySelector("#diagram svg.suiren-diagram-body")?.getAttribute("data-orientation") === "horizontal" || document.getElementById("linkSaid").textContent !== "Opened from a link.");
+  expect((await refused(heavy.page)) === ",true,false,true", `after the reader's answer the text should be drawn like one that was typed: ${await refused(heavy.page)}`);
 
   // Links that cannot be read
   const mine = await page.inputValue("#source");

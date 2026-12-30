@@ -11,7 +11,10 @@
 //   step or a lane everywhere, quick fixes for the check's findings (in
 //   .swim files and in the blocks of Markdown files), and saving a diagram
 //   as SVG or PNG. Previews and saved files are drawn on a worker thread
-//   (render-worker.cjs), so a large diagram does not hold up the editor.
+//   (render-worker.cjs), so a large diagram does not hold up the editor; a
+//   drawing that nobody waits for, or that takes too long, is stopped
+//   (DD-164). The blocks of the Markdown preview are drawn here, in the
+//   extension host, each within limits (DD-163).
 // - Ids of steps (DD-130): a hover on "@5" names its step, Go to Definition
 //   and Find All References go between an id and the name, and "@" completes.
 // - The difference from the last commit (DD-100): the drawing of `suiren
@@ -21,6 +24,7 @@
 
 const vscode = require("vscode");
 const path = require("node:path");
+const { randomBytes } = require("node:crypto");
 const { Worker } = require("node:worker_threads");
 
 /** View type of the .swim preview, also used to restore it after a reload */
@@ -31,6 +35,11 @@ const UPDATE_DELAY_MS = 250;
 const ECHO_MS = 200;
 /** How long a preview may take to load its page, and to draw a PNG, before saving gives up */
 const PREVIEW_ANSWER_MS = 30000;
+/**
+ * How long one drawing may take on the worker thread before it is stopped (DD-164). The largest
+ * example of the repository, a machine of 1000 parts, takes about 20 s.
+ */
+const DRAW_LIMIT_MS = 60000;
 /** View type of the panel that shows the difference from the last commit (DD-100) */
 const CHANGES_TYPE = "suiren.changes";
 /** How long a comparison waits for VS Code's Git to find the open repositories */
@@ -76,12 +85,9 @@ function syncSettings() {
   };
 }
 
-/** A fresh nonce for a webview's content security policy */
+/** A fresh nonce for a webview's content security policy: 128 bits from the cryptographic source of the platform */
 function nonce() {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let text = "";
-  for (let i = 0; i < 32; i++) text += chars[Math.floor(Math.random() * chars.length)];
-  return text;
+  return randomBytes(16).toString("hex");
 }
 
 /**
@@ -110,6 +116,7 @@ async function activate(context) {
   const queue = swim.createRenderQueue({
     start: () => new Worker(path.join(__dirname, "render-worker.cjs")),
     draw: swim.draw,
+    timeLimit: DRAW_LIMIT_MS,
     // Everything still works, but a large diagram holds up the editor while it is drawn: worth a line in the log
     failed: (reason) => console.warn(`Suiren: diagrams are drawn in the extension host, without the render worker: ${reason}`),
   });
@@ -246,8 +253,15 @@ async function activate(context) {
         return;
       }
       const base = vscode.Uri.joinPath(entry.document.uri, "..");
+      let outside = false;
       for (const path of target.sources) {
+        // With every ".." of the link resolved
         const uri = vscode.Uri.joinPath(base, path);
+        // A file outside every folder of the workspace is not looked for and not opened (DD-164)
+        if (!vscode.workspace.getWorkspaceFolder(uri)) {
+          outside = true;
+          continue;
+        }
         try {
           await vscode.workspace.fs.stat(uri);
         } catch {
@@ -257,7 +271,7 @@ async function activate(context) {
         else await vscode.commands.executeCommand("vscode.open", uri);
         return;
       }
-      void vscode.window.showWarningMessage(words().notFound(target.path));
+      void vscode.window.showWarningMessage(outside ? words().outside(target.path) : words().notFound(target.path));
     }
   };
 
@@ -621,7 +635,8 @@ async function activate(context) {
 
   return {
     extendMarkdownIt(md) {
-      return md.use(markdownItSuiren, settings);
+      // These blocks are drawn here, in the extension host, where a drawing cannot be stopped: each within limits (DD-163)
+      return md.use(markdownItSuiren, () => ({ ...settings(), limits: swim.MARKDOWN_LIMITS }));
     },
   };
 }

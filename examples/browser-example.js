@@ -11,7 +11,7 @@ import { GUIDE } from "./browser-guide.js";
 import { diagramFromPaste, promptForAi } from "./browser-ai.js";
 import { countOf, differenceOf, findingsOf, placeInText, problemText } from "./browser-check.js";
 import { PAIR } from "./browser-pair.js";
-import { LINK_PROBLEMS, LONG_LINK, SHARED_OPTIONS, SHARE_PROBLEMS, isSharePart, makeSharePart, readSharePart } from "./browser-share.js";
+import { HEAVY_LINK, LINK_LIMITS, LINK_PROBLEMS, LONG_LINK, SHARED_OPTIONS, SHARE_PROBLEMS, isSharePart, makeSharePart, readSharePart } from "./browser-share.js";
 
 const $ = (id) => document.getElementById(id);
 /** What stands under a drawing until something in it is clicked */
@@ -36,6 +36,11 @@ let given = "";
 let started = false;
 /** The link in the address, once it was opened or could not be: it goes when the diagram changes; or "" */
 let settledLink = "";
+/**
+ * Whether the editor holds the text of a link as it came: it is drawn within LINK_LIMITS (DD-163),
+ * until the reader changes it or asks for the drawing
+ */
+let cautious = false;
 /** The diagram of a link that waits for the reader's answer, or null */
 let offered = null;
 /** Counts the links read and made, so that only the newest answer counts */
@@ -92,7 +97,7 @@ function renderDiagram() {
     // Lay out once: the whole SVG for downloads, and a scroll box with
     // sticky lane names for the preview (DD-037)
     const parsed = parse($("source").value);
-    const result = layout(parsed, options);
+    const result = layout(parsed, cautious ? { ...options, limits: LINK_LIMITS } : options);
     show("draw", {
       svg: renderLayout(result, options),
       preview: scrollableHtml(result, { ...options, maxHeight: "75vh" }),
@@ -102,11 +107,45 @@ function renderDiagram() {
     showProblem("error", "source", "");
     showFindings(findingsOf($("source").value));
   } catch (e) {
+    if (cautious && e.details?.limit !== undefined) {
+      refuseLinked();
+      return;
+    }
     // The last good drawing stays below the message
     problem = problemText(e);
     showProblem("error", "source", problem + (views.draw.svg ? "\nThe drawing below is the last one without errors." : ""));
     showFindings(null);
   }
+}
+
+/**
+ * The text of a link is over the limits (DD-163): nothing is drawn, the page
+ * says so, and a button draws it when the reader asks.
+ */
+function refuseLinked() {
+  problem = "";
+  showProblem("error", "source", "");
+  showFindings(null);
+  show("draw", { svg: "", preview: "", lanes: new Map() });
+  $("linkSaid").textContent = HEAVY_LINK;
+  $("heavyAnswers").hidden = false;
+}
+
+/** Takes away what the page says about a diagram that it did not draw, with its button */
+function hideRefusal() {
+  if ($("heavyAnswers").hidden) return;
+  $("heavyAnswers").hidden = true;
+  $("linkSaid").textContent = "";
+}
+
+/** The reader's answer: the text is drawn like one that was typed; the button goes, so the focus moves on to what is left */
+function drawAnyway() {
+  cautious = false;
+  hideRefusal();
+  $("linkSaid").textContent = settledLink === "" ? "" : "Opened from a link.";
+  $("linkSaid").focus();
+  // A moment later: the page shows that the press was taken before the tab is busy
+  renderSoon();
 }
 
 /** Draws again a moment after the reader stops typing */
@@ -189,8 +228,11 @@ function setView(name) {
   renderDiagram();
   if (name === "compare" && !compared) {
     compared = true;
-    $("after").value = $("source").value;
-    $("after").lang = $("source").lang;
+    // A text that was not drawn is not compared either
+    if ($("heavyAnswers").hidden) {
+      $("after").value = $("source").value;
+      $("after").lang = $("source").lang;
+    }
   }
   view = name;
   const comparing = name === "compare";
@@ -239,6 +281,7 @@ function showSample(id) {
   $("source").value = sample.source;
   $("source").lang = sample.lang;
   given = $("source").value;
+  cautious = false;
   $("status").textContent = "";
   diagramChanged();
   renderDiagram();
@@ -306,6 +349,7 @@ function hideShare() {
 /** The text or an option of the drawing changed: no link on the page or in the address may name the old diagram */
 function diagramChanged() {
   hideShare();
+  hideRefusal();
   if (settledLink === "") return;
   if (location.hash === settledLink) removeLink();
   settledLink = "";
@@ -393,6 +437,8 @@ function openLinked({ text, options }, part) {
   $("selection").textContent = SELECTION_HINT;
   settledLink = part;
   $("linkSaid").textContent = "Opened from a link.";
+  // Somebody else's text, and nobody asked for its drawing yet (DD-163)
+  cautious = true;
   // Were the text not drawable, the drawing before it would pass for its own
   show("draw", { svg: "", preview: "", lanes: new Map() });
   renderDiagram();
@@ -417,6 +463,7 @@ async function readAddress() {
   offered = null;
   settledLink = "";
   $("linkAnswers").hidden = true;
+  $("heavyAnswers").hidden = true;
   $("linkSaid").textContent = "";
   if (!isSharePart(part)) {
     startWithSample();
@@ -531,6 +578,8 @@ for (const sample of SAMPLES) {
 $("sample").addEventListener("change", () => showSample($("sample").value));
 $("source").addEventListener("input", () => {
   $("status").textContent = "";
+  // The text is the reader's now
+  cautious = false;
   diagramChanged();
   renderSoon();
 });
@@ -566,6 +615,7 @@ $("closeShareBox").addEventListener("click", () => {
 });
 $("replaceText").addEventListener("click", () => answerLink(true));
 $("keepText").addEventListener("click", () => answerLink(false));
+$("drawAnyway").addEventListener("click", drawAnyway);
 $("downloadSvg").addEventListener("click", () => {
   const { svg } = views[view];
   if (svg) download(new Blob([svg], { type: "image/svg+xml" }), fileName("svg"));

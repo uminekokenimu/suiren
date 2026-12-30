@@ -20,6 +20,43 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   No server receives or stores it; anyone who has the link can read the diagram. A link may stop
   opening after a later change of the page (DD-160).
 
+### Changed
+
+- The command line writes an output only inside the folder where it is named: for
+  `suiren markdown` the folder of the document, for a render the folder of the source or the one
+  that `--out` names. An output that a symbolic link leads out of that folder (the image, its
+  folder, a link to a link, a link to nothing) is refused with its real target, the run writes
+  nothing, and it exits with 2, also under `--check`. Before, the file outside was replaced. A
+  link that stays inside the folder is written through as before (DD-161).
+- A block of Markdown named like a device of Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to
+  `COM9`, `LPT1` to `LPT9`, in any case) counts as unnamed, on every system: its image is
+  `readme-1.svg` and not `NUL.svg` (DD-162).
+- The limits that the guide proposes for text nobody has checked are lower
+  (`edges: 150`, `work: 300_000`), with the time measured for the slowest text found.
+- The playground draws a diagram that comes by a link within limits: 40 lanes, 300 steps, 300 arrows,
+  and 400,000 steps of routing work. A larger one is not drawn at once: its text stands in the editor
+  beside a button **Draw it anyway**. A short text in a link could keep the tab of whoever opened it
+  busy for a quarter of a minute and more. What is typed or pasted is drawn as before (DD-163).
+- VS Code: the diagrams of the Markdown preview are drawn within the same limits, and a larger block
+  shows an error and its source. They are drawn in the extension host, where 4 kB of text could hold
+  up every extension for a quarter of a minute. A `.swim` file has no such limits (DD-163).
+- VS Code: a link in a diagram opens a file only inside the folders that are open; for a file
+  anywhere else a message names the path that was not opened. A `.swim` file opened without a folder
+  follows no links to files. Web pages and mail addresses open as before (DD-164).
+
+### Fixed
+
+- `suiren markdown --check` and a render no longer read a device or a pipe that stands at an
+  output's place: it is refused before it is read (DD-161).
+- The check (`suiren check`, `checkDiagram()`, and the warnings of a render) took time by the
+  square of a long run of spaces inside a name, and of a long run of dashes: 60,000 spaces took
+  seconds. Both now take time that grows with the length; no finding changed.
+- VS Code: closing a preview stops its drawing. A diagram that took minutes held up every later
+  preview, saved file, and comparison, also after its preview was closed. A drawing that takes more
+  than 60 seconds is stopped, and the preview says so (DD-164).
+- VS Code: the nonce of the preview's content security policy comes from the cryptographic source of
+  the platform (DD-164).
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

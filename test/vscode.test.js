@@ -31,6 +31,12 @@ function previewEngine() {
 const DOC = "# Flow\n\n```swimlane order\n# Order\nC = Customer\nS = Sales\nC: (Order) --> S: Ship\n```\n\n```js\nlet x;\n```\n";
 const SWIM = "swimlane\n# Order flow\nC = Customer\nS = Sales\nC: (Order) --> S: <In stock?> --yes--> S: Ship --> C: ((Received))\nS: <In stock?> --no--> C: ((Backorder))\nlink S: Ship = shipping.svg\n";
 
+/**
+ * A short text that takes long to draw: arrows between some hundred steps of
+ * eight lanes, in no order. 200 of them are 4 kB and take many seconds.
+ */
+const fan = (arrows) => [...Array.from({ length: 8 }, (_, i) => `L${i} = L`), ...Array.from({ length: arrows }, (_, i) => `L${i % 8}: ${(i * 31) % 400} --> L${(i * 5) % 8}: ${(i * 17) % 400}`)].join("\n");
+
 /** What the tests' extensions registered: disposed after each test, with their worker threads */
 const running = [];
 
@@ -128,6 +134,26 @@ describe("VS Code extension: Markdown preview (DD-052)", () => {
     const { api } = await start();
     const html = api.extendMarkdownIt(previewEngine()).render("text\n\n```swimlane\nC = Customer\nC: x --> Q: y\n```\n");
     assert.match(html, /<p class="suiren-error code-line" data-line="2" dir="auto"><strong>Swimlane diagram error<\/strong> \(line 5, column 10\)/);
+  });
+
+  it("draws a block within limits, since the blocks are drawn in the extension host (DD-163)", async () => {
+    const { api, extension } = await start();
+    const swim = await import("../vscode/swim.mjs");
+    const md = api.extendMarkdownIt(previewEngine());
+    // Short texts that would take many seconds: over the routing work, and over the number of arrows
+    for (const arrows of [200, 2200]) {
+      const began = performance.now();
+      const html = md.render(`\`\`\`swimlane\n${fan(arrows)}\n\`\`\`\n\n${DOC}`);
+      const took = performance.now() - began;
+      assert.match(html, /<p class="suiren-error[^>]*><strong>Swimlane diagram error<\/strong>[^<]*limit/, `${arrows} arrows: the error`);
+      assert.match(html, /<pre><code class="language-swimlane">L0 = L\n/, `${arrows} arrows: the source`);
+      assert.match(html, /<title id="suiren-order-title">Order<\/title>/, "the block after it is drawn");
+      assert.ok(took < 3000, `${arrows} arrows: refused after ${Math.round(took)} ms`);
+    }
+    // The same limits as for a diagram that comes to the playground by a link
+    assert.deepStrictEqual(swim.MARKDOWN_LIMITS, (await import("../examples/browser-share.js")).LINK_LIMITS);
+    // The preview of a .swim file is drawn on a worker thread, and takes a diagram of any size
+    assert.strictEqual(extension.settings().limits, undefined);
   });
 
   it("follows VS Code's color theme, not the operating system's (DD-053)", async () => {
@@ -479,6 +505,54 @@ describe("VS Code extension: preview of .swim files (DD-053)", () => {
     assert.deepStrictEqual(fake.state.external, ["https://example.com/x"]);
     await panel.send({ type: "open", href: "missing.svg" });
     assert.match(fake.state.messages.at(-1), /cannot find missing\.svg/);
+  });
+
+  it("opens no file outside the folders of the workspace, and says which one (DD-164)", async () => {
+    const files = { "/w/repo/notes.md": "# n\n", "/w2/other.swim": "A = One\nA: x\n", "/w/secret.txt": "s", "/w/repo-private/x.md": "x", "/etc/passwd": "root" };
+    const { fake } = await start({ files, folders: ["/w/repo", "/w2"] });
+    fake.open("/w/repo/docs/flow.swim", SWIM, { active: true });
+    await fake.vscode.commands.executeCommand("suiren.showPreview");
+    const [panel] = fake.state.panels;
+    const opened = () => fake.state.executed.filter((e) => e[0] === "vscode.open").map((e) => e[1].path);
+    // Inside a folder, also through ".." and in another folder than the diagram's: as before
+    await panel.send({ type: "open", href: "../notes.md" });
+    await panel.send({ type: "open", href: "../../../w2/other.svg" });
+    assert.deepStrictEqual(opened(), ["/w/repo/notes.md"]);
+    assert.match(fake.state.panels[1].webview.html, /data-uri="file:\/\/\/w2\/other\.swim"/);
+    assert.deepStrictEqual(fake.state.messages, []);
+    // Outside every folder: not looked for, not opened, and the reader is told which path and why
+    for (const href of ["../../secret.txt", "../../repo-private/x.md", "../../../etc/passwd", "../../../../../../etc/passwd#top", "../../other.svg"]) {
+      await panel.send({ type: "open", href });
+      assert.strictEqual(fake.state.messages.at(-1), `Suiren: ${href.replace(/#.*/, "")} was not opened: a link opens only files inside the folders that are open in VS Code`);
+    }
+    assert.deepStrictEqual(opened(), ["/w/repo/notes.md"]);
+    assert.strictEqual(fake.state.panels.length, 2);
+    assert.deepStrictEqual(fake.state.looked.filter((path) => !/^\/(w\/repo|w2)\//.test(path)), []);
+    // Web pages and mail are no files
+    await panel.send({ type: "open", href: "mailto:someone@example.com" });
+    assert.deepStrictEqual(fake.state.external, ["mailto:someone@example.com"]);
+  });
+
+  it("opens no file from a diagram that was opened without a folder", async () => {
+    const { fake } = await start({ files: { "/w/notes.md": "# n\n" }, folders: [] });
+    fake.open("/w/flow.swim", SWIM, { active: true });
+    await fake.vscode.commands.executeCommand("suiren.showPreview");
+    await fake.state.panels[0].send({ type: "open", href: "notes.md" });
+    assert.deepStrictEqual(fake.state.executed.filter((e) => e[0] === "vscode.open"), []);
+    assert.match(fake.state.messages.at(-1), /^Suiren: notes\.md was not opened: /);
+  });
+
+  it("takes the nonce of its page from the cryptographic source of the platform", async (t) => {
+    const { fake } = await start();
+    const random = t.mock.method(Math, "random");
+    const nonces = [];
+    for (const name of ["a", "b"]) {
+      fake.open(`/w/${name}.swim`, SWIM, { active: true });
+      await fake.vscode.commands.executeCommand("suiren.showPreview");
+      nonces.push(/script-src 'nonce-([0-9a-f]{32})'/.exec(fake.state.panels.at(-1).webview.html)?.[1]);
+    }
+    assert.strictEqual(random.mock.callCount(), 0, "Math.random() is no source for a nonce");
+    assert.ok(nonces[0] && nonces[1] && nonces[0] !== nonces[1], `two pages, two nonces of 128 bits: ${nonces}`);
   });
 
   it("is restored after a reload from the state its page keeps", async () => {
@@ -919,6 +993,46 @@ describe("VS Code extension: the render worker (DD-070)", () => {
       }
     } finally {
       await worker.terminate();
+    }
+  });
+
+  /** A queue on real worker threads, and the answer to a request of it */
+  const threads = async (timeLimit) => {
+    const { Worker } = await import("node:worker_threads");
+    const swim = await import("../vscode/swim.mjs");
+    const queue = swim.createRenderQueue({ start: () => new Worker(new URL("../vscode/render-worker.cjs", import.meta.url)), draw: () => assert.fail("drawn here"), failed: (reason) => assert.fail(reason), ...(timeLimit && { timeLimit }) });
+    return { queue, answer: (key, job) => new Promise((resolve) => queue.request(key, job, resolve)) };
+  };
+  const small = { text: "A = One\nA: x", options: { locale: "en" } };
+  const long = { text: fan(2200), options: { locale: "en" } };
+
+  it("stops a drawing whose preview was closed, and draws the next (DD-164)", async () => {
+    const { queue, answer } = await threads();
+    try {
+      assert.match((await answer("first", small)).rendered.html, /suiren-scroll/);
+      queue.request("closed", long, () => assert.fail("a cancelled drawing was answered"));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      queue.cancel("closed");
+      const next = await Promise.race([answer("next", small), new Promise((resolve) => setTimeout(() => resolve("still waits after 5 s"), 5000))]);
+      assert.match(next.rendered?.html ?? next, /suiren-scroll/);
+    } finally {
+      queue.dispose();
+    }
+  });
+
+  it("stops a drawing that takes longer than its time, says so in its place, and draws the next (DD-164)", async () => {
+    const { queue, answer } = await threads(1000);
+    try {
+      const began = performance.now();
+      const [stopped, next, save] = await Promise.all([answer("long", long), answer("next", small), answer("save", { ...long, kind: "svg", options: { locale: "ja" } })]);
+      assert.deepStrictEqual(stopped, { rendered: { error: { message: "Suiren stopped drawing this diagram after 1 second: it takes too long to draw", line: 1, column: 1 } }, steps: null });
+      assert.match(next.rendered.html, /suiren-scroll/);
+      assert.deepStrictEqual(save, { error: { message: "Suiren は 1 秒でこの図の描画を止めました。描画に時間がかかりすぎます", line: 1, column: 1 } });
+      const took = performance.now() - began;
+      assert.ok(took >= 2000 && took < 6000, `two drawings of one second each, stopped: ${Math.round(took)} ms`);
+      assert.ok(queue.threaded, "a stopped worker is no failed one");
+    } finally {
+      queue.dispose();
     }
   });
 });
