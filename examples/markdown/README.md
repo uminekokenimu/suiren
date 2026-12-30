@@ -56,7 +56,7 @@ H: <Known issue?> --no--> E: Investigate --> E: Fix --> U: ((Fixed))
 Run it locally:
 
 ```sh
-git ls-files -z -- '*.md' | xargs -0 -r npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz markdown
+git ls-files -z -- '*.md' | xargs -0 -r npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.1/suiren-0.4.1.tgz markdown
 ```
 
 or let CI check that nobody forgot (`--check` writes nothing and fails when a diagram is
