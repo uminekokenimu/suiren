@@ -61,10 +61,10 @@ CI; nothing is pushed to `main` directly.
 4. **Open a pull request.** CI always runs the fast tier on Node 22, 24, and 26, coverage (95%
    lines, 90% branches), and the freshness of the generated files. The visual check runs
    when something drawn may change (`src/`, `examples/`, `tools/` but its release scripts,
-   `vscode/`, the package files, its own workflow file); the heavy tier runs for
-   every change of `src/`, of the package files, and of the tests and samples it reads,
-   every Monday, and on demand ("Run workflow" in the Actions tab). Documentation-only
-   changes take about a minute.
+   `vscode/`, the package files, the playground's fixed links, its own workflow file); the
+   heavy tier runs for every change of `src/`, of the package files, and of the tests and
+   samples it reads, every Monday, and on demand ("Run workflow" in the Actions tab).
+   Documentation-only changes take about a minute.
 5. **Keep CI green**: fix the cause of a failure, never skip a test.
 6. **A maintainer reviews and merges.**
 
@@ -76,15 +76,28 @@ follows the English: a change of `README.md` changes `README.ja.md` too, and
 ## The playground
 
 The playground at <https://uminekokenimu.github.io/suiren/> is
-`examples/browser-example.html` (with its script `browser-example.js` and its samples
-`browser-samples.js`), so a change to the page changes the site (DD-122).
+`examples/browser-example.html` (with its script `browser-example.js`, its samples
+`browser-samples.js`, `browser-ai.js` for the button **Copy for AI**,
+`browser-check.js` for the check and the comparison, and `browser-share.js` for the
+links that hold a diagram), so a change to
+the page changes the site (DD-122). The guide that the button copies, `browser-guide.js`,
+is made from `docs/llms.txt` by `node tools/ai-guide.mjs` (part of `npm run examples`):
+run it after a change of the guide (DD-158). The two versions that **Compare** loads as its
+sample, `browser-pair.js`, are made from `examples/diff/` by `node tools/sample-pair.mjs`,
+in the same way (DD-159). The fixed links in `test/playground-links.js` tell when a change
+would break the links made so far; the page promises nobody that a link opens later (DD-160).
 `tools/pages.mjs` assembles the site from the built `dist/`: the page as `index.html`,
 exactly the modules it imports, and the version and the commit in its footer.
 
 ```sh
 npm run build && node tools/pages.mjs _site   # the site in _site/ (a new or empty folder)
 node tools/visual-pages.mjs --shots out/      # it in Chromium, with three pictures (also part of npm run test:visual)
+node tools/visual-pages.mjs --links-in firefox   # its links alone, in firefox, webkit, or chromium
 ```
+
+The links must open in every browser, so the visual check on GitHub opens them in Firefox and
+WebKit too. To do the same on your machine, install the engine once:
+`npx playwright-core install firefox` (or `webkit`).
 
 The workflow `.github/workflows/pages.yml` builds and deploys it on every push to
 `main`, and by hand (**Actions**, **Pages**, **Run workflow**); one deployment runs at a

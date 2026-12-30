@@ -6,6 +6,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- The playground has a button **Copy for AI**: it copies a guide to the language, to paste into
+  an AI assistant with what the diagram should show, and on request the diagram in the editor with
+  its error. An answer pasted into the editor leaves its diagram there, without the words around
+  it, and undo brings the old text back (DD-158).
+- The playground lists under the editor what `suiren check` finds, as you type; a press on a
+  finding goes to its line. Its new view **Compare** shows what `suiren diff` gives for two
+  versions, pasted or read from files: one drawing, and the changes in words (DD-159).
+- The playground has a button **Share link**: it makes a link that holds the diagram itself, its
+  text and the options that change the drawing, and whoever opens the link sees the same diagram.
+  No server receives or stores it; anyone who has the link can read the diagram. A link may stop
+  opening after a later change of the page (DD-160).
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

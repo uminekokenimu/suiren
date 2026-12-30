@@ -37,6 +37,18 @@ draws as you type, with the line and column of an error. Its page allows no conn
 at all, so nothing typed there leaves the browser. It runs the latest `main` and names
 its commit at the bottom; it is `examples/browser-example.html`, which a local web
 server (`npx serve .`) also shows with the library built in the working tree (DD-122).
+Without knowing the language, press **Copy for AI** there, paste the text into an AI
+assistant, and write at its end what the diagram should show; tick **with my diagram** to
+have the one in the editor changed. Paste the whole answer into the editor: the diagram in
+it replaces the text, and undo brings the old text back (DD-158).
+Under the editor the page lists what [`suiren check`](#checking-diagrams) finds in the text;
+press a finding to go to its line. Turn the switch at the top to **Compare** to see the
+[difference of two versions](#differences-between-versions), pasted or read from files,
+also as a sample (DD-159).
+**Share link** copies a link that holds the diagram itself, and whoever opens it sees the same
+diagram; the site stores nothing. Anyone who has the link can read the diagram. A link may stop
+opening after a later change of the page: keep the text you need. Some mail and
+chat programs cut off long links; the page says when a link is longer than 2,000 characters (DD-160).
 
 ```sh
 npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz flow.swim
@@ -423,7 +435,7 @@ can read it without the package's files.
 
 In code, `checkDiagram(source)` returns the findings and `checkFixes(source, finding)`
 the ways to resolve one as edits of the source; `applyEdits(source, fix.edits)` gives
-the corrected text.
+the corrected text. The playground lists the findings, in the words of the command, as you type.
 
 
 The findings, the titles of their fixes, and the summaries can be in Japanese: see
@@ -507,6 +519,8 @@ In code, `diffDiagrams(oldSource, newSource)` gives the difference as data,
 `renderDiff(oldSource, newSource, options)` the SVG, and
 `unitedDiagram(oldSource, newSource)` the parse result that is drawn: the new version
 with the removed parts where they stood, each part that differs with its `change`.
+Without installing anything, **Compare** in the [playground](https://uminekokenimu.github.io/suiren/)
+shows the same drawing and the same words for two texts.
 
 ### Ids of steps
 

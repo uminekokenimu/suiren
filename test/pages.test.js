@@ -60,7 +60,7 @@ describe("the playground site (DD-122)", () => {
       }
     }
     assert.deepStrictEqual(files, [...reached].sort(), "every file of the site is reached from the page, and nothing else is there");
-    for (const name of ["browser-example.js", "browser-samples.js", "dist/index.js", "dist/interactive.js"]) assert.ok(files.includes(name), name);
+    for (const name of ["browser-example.js", "browser-samples.js", "browser-guide.js", "browser-ai.js", "browser-check.js", "browser-pair.js", "browser-share.js", "dist/index.js", "dist/interactive.js"]) assert.ok(files.includes(name), name);
     assert.ok(!files.includes("dist/cli.js"), "the command line is not part of the site");
     assert.ok(files.every((f) => f === "index.html" || f.endsWith(".js")), files.join(", "));
   });
