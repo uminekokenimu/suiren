@@ -1,7 +1,8 @@
 // The browser example (examples/browser-example.html), also the playground on
 // GitHub Pages (DD-122): an editor beside the drawing, entirely in the
-// browser. It reads nothing but what its reader types, pastes, or picks, and sends
-// nothing anywhere; the page's Content-Security-Policy enforces that.
+// browser. It reads nothing but what its reader types, pastes, or picks, and the
+// diagram in a link that the reader opens (DD-160), and sends nothing anywhere;
+// the page's Content-Security-Policy enforces that.
 
 import { parse, layout, renderLayout, scrollableHtml } from "../dist/index.js";
 import { attachInteractions } from "../dist/interactive.js";
@@ -10,6 +11,7 @@ import { GUIDE } from "./browser-guide.js";
 import { diagramFromPaste, promptForAi } from "./browser-ai.js";
 import { countOf, differenceOf, findingsOf, placeInText, problemText } from "./browser-check.js";
 import { PAIR } from "./browser-pair.js";
+import { LINK_PROBLEMS, LONG_LINK, SHARED_OPTIONS, SHARE_PROBLEMS, isSharePart, makeSharePart, readSharePart } from "./browser-share.js";
 
 const $ = (id) => document.getElementById(id);
 /** What stands under a drawing until something in it is clicked */
@@ -28,6 +30,17 @@ let view = "draw";
 let compared = false;
 /** What suiren says about the editor's text: the message of the error box, or "" */
 let problem = "";
+/** The text that the page itself put into the editor last, a sample or a link's: another one is the reader's */
+let given = "";
+/** Whether the page has settled what it opens with: the sample, or the diagram of the link in its address */
+let started = false;
+/** The link in the address, once it was opened or could not be: it goes when the diagram changes; or "" */
+let settledLink = "";
+/** The diagram of a link that waits for the reader's answer, or null */
+let offered = null;
+/** Counts the links read and made, so that only the newest answer counts */
+let reading = 0;
+let sharing = 0;
 /** The timer that draws a moment after the typing stops */
 let typing;
 /** The timer that tells the count of the check once the typing rests */
@@ -183,6 +196,9 @@ function setView(name) {
   const comparing = name === "compare";
   $("drawInput").hidden = comparing;
   $("compareInput").hidden = !comparing;
+  document.querySelector("main").classList.toggle("comparing", comparing);
+  $("share").hidden = comparing;
+  hideShare();
   $("changesPart").hidden = true;
   $("empty").hidden = true;
   $("shownTitle").textContent = comparing ? "Difference" : "Diagram";
@@ -219,9 +235,12 @@ async function readFile(box) {
 
 function showSample(id) {
   const sample = SAMPLES.find((s) => s.id === id) ?? SAMPLES[0];
+  $("sample").value = sample.id;
   $("source").value = sample.source;
   $("source").lang = sample.lang;
+  given = $("source").value;
   $("status").textContent = "";
+  diagramChanged();
   renderDiagram();
 }
 
@@ -269,6 +288,174 @@ function pasteAnswer(event) {
   }
   event.preventDefault();
   $("status").textContent = "The diagram was taken out of the pasted answer and replaced the text. Undo (Ctrl+Z, Cmd+Z on a Mac) brings the old text back.";
+}
+
+// The link that holds the diagram (DD-160): made at a press, read when the
+// address has one. What it holds is somebody else's data: it goes into the
+// editor's value and through the library's drawing, nowhere else
+
+const sharedOptions = () => Object.fromEntries(SHARED_OPTIONS.map((id) => [id, $(id).checked]));
+
+function hideShare() {
+  // A link still being made is not wanted any more
+  sharing++;
+  $("shareBox").hidden = true;
+  $("shareSaid").textContent = "";
+}
+
+/** The text or an option of the drawing changed: no link on the page or in the address may name the old diagram */
+function diagramChanged() {
+  hideShare();
+  if (settledLink === "") return;
+  if (location.hash === settledLink) removeLink();
+  settledLink = "";
+  $("linkSaid").textContent = "";
+}
+
+/** Takes the link out of the address, without an entry in the history */
+function removeLink() {
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+async function shareLink() {
+  // An error typed a moment ago belongs to the text
+  renderDiagram();
+  hideShare();
+  const turn = sharing;
+  const { part, problem: refused } = await makeSharePart($("source").value, sharedOptions());
+  if (turn !== sharing) return;
+  if (refused) {
+    $("shareSaid").textContent = SHARE_PROBLEMS[refused];
+    return;
+  }
+  const link = location.origin + location.pathname + part;
+  const copied = await copyLink(link);
+  if (turn !== sharing) return;
+  $("shareLink").value = link;
+  $("shareFacts").textContent = [
+    "Anyone who has this link can read the diagram.",
+    "The diagram is inside the link; this site stores nothing.",
+    "The link may stop opening after a later change of this page: keep the text you need.",
+    ...(link.length > LONG_LINK ? ["Long links may be cut off by some mail and chat programs."] : []),
+    ...(problem ? ["The text cannot be drawn as it is; the link holds it all the same."] : []),
+  ].join(" ");
+  $("shareBox").hidden = false;
+  // Some browsers allow a copy only as the direct effect of a press, and the
+  // link was made a moment after it: the button "Copy" is such a press
+  sayCopied(copied, `The link, ${lengthOf(link)}, is ready: press "Copy", or copy the selected link by hand.`);
+}
+
+const lengthOf = (link) => `${link.length.toLocaleString("en")} characters`;
+
+/** Puts a link on the clipboard; false where the browser does not allow it, or has no clipboard */
+async function copyLink(link) {
+  try {
+    await navigator.clipboard.writeText(link);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Says that the link was copied, or selects it and says what to do instead */
+function sayCopied(copied, otherwise) {
+  if (!copied) {
+    $("shareLink").focus();
+    $("shareLink").select();
+  }
+  $("shareSaid").textContent = copied ? `Copied: the link, ${lengthOf($("shareLink").value)}.` : otherwise;
+}
+
+/** Copies the link that is shown: it exists already, so the press itself is the cause of the copy */
+async function copyShownLink() {
+  const turn = sharing;
+  // Emptied first, so that the same words are announced again
+  $("shareSaid").textContent = "";
+  const copied = await copyLink($("shareLink").value);
+  if (turn !== sharing) return;
+  sayCopied(copied, "Not copied: the browser did not allow it. Copy the selected link by hand.");
+}
+
+/** Puts the diagram of a link into the page, in place of what is there */
+function openLinked({ text, options }, part) {
+  if (view !== "draw") {
+    $("viewDraw").checked = true;
+    setView("draw");
+  }
+  hideShare();
+  started = true;
+  $("source").value = text;
+  $("source").removeAttribute("lang");
+  given = $("source").value;
+  for (const id of SHARED_OPTIONS) $(id).checked = options[id];
+  $("sample").selectedIndex = -1;
+  $("status").textContent = "";
+  $("selection").textContent = SELECTION_HINT;
+  settledLink = part;
+  $("linkSaid").textContent = "Opened from a link.";
+  // Were the text not drawable, the drawing before it would pass for its own
+  show("draw", { svg: "", preview: "", lanes: new Map() });
+  renderDiagram();
+}
+
+/** Shows the sample when the page opens without a diagram of a link; what the reader typed meanwhile stays */
+function startWithSample() {
+  if (started) return;
+  started = true;
+  if ($("source").value.trim() === "") showSample(SAMPLES[0].id);
+}
+
+/**
+ * Reads the link in the address, when the page opens and when the address
+ * changes. The sample waits for the answer when the page opens: the address
+ * may never name another diagram than the one shown.
+ */
+async function readAddress() {
+  const turn = ++reading;
+  const part = location.hash;
+  // A question about a link that is gone from the address is no question any more
+  offered = null;
+  settledLink = "";
+  $("linkAnswers").hidden = true;
+  $("linkSaid").textContent = "";
+  if (!isSharePart(part)) {
+    startWithSample();
+    return;
+  }
+  const linked = await readSharePart(part);
+  if (turn !== reading) return;
+  if (linked.problem) {
+    startWithSample();
+    settledLink = part;
+    $("linkSaid").textContent = LINK_PROBLEMS[linked.problem];
+    return;
+  }
+  // Asked now, not before the link was read: the reader may have typed since
+  const { value } = $("source");
+  const own = value !== given && value.trim() !== "" && value !== linked.text.replace(/\r\n?/g, "\n");
+  if (!own) {
+    openLinked(linked, part);
+    return;
+  }
+  started = true;
+  offered = { linked, part };
+  $("linkSaid").textContent = "Replace your text with the diagram of the link?";
+  $("linkAnswers").hidden = false;
+}
+
+/** The reader's answer to the question: the buttons go, so the focus moves on to what is left */
+function answerLink(replace) {
+  const { linked, part } = offered;
+  offered = null;
+  $("linkAnswers").hidden = true;
+  if (replace) {
+    openLinked(linked, part);
+    $("linkSaid").focus();
+    return;
+  }
+  $("linkSaid").textContent = "";
+  removeLink();
+  $(view === "draw" ? "source" : "after").focus();
 }
 
 function download(blob, name) {
@@ -344,6 +531,7 @@ for (const sample of SAMPLES) {
 $("sample").addEventListener("change", () => showSample($("sample").value));
 $("source").addEventListener("input", () => {
   $("status").textContent = "";
+  diagramChanged();
   renderSoon();
 });
 $("source").addEventListener("paste", pasteAnswer);
@@ -364,8 +552,20 @@ for (const [box, button] of [["before", "chooseBefore"], ["after", "chooseAfter"
   $(`${box}File`).addEventListener("change", () => readFile(box));
 }
 for (const id of ["theme", "laneOrder", "uniform", "side", "horizontal", "fit"]) {
-  $(id).addEventListener("change", renderDiagram);
+  $(id).addEventListener("change", () => {
+    if (SHARED_OPTIONS.includes(id)) diagramChanged();
+    renderDiagram();
+  });
 }
+$("share").addEventListener("click", shareLink);
+$("shareLink").addEventListener("focus", () => $("shareLink").select());
+$("copyLink").addEventListener("click", copyShownLink);
+$("closeShareBox").addEventListener("click", () => {
+  hideShare();
+  $("share").focus();
+});
+$("replaceText").addEventListener("click", () => answerLink(true));
+$("keepText").addEventListener("click", () => answerLink(false));
 $("downloadSvg").addEventListener("click", () => {
   const { svg } = views[view];
   if (svg) download(new Blob([svg], { type: "image/svg+xml" }), fileName("svg"));
@@ -373,4 +573,5 @@ $("downloadSvg").addEventListener("click", () => {
 $("downloadPng").addEventListener("click", downloadPng);
 $("printPdf").addEventListener("click", printPdf);
 
-showSample(SAMPLES[0].id);
+window.addEventListener("hashchange", readAddress);
+readAddress();

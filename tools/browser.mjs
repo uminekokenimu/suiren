@@ -1,4 +1,6 @@
-// Shared headless-browser helpers for the PNG export and the visual check.
+// Shared headless-browser helpers for the PNG export and the visual check,
+// the one place that starts a browser: Chromium, and Firefox or WebKit where
+// a check asks for one by name (DD-160).
 // Uses playwright-core (a devDependency); the library itself stays free of
 // runtime dependencies (DD-025).
 
@@ -20,9 +22,13 @@ export function shownPath(base, path) {
   return r.startsWith("..") || isAbsolute(r) ? path : r;
 }
 
+/** The browser engines that a check can ask for, by the names that Playwright installs them under */
+export const ENGINES = { chromium: "Chromium", firefox: "Firefox", webkit: "WebKit" };
+
 /**
- * Starts headless Chromium: CHROMIUM_PATH when set, else the browser
+ * Starts a headless browser. Chromium: CHROMIUM_PATH when set, else the browser
  * Playwright installed, else the Chromium linked in PLAYWRIGHT_BROWSERS_PATH.
+ * Firefox and WebKit: the one Playwright installed.
  *
  * The browser needs no network and gets none: its proxy is a stand-in on
  * this machine that refuses every request, so nothing a page or Chromium
@@ -32,15 +38,17 @@ export function shownPath(base, path) {
  * records what it asked for and was not served by the check (see
  * `unservedRequests`).
  *
+ * @param {keyof typeof ENGINES} [engine]
  * @returns {Promise<import("playwright-core").Browser>}
  */
-export async function launchBrowser() {
-  let chromium;
+export async function launchBrowser(engine = "chromium") {
+  let playwright;
   try {
-    ({ chromium } = await import("playwright-core"));
+    playwright = await import("playwright-core");
   } catch {
     throw new Error('playwright-core is not installed: run "npm install"');
   }
+  const { chromium } = playwright;
   const standIn = await refusingProxy();
   // Servers of the checks on this machine's loopback address are reached
   // directly (the playground check serves its site there, DD-122); Playwright
@@ -48,7 +56,8 @@ export async function launchBrowser() {
   const proxy = { server: `http://127.0.0.1:${standIn.address().port}`, bypass: "127.0.0.1" };
   let browser;
   try {
-    if (process.env.CHROMIUM_PATH) browser = await launch(chromium, { executablePath: process.env.CHROMIUM_PATH, proxy });
+    if (engine !== "chromium") browser = await launch(playwright[engine], { proxy }, engine);
+    else if (process.env.CHROMIUM_PATH) browser = await launch(chromium, { executablePath: process.env.CHROMIUM_PATH, proxy });
     else {
       try {
         browser = await chromium.launch({ proxy });
@@ -66,7 +75,7 @@ export async function launchBrowser() {
     throw e;
   }
   browser.on("disconnected", () => standIn.close());
-  return guarded(browser);
+  return guarded(browser, engine);
 }
 
 /** The header that marks an answer of the stand-in proxy (an http request is answered, not tunnelled) */
@@ -98,15 +107,25 @@ const unserved = new WeakMap();
  * blocks on purpose is not one of them: favicons, blocked on every page, as
  * Chromium asks for them past the routes of a page, which cannot serve them.
  *
+ * Firefox and WebKit have no such session with the browser: there the events
+ * of Playwright tell, which leave favicons out by themselves.
+ *
  * @param {import("playwright-core").Browser} browser
+ * @param {keyof typeof ENGINES} engine
  * @returns {import("playwright-core").Browser} The same browser
  */
-function guarded(browser) {
+function guarded(browser, engine) {
   const asked = [];
   unserved.set(browser, asked);
   const newPage = browser.newPage.bind(browser);
   browser.newPage = async (options) => {
     const page = await newPage(options);
+    if (engine !== "chromium") {
+      const network = (request) => /^(https?|wss?):/.test(request.url());
+      page.context().on("response", (r) => network(r.request()) && REFUSAL_HEADER in r.headers() && asked.push(`${r.url()} (refused)`));
+      page.context().on("requestfailed", (r) => network(r) && asked.push(`${r.url()} (${r.failure()?.errorText || "no response"})`));
+      return page;
+    }
     const session = await page.context().newCDPSession(page);
     const sent = new Map();
     session.on("Network.requestWillBeSent", (e) => /^(https?|wss?):/.test(e.request.url) && sent.set(e.requestId, e.request.url));
@@ -140,20 +159,20 @@ export function unservedRequests(browser) {
   return [...(unserved.get(browser) ?? [])];
 }
 
-/** Starts Chromium with the given options, with a helpful error. */
-async function launch(chromium, options) {
+/** Starts a browser with the given options, with a helpful error. */
+async function launch(type, options, engine = "chromium") {
   try {
-    return await chromium.launch(options);
+    return await type.launch(options);
   } catch (e) {
-    throw startError(e);
+    throw startError(e, engine);
   }
 }
 
-/** The error for a Chromium that does not start. */
-function startError(e) {
+/** The error for a browser that does not start. */
+function startError(e, engine = "chromium") {
   return new Error(
-    `Could not start Chromium (${e.message.split("\n")[0]}).\n` +
-      'Install it with "npx playwright-core install chromium" or set CHROMIUM_PATH.'
+    `Could not start ${ENGINES[engine]} (${e.message.split("\n")[0]}).\n` +
+      `Install it with "npx playwright-core install ${engine}"${engine === "chromium" ? " or set CHROMIUM_PATH" : ""}.`
   );
 }
 

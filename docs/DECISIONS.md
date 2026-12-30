@@ -167,3 +167,4 @@ decision replaces an earlier one, update the earlier row's status.
 | [DD-157](decisions/DD-157-checks-in-pull-requests-as-a-sample-workflow.md) | Checks in Pull Requests as a Sample Workflow | Current |
 | [DD-158](decisions/DD-158-a-text-for-an-ai-assistant.md) | A Text for an AI Assistant in the Playground | Current |
 | [DD-159](decisions/DD-159-the-check-and-the-difference-in-the-playground.md) | The Check and the Difference in the Playground | Current |
+| [DD-160](decisions/DD-160-a-link-that-holds-the-diagram.md) | A Link That Holds the Diagram | Current |

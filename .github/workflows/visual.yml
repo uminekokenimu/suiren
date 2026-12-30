@@ -2,7 +2,8 @@ name: Visual check
 
 # Draws every example in Chromium and checks the text as really rendered
 # (DD-025). The report shows each diagram in light and dark and, on pull
-# requests, what changed compared with the base branch. Runs on pull
+# requests, what changed compared with the base branch. The links of the
+# playground are opened in Firefox and WebKit too (DD-160). Runs on pull
 # requests that change something drawn (not on docs-only changes, and not
 # again after the merge), and on demand.
 on:
@@ -13,6 +14,7 @@ on:
       - "tools/**"
       - "!tools/release-*.mjs"
       - "vscode/**"
+      - "test/playground-links.js"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/visual.yml"
@@ -37,13 +39,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Install Chromium, Japanese fonts, and DejaVu Sans (wide font check, DD-046)
+      - name: Install Chromium, Firefox, WebKit, Japanese fonts, and DejaVu Sans (wide font check, DD-046)
         run: |
-          npx playwright-core install --with-deps chromium
+          npx playwright-core install --with-deps chromium firefox webkit
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-dejavu-core
       - run: npm run build
       - name: Visual check
         run: node tools/visual-check.mjs --strict ${{ github.base_ref && format('--diff origin/{0}', github.base_ref) || '' }}
+      # Also after a failed check, so that one run tells the result of every engine
+      - name: Links of the playground in Firefox
+        if: ${{ !cancelled() }}
+        run: node tools/visual-pages.mjs --links-in firefox
+      - name: Links of the playground in WebKit
+        if: ${{ !cancelled() }}
+        run: node tools/visual-pages.mjs --links-in webkit
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v7

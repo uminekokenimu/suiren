@@ -45,6 +45,10 @@ Under the editor the page lists what [`suiren check`](#checking-diagrams) finds 
 press a finding to go to its line. Turn the switch at the top to **Compare** to see the
 [difference of two versions](#differences-between-versions), pasted or read from files,
 also as a sample (DD-159).
+**Share link** copies a link that holds the diagram itself, and whoever opens it sees the same
+diagram; the site stores nothing. Anyone who has the link can read the diagram. A link may stop
+opening after a later change of the page: keep the text you need. Some mail and
+chat programs cut off long links; the page says when a link is longer than 2,000 characters (DD-160).
 
 ```sh
 npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz flow.swim
