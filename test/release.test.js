@@ -480,4 +480,15 @@ describe("the packer of the VS Code extension (DD-153)", () => {
     assert.strictEqual(json("tools/packer/package-lock.json").packages["node_modules/@vscode/vsce"].version, wanted);
     assert.match(scripts.vscode, /&& npm ci --prefix tools\/packer --ignore-scripts && cd vscode && node \.\.\/tools\/packer\/node_modules\/@vscode\/vsce\/vsce package --no-dependencies$/);
   });
+
+  it("matches file patterns with a version past the advisories of its matcher (DD-166)", () => {
+    const override = json("tools/packer/package.json").overrides?.minimatch;
+    const locked = json("tools/packer/package-lock.json").packages["node_modules/minimatch"]?.version;
+    assert.ok(locked, "the lock file names the matcher");
+    const [major, minor, patch] = locked.split(".").map(Number);
+    assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 8)), `minimatch ${locked}: 11.0.8 or later`);
+    // The override goes when the packer itself asks for such a version; until then it must be there.
+    const asked = json("tools/packer/package-lock.json").packages["node_modules/@vscode/vsce"].dependencies.minimatch;
+    if (Number(/^\^?(\d+)\./.exec(asked)?.[1]) < 11) assert.strictEqual(override, "^11.0.8");
+  });
 });
