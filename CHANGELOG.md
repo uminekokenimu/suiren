@@ -6,6 +6,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-30
+
+### Changed
+
+- Diagrams with many labelled arrows are laid out faster, and no drawing changes (DD-165).
+  Measured with Node.js 22 on four cores: 120 labelled arrows across twenty lanes take 0.7 s
+  where they took 1.4 s, 240 take 3 s where they took 23 s, and a decision with 240 labelled
+  arrows takes 0.9 s where it took 1.5 s. A name of 130,000 words is laid out in a third of the
+  time (in a decision 0.5 s, before 1.6 s). Large diagrams whose time goes into the routing take
+  as long as before.
+
 ## [0.4.1] - 2026-12-30
 
 ### Added
@@ -476,7 +487,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - A guide for language models (`docs/llms.txt`), a user guide, and a cookbook of patterns with their pictures
 - No runtime dependencies; the same code runs in Node.js 22 and later and in the browser
 
-[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/uminekokenimu/suiren/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.4.2
 [0.4.1]: https://github.com/uminekokenimu/suiren/releases/tag/v0.4.1
 [0.4.0]: https://github.com/uminekokenimu/suiren/releases/tag/v0.4.0
 [0.3.2]: https://github.com/uminekokenimu/suiren/releases/tag/v0.3.2

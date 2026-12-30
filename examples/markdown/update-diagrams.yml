@@ -22,7 +22,7 @@ jobs:
       # repository, so what it runs changes only when you change the version here
       # It takes every .md file that git tracks, in any folder (with none, nothing runs)
       - name: Render diagrams
-        run: git ls-files -z -- '*.md' | xargs -0 -r npx --yes https://github.com/uminekokenimu/suiren/releases/download/v0.4.1/suiren-0.4.1.tgz markdown
+        run: git ls-files -z -- '*.md' | xargs -0 -r npx --yes https://github.com/uminekokenimu/suiren/releases/download/v0.4.2/suiren-0.4.2.tgz markdown
       - name: Commit updated diagrams
         run: |
           git config user.name "github-actions[bot]"

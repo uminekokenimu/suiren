@@ -24,7 +24,7 @@
       "files": ["routing.ts", "router.ts", "routegrid.ts", "routequeue.ts", "routesearch.ts", "routecommit.ts", "routemend.ts"] },
     { "part": "labelling", "does": "lines and texts → places of the labels; lines evened together with their labels",
       "uses": ["sizes"],
-      "files": ["labelling.ts", "labels.ts", "routeslide.ts"] },
+      "files": ["labelling.ts", "labels.ts", "labelplaces.ts", "routeslide.ts"] },
     { "part": "finishing", "does": "placed diagram, lines and labels → finished diagram",
       "uses": ["sizes", "facts"],
       "files": ["finishing.ts"] },

@@ -323,23 +323,105 @@ function fillLines(pieces: readonly string[], maxEm: number, wordEm: number, opt
   return lines;
 }
 
+/** How many times balancing halves the range of widths that it tries */
+const BALANCE_STEPS = 12;
+
 /**
- * Fills lines with pieces and makes them as even as possible: the width is
- * narrowed as long as the number of lines stays the same. `wordEm` is the
- * width up to which words stay whole; without it, it goes with the lines.
+ * How far a width added up in another order can be off, for each character
+ * and each em of the text: some times the 2^-53 that one addition is off by
  */
-function balancedLines(pieces: readonly string[], maxEm: number, wordEm: number | undefined, options: TextMeasureOptions): string[] {
-  const filled = (em: number): string[] => fillLines(pieces, em, wordEm ?? em * WHOLE_WORD_RATIO, options);
-  const greedy = filled(maxEm);
+const ROUNDING_PER_CHARACTER = 1e-15;
+
+/** Nearer to the limit than this, in em, no sum decides whether a line fits */
+const LEAST_SLACK = 1e-6;
+
+/** The pieces of a text, measured once for lines of any width. */
+interface Measured {
+  /** The width of the widest piece, without the spaces at its end */
+  readonly widest: number;
+  /** The first piece of each line at a width that every piece fits, as {@link fillLines} breaks the lines */
+  readonly startsAt: (maxEm: number) => number[];
+}
+
+/**
+ * Measures each piece once, so that the lines can be filled at many widths
+ * without measuring the text again for each (balancing tries
+ * {@link BALANCE_STEPS} widths and the full one).
+ *
+ * The lines are those of {@link fillLines}. Where every piece fits a line,
+ * and none begins with a space or is spaces alone, fillLines drops nothing
+ * and cuts nothing: a line ends before the first piece that would make it
+ * wider than the limit, the spaces at its end not counted. That is all that
+ * is done here, and a caller asks only at such widths.
+ *
+ * The width of a line is told from sums that run from the start of the text.
+ * A difference of two such sums can differ in its last digits from the width
+ * that fillLines adds up from the start of the line. So where it comes
+ * nearer to the limit than rounding could be off, the line is measured as
+ * fillLines measures it, and that decides; farther from the limit the two
+ * cannot disagree. A line that some pieces fill exactly is decided so.
+ *
+ * Nothing outlives the call: the sums are of these pieces and these options.
+ *
+ * @returns null where a piece begins with a space or is spaces alone: those fillLines drops at the start of a line
+ */
+function measuredOnce(pieces: readonly string[], options: TextMeasureOptions): Measured | null {
+  const n = pieces.length;
+  /** The width of the text before each piece, with the spaces between; and of each piece without the spaces at its end */
+  const [before, solid] = [new Float64Array(n + 1), new Float64Array(n)];
+  const trimmed: string[] = [];
+  let widest = -Infinity;
+  let characters = 0;
+  for (let i = 0; i < n; i++) {
+    const text = pieces[i].trimEnd();
+    if (text === "" || /^[ \u3000]/.test(text)) return null;
+    trimmed.push(text);
+    const sum = addText(NO_TEXT, text, options);
+    solid[i] = emOf(sum, options);
+    before[i + 1] = before[i] + (text.length === pieces[i].length ? solid[i] : emOf(addText(sum, pieces[i].slice(text.length), options), options));
+    widest = Math.max(widest, solid[i]);
+    characters += pieces[i].length;
+  }
+  const slack = Math.max(LEAST_SLACK, (before[n] + 1) * characters * ROUNDING_PER_CHARACTER);
+  /** Whether the pieces from `first` up to and with `last` fit one line */
+  const fits = (first: number, last: number, maxEm: number): boolean => {
+    const about = before[last] - before[first] + solid[last];
+    if (Math.abs(about - maxEm) > slack) return about < maxEm;
+    let whole = NO_TEXT;
+    for (let i = first; i < last; i++) whole = addText(addText(whole, trimmed[i], options), pieces[i].slice(trimmed[i].length), options);
+    return emOf(addText(whole, trimmed[last], options), options) <= maxEm;
+  };
+  const startsAt = (maxEm: number): number[] => {
+    const starts: number[] = [];
+    let from = 0;
+    while (from < n) {
+      starts.push(from);
+      let next = from + 1;
+      while (next < n && fits(from, next, maxEm)) next++;
+      from = next;
+    }
+    return starts;
+  };
+  return { widest, startsAt };
+}
+
+/**
+ * The lines at the narrowest width, of those tried, that takes no more lines
+ * than the full width does.
+ *
+ * @param fill - The lines at a width
+ * @param least - The width below which none is tried; asked for only where the text has two lines or more
+ * @param maxEm - The full width
+ */
+function narrowest<L extends readonly unknown[]>(fill: (em: number) => L, least: () => number, maxEm: number): L {
+  const greedy = fill(maxEm);
   if (greedy.length <= 1) return greedy;
-  // Never below the widest word that fits: balancing must not break words
-  const widest = widestEm(pieces.map((p) => p.trimEnd()), options);
-  let lo = widest <= maxEm ? widest : 0;
+  let lo = least();
   let hi = maxEm;
   let best = greedy;
-  for (let step = 0; step < 12; step++) {
+  for (let step = 0; step < BALANCE_STEPS; step++) {
     const mid = (lo + hi) / 2;
-    const lines = filled(Math.max(mid, lo));
+    const lines = fill(Math.max(mid, lo));
     if (lines.length <= greedy.length) {
       best = lines;
       hi = mid;
@@ -348,6 +430,27 @@ function balancedLines(pieces: readonly string[], maxEm: number, wordEm: number 
     }
   }
   return best;
+}
+
+/**
+ * Fills lines with pieces and makes them as even as possible: the width is
+ * narrowed as long as the number of lines stays the same. `wordEm` is the
+ * width up to which words stay whole; without it, it goes with the lines.
+ */
+function balancedLines(pieces: readonly string[], maxEm: number, wordEm: number | undefined, options: TextMeasureOptions): string[] {
+  // No width below the widest word that fits is tried: balancing must not break words. So where
+  // every word fits the full width, it fits each width tried, and the pieces are measured once
+  const once = measuredOnce(pieces, options);
+  if (once !== null && once.widest <= maxEm) {
+    const starts = narrowest(once.startsAt, () => once.widest, maxEm);
+    return starts.map((from, k) => pieces.slice(from, starts[k + 1]).join("").trimEnd());
+  }
+  const filled = (em: number): string[] => fillLines(pieces, em, wordEm ?? em * WHOLE_WORD_RATIO, options);
+  const least = (): number => {
+    const widest = widestEm(pieces.map((p) => p.trimEnd()), options);
+    return widest <= maxEm ? widest : 0;
+  };
+  return narrowest(filled, least, maxEm);
 }
 
 /**

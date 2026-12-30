@@ -5,9 +5,11 @@
  */
 
 import type { Point, Rect } from "./types.js";
-import type { Labels, RouteBox } from "./forms.js";
+import type { Drawn, Labels, RouteBox } from "./forms.js";
 import type { Slid } from "./routeslide.js";
-import { OWN_LINE_GAP, labelRoom, labelRun, labelSize } from "./labelsizes.js";
+import { OWN_LINE_GAP, labelRoom, labelSize } from "./labelsizes.js";
+import { HAIR, LABEL_SLIDE_STEP, SHARED_COST, SHARED_NEAR, grownBy, placesAlong, someAlong } from "./labelplaces.js";
+import type { Candidate, Places, Priced, SharedStretch, Sizes } from "./labelplaces.js";
 import type { LabelMeasures } from "./labelsizes.js";
 
 /** Minimum gap between a label box and lines of other edges */
@@ -16,14 +18,6 @@ const LABEL_LINE_MARGIN = 3;
 const LABEL_RIVAL = OWN_LINE_GAP + 2;
 /** Minimum gap between two edge labels, so they read as separate tags */
 const LABEL_GAP = 8;
-/** Distance between further label positions tried along a segment */
-const LABEL_SLIDE_STEP = 8;
-/**
- * What a spot beside the line costs against a spot on it, in px along the
- * route (DD-062): a label beside its line near the step it belongs to reads
- * better than one on the line this much further away
- */
-const LABEL_BESIDE_COST = 48;
 /** Gap kept between a label and a step's box, and a diamond's slanted sides */
 const LABEL_NODE_MARGIN = 2;
 const LABEL_DIAMOND_MARGIN = 4;
@@ -54,11 +48,6 @@ export interface LabeledArrow {
 export interface LabelMetrics extends LabelMeasures {
   /** Height of the band with the lane names, which labels keep out of */
   readonly headerHeight: number;
-}
-
-/** A rectangle grown by a margin on every side. */
-function grownBy(r: Rect, margin: number): Rect {
-  return { x: r.x - margin, y: r.y - margin, width: r.width + 2 * margin, height: r.height + 2 * margin };
 }
 
 /**
@@ -194,9 +183,6 @@ function occupied<T>(cell: number): Occupied<T> {
   };
 }
 
-/** What the thickness of a line counts as where it is held against a rectangle, and the length of a segment of none */
-const HAIR = 0.001;
-
 /** A segment of a route on a track. */
 interface Piece {
   readonly p: Point;
@@ -298,23 +284,6 @@ function othersWithin(box: Rect, distance: number, own: number, { down, across, 
   return nearOn(down, x, y) || nearOn(across, y, x) || slanted.some(near);
 }
 
-/** The width and the height of a label. */
-type Size = Pick<Rect, "width" | "height">;
-
-/**
- * The sizes of a label on a stretch of its line across the flow and on one
- * down it. They differ for a long label, which has two lines where its line
- * runs as its text does (DD-156).
- */
-interface Sizes {
-  readonly across: Size;
-  readonly down: Size;
-  /** The label has two lines on a stretch across the flow */
-  readonly twoAcross: boolean;
-  /** The label has two lines on a stretch down the flow */
-  readonly twoDown: boolean;
-}
-
 /**
  * The ways to write a label (DD-156). A long label has three: as placement
  * made room for it, with two lines where its line runs as its text does; with
@@ -358,65 +327,6 @@ function isRoomForTwoLines(route: readonly Point[], { made, oneLine, twoLines }:
   return length >= labelRoom(along(twoLines)) && length < labelRoom(along(oneLine));
 }
 
-/** A place a label could go. */
-interface Candidate {
-  readonly box: Rect;
-  /** The segment the label sits on, or -1 when it sits beside its line */
-  readonly onSegment: number;
-  /** Distance along the route from its start to the label, in px */
-  readonly at: number;
-}
-
-/**
- * The places on and beside a route that a label could take: near the start of
- * each segment first, then further along each, so that a label can slide past
- * lines that cross near the start.
- */
-function candidatesAlong(route: readonly Point[], sizes: Sizes): Candidate[] {
-  let before = 0;
-  const segments = route.slice(1).map((q, i) => {
-    const p = route[i];
-    const horizontal = p.y === q.y;
-    const { width, height } = horizontal ? sizes.across : sizes.down;
-    // A label of two lines goes on a stretch only where that leaves the line in sight, as on a gap that
-    // placement made; beside a shorter stretch it stands as a label of one line does (DD-156)
-    const twoLines = horizontal ? sizes.twoAcross : sizes.twoDown;
-    const length = horizontal ? Math.abs(q.x - p.x) : Math.abs(q.y - p.y);
-    const sign = horizontal ? Math.sign(q.x - p.x) : Math.sign(q.y - p.y);
-    const along = horizontal ? width : height;
-    const start = before;
-    before = before + Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
-    /** The middle of a label this far along the segment */
-    const middle = (offset: number): Point => (horizontal ? { x: p.x + sign * offset, y: p.y } : { x: p.x, y: p.y + sign * offset });
-    const on = (offset: number): Candidate => {
-      const { x, y } = middle(offset);
-      return { box: { x: x - width / 2, y: y - height / 2, width, height }, onSegment: i, at: start + offset };
-    };
-    const beside = (offset: number): Candidate[] => {
-      const { x, y } = middle(offset);
-      const corners = horizontal
-        ? [{ x: x - width / 2, y: y - OWN_LINE_GAP - height }, { x: x - width / 2, y: y + OWN_LINE_GAP }]
-        : [{ x: x + OWN_LINE_GAP, y: y - height / 2 }, { x: x - OWN_LINE_GAP - width, y: y - height / 2 }];
-      return corners.map((corner) => ({ box: { ...corner, width, height }, onSegment: -1, at: start + offset }));
-    };
-    return { length, carries: length >= (twoLines ? labelRoom(along) : labelRun(along)), first: along / 2 + OWN_LINE_GAP + 6, on, beside };
-  });
-  // Beside a segment too short for the usual distance from its start, the label stands along its middle
-  const near = segments.flatMap(({ length, carries, first, on, beside }) => [...(carries ? [on(first)] : []), ...beside(Math.min(length / 2, first))]);
-  const further = segments.flatMap(({ length, carries, first, on, beside }) => {
-    const spots: Candidate[] = [];
-    for (let offset = first + LABEL_SLIDE_STEP; offset <= length - first; offset += LABEL_SLIDE_STEP) spots.push(...(carries ? [on(offset)] : []), ...beside(offset));
-    return spots;
-  });
-  return [...near, ...further];
-}
-
-/** A stretch of a route on a track that lies at an x, or at a y. */
-interface SharedStretch extends Stretch {
-  readonly down: boolean;
-  readonly at: number;
-}
-
 /**
  * The stretches of a route that other lines run on too (a merge or a bundle).
  * Only the part of a segment that others run on for more than a point counts:
@@ -444,40 +354,6 @@ function sharedStretches(route: readonly Point[], own: number, tracks: Tracks): 
     }
   }
   return shared;
-}
-
-/** Whether a stretch runs through a rectangle, as {@link segmentHitsRect} has it for a segment. */
-function stretchHitsRect({ down, at, lo, hi }: SharedStretch, r: Rect): boolean {
-  const [across, along, thick, long] = down ? [r.x, r.y, r.width, r.height] : [r.y, r.x, r.height, r.width];
-  return at < across + thick && at + HAIR > across && lo < along + long && hi > along;
-}
-
-/** A place that a label could take, with what it costs: the places are tried in the order of their costs. */
-interface Priced {
-  readonly candidate: Candidate;
-  readonly cost: number;
-}
-
-/**
- * The candidates in the order in which they are tried, each with its cost.
- * Spots on or beside the arrow's own stretches come first, since a label on
- * a shared one is ambiguous; among them the one nearest to the source, a spot
- * beside the line counting as one further along (DD-048: a label beside a
- * line can read as another line's; DD-062: one far from its decision reads
- * as nobody's).
- *
- * @param below - Only the candidates that cost less than this are of interest: the others may be left out
- */
-function inOrder(candidates: readonly Candidate[], shared: readonly SharedStretch[], below = Infinity): Priced[] {
-  const besideShared = ({ box }: Candidate): boolean => {
-    const grown = grownBy(box, OWN_LINE_GAP + 1);
-    return shared.some((stretch) => stretchHitsRect(stretch, grown));
-  };
-  /** How far along its route a candidate is: it costs no less */
-  const along = (c: Candidate): number => c.at + (c.onSegment >= 0 ? 0 : LABEL_BESIDE_COST);
-  const cost = (c: Candidate): number => (shared.length > 0 && besideShared(c) ? 1e9 : 0) + along(c);
-  const wanted = below === Infinity ? candidates : candidates.filter((c) => along(c) < below);
-  return wanted.map((candidate) => ({ candidate, cost: cost(candidate) })).sort((a, b) => a.cost - b.cost);
 }
 
 /** A place away from the line. */
@@ -524,7 +400,7 @@ function standsFree(box: Rect, nodes: Pick<Occupied<RouteBox>, "some">, labels: 
 
 /** What the labels are placed among. */
 interface Ground {
-  readonly nodes: Occupied<RouteBox>;
+  readonly nodes: Pick<Occupied<RouteBox>, "some">;
   /** The labels that have their place, each with its part of the gap between two */
   readonly labels: Occupied<Rect>;
   readonly tracks: Tracks;
@@ -533,9 +409,10 @@ interface Ground {
 /** The steps, the lines, and the labels that have their place, each found by where it is. */
 function groundOf(nodes: readonly RouteBox[], routes: readonly (readonly Point[])[], placed: readonly (Rect | null)[], m: LabelMetrics): Ground {
   const cell = CELL_IN_LABELS * m.labelHeight;
-  const ground: Ground = { nodes: occupied(cell), labels: occupied(cell), tracks: tracksOf(routes) };
+  const steps = occupied<RouteBox>(cell);
   // A pixel more than the wider margin: whether a label comes too close is for hitsNode to say
-  for (const n of nodes) ground.nodes.add(grownBy({ x: n.x - n.width / 2, y: n.y - n.height / 2, width: n.width, height: n.height }, LABEL_DIAMOND_MARGIN + 1), n);
+  for (const n of nodes) steps.add(grownBy({ x: n.x - n.width / 2, y: n.y - n.height / 2, width: n.width, height: n.height }, LABEL_DIAMOND_MARGIN + 1), n);
+  const ground: Ground = { nodes: steps, labels: occupied(cell), tracks: tracksOf(routes) };
   for (const box of placed) if (box) standsNow(box, ground);
   return ground;
 }
@@ -549,10 +426,10 @@ function standsNow(box: Rect, { labels }: Ground): void {
  * Places edge labels on their routes, one after the other.
  *
  * Candidate positions lie on every segment and beside it, every few px
- * along the route (`candidatesAlong`). They are tried nearest to the source
+ * along the route (`candidatesAlong` in labelplaces.ts). They are tried nearest to the source
  * first, where a reader looks for a branch's label (DD-062), a spot beside
  * the line counting as one further along; spots on the arrow's own stretches
- * come before spots where it runs with others (`inOrder`). A position must
+ * come before spots where it runs with others (`inOrder` there). A position must
  * not overlap any node or already placed label, and must not cover another
  * edge (a label "on" its own segment hides only that segment). If nothing
  * qualifies, a free spot close by is taken, else the position covering the
@@ -561,7 +438,9 @@ function standsNow(box: Rect, { labels }: Ground): void {
  *
  * The time goes into the tests of the candidates, of which there are as many
  * as the routes are long, and of the spots around a line where none will do:
- * each asks what is near it, not all steps, labels, and lines.
+ * each asks what is near it, not all steps, labels, and lines. And the
+ * candidates are made only as far along the route as they are asked for
+ * (`placesAlong`, DD-165): most labels take one near the start.
  *
  * A long label is written as placement made room for it, or, where that way
  * has no clear place, with one line, or on a straight line between two steps
@@ -642,27 +521,43 @@ function isPlain(c: Candidate, margin: number, label: Wanted, ground: Ground, m:
 }
 
 /** The places for a label on and beside its line, in the order of trying. */
-function placesFor({ sizes, route, own }: Wanted, { tracks }: Ground): Priced[] {
-  return inOrder(candidatesAlong(route, sizes), sharedStretches(route, own, tracks));
+function placesFor({ sizes, route, own }: Wanted, { tracks }: Ground): Places {
+  return placesAlong(route, sizes, sharedStretches(route, own, tracks));
 }
+
+/**
+ * Whether the margin of the first look beside a line reaches past the room in
+ * which a stretch counts as shared: then a place by a shared stretch has
+ * another line within that margin, and is known not to be plain there
+ */
+const RIVAL_REACHES_SHARED = LABEL_RIVAL > SHARED_NEAR;
 
 /**
  * The first of some places, which are in the order of trying, that is plain
  * and costs less than `below`.
  *
- * @param strictly - Beside its line, no other line may come as close to the label as its own
+ * Two kinds of places are passed over, because the answer for them is known
+ * to be no (DD-165): in the first look a place beside the line by a shared
+ * stretch, where another line runs nearer than this look lets one come; and
+ * in the second look every place on the line, which the first look asked
+ * about with the same margin.
+ *
+ * @param strictly - The first look: beside its line, no other line may come as close to the label as its own.
+ *   Without it the second look, which is taken only after the first has found no place among all the places
+ *   of the same way (no `below`), with the same steps, lines and labels
  */
-function firstPlain(places: readonly Priced[], strictly: boolean, label: Wanted, ground: Ground, m: LabelMetrics, below = Infinity): Priced | null {
-  for (const place of places) {
-    if (place.cost >= below) break;
+function firstPlain(places: Places, strictly: boolean, label: Wanted, ground: Ground, m: LabelMetrics, below = Infinity): Priced | null {
+  for (let i = 0, place = places.get(0); place !== undefined && place.cost < below; place = places.get(++i)) {
     const c = place.candidate;
-    if (isPlain(c, strictly && c.onSegment < 0 ? LABEL_RIVAL : LABEL_LINE_MARGIN, label, ground, m)) return place;
+    const beside = c.onSegment < 0;
+    if (strictly ? beside && RIVAL_REACHES_SHARED && place.cost >= SHARED_COST : !beside) continue;
+    if (isPlain(c, strictly && beside ? LABEL_RIVAL : LABEL_LINE_MARGIN, label, ground, m)) return place;
   }
   return null;
 }
 
 /** The first of some places that is plain, or null; preferably one where, beside its line, no other line comes as close as its own. */
-function plainPlace(places: readonly Priced[], label: Wanted, ground: Ground, m: LabelMetrics): Rect | null {
+function plainPlace(places: Places, label: Wanted, ground: Ground, m: LabelMetrics): Rect | null {
   return (firstPlain(places, true, label, ground, m) ?? firstPlain(places, false, label, ground, m))?.candidate.box ?? null;
 }
 
@@ -676,17 +571,16 @@ function plainPlace(places: readonly Priced[], label: Wanted, ground: Ground, m:
  * @param places - The places of the first way, which is `label` itself, in the order of trying
  * @param shared - The stretches of its route that other lines run on too
  */
-function plainPlaceOfWays(label: Wanted, places: readonly Priced[], shared: readonly SharedStretch[], ground: Ground, m: LabelMetrics): Rect | null {
+function plainPlaceOfWays(label: Wanted, places: Places, shared: readonly SharedStretch[], ground: Ground, m: LabelMetrics): Rect | null {
   const ways: readonly Wanted[] = [label, ...label.others.map((sizes) => ({ ...label, sizes }))];
-  // The places of a way, where all of them were asked for
-  const all: (readonly Priced[] | undefined)[] = [places];
+  // The places of each way, made as far as its first look went and made further by its second
+  const all: (Places | undefined)[] = [places];
   for (const strictly of [true, false]) {
     let best: Priced | null = null;
     for (const [k, written] of ways.entries()) {
       // Of a later way only a place before the one that is found counts: at the same place the earlier way stands
       const below: number = best?.cost ?? Infinity;
-      const its = all[k] ?? inOrder(candidatesAlong(written.route, written.sizes), shared, below);
-      if (below === Infinity) all[k] = its;
+      const its = (all[k] ??= placesAlong(written.route, written.sizes, shared));
       best = firstPlain(its, strictly, written, ground, m, below) ?? best;
     }
     if (best) return best.candidate.box;
@@ -697,10 +591,10 @@ function plainPlaceOfWays(label: Wanted, places: readonly Priced[], shared: read
 /** Finds the place of one label among the steps, the lines, and the labels that have theirs (see {@link placeLabels}). */
 function placeLabel(label: Wanted, ground: Ground, m: LabelMetrics): { readonly box: Rect | null; readonly penalty: number } {
   const shared = sharedStretches(label.route, label.own, ground.tracks);
-  const places = inOrder(candidatesAlong(label.route, label.sizes), shared);
+  const places = placesAlong(label.route, label.sizes, shared);
   const plain = label.others.length > 0 ? plainPlaceOfWays(label, places, shared, ground, m) : plainPlace(places, label, ground, m);
   if (plain) return { box: plain, penalty: 0 };
-  const { box, penalty } = withoutClearPlace(label, places.map(({ candidate }) => candidate), ground, m);
+  const { box, penalty } = withoutClearPlace(label, places.all().map(({ candidate }) => candidate), ground, m);
   return { box, penalty: label.hasItsRoom ? 0 : penalty };
 }
 
@@ -733,8 +627,90 @@ function withoutClearPlace(label: Wanted, candidates: readonly Candidate[], grou
   return { box: free?.box ?? onLongestSegment(route, sizes, m), penalty: LABEL_ON_LINE_PENALTY + LABEL_ON_NODE_PENALTY };
 }
 
+/** A ground that is only read. */
+interface StandingGround {
+  readonly nodes: Pick<Occupied<RouteBox>, "some">;
+  readonly labels: Pick<Occupied<Rect>, "some">;
+  readonly tracks: Tracks;
+}
+
+/** The ground of a drawing, with the steps and the sizes that it was made for. */
+interface KeptGround {
+  readonly ground: StandingGround;
+  readonly nodes: readonly RouteBox[];
+  readonly m: LabelMetrics;
+}
+
+/**
+ * The ground of a drawing whose lines are slid, kept as long as the drawing
+ * is (DD-165): the slide asks about many moves of one drawing, and each move
+ * changes little of it.
+ *
+ * A kept ground does not go stale. It is found by the drawing itself, which
+ * is not written to: a move that is made gives a new drawing, which gets a
+ * ground of its own, and a move that is taken back gives the drawing before,
+ * whose ground still holds. It is made again for other steps or other sizes.
+ * And nothing is entered in it once it is made, which its type does not
+ * allow: what a move changes is held beside it ({@link labelsAfterSlide}).
+ */
+const groundsKept = new WeakMap<Drawn, KeptGround>();
+
+/** The steps, the lines and the labels of a drawing before a move, each found by where it is. */
+function groundBefore(was: Drawn, nodes: readonly RouteBox[], m: LabelMetrics): StandingGround {
+  const kept = groundsKept.get(was);
+  if (kept !== undefined && kept.nodes === nodes && kept.m === m) return kept.ground;
+  const ground = groundOf(nodes, was.lines, was.boxes, m);
+  groundsKept.set(was, { ground, nodes, m });
+  return ground;
+}
+
+/**
+ * The tracks after some routes changed, made from the tracks before, which
+ * stay as they are (DD-165): only the tracks on which these routes lay or
+ * lie are made again.
+ *
+ * Whatever reads tracks reads from the result what it reads from
+ * `tracksOf(lines)`: the same tracks in the same order, each with the same
+ * pieces and the same begins and ends. Pieces of one track that begin at the
+ * same place may stand in another order among themselves, which no reader
+ * tells apart: the pieces over a stretch are counted from the begins and the
+ * ends, a piece that is near is found whichever comes first, and of the parts
+ * that others share with a segment those that touch are joined.
+ *
+ * @param tracks - The tracks of the lines before
+ * @param was - The lines before
+ * @param lines - The lines after
+ * @param members - The numbers of the lines that changed
+ */
+function tracksAfter(tracks: Tracks, was: readonly (readonly Point[])[], lines: readonly (readonly Point[])[], members: readonly number[]): Tracks {
+  const [before, after] = [was, lines].map((routes) => tracksOf(members.map((k) => routes[k])));
+  if (tracks.slanted.length + before.slanted.length + after.slanted.length > 0) return tracksOf(lines);
+  const moved = new Set(members);
+  const again = (all: readonly Track[], old: readonly Track[], now: readonly Track[], along: "x" | "y"): Track[] => {
+    const nowAt = new Map(now.map((t) => [t.at, t.pieces]));
+    const result = [...all];
+    for (const at of new Set([...old, ...now].map((t) => t.at))) {
+      const i = firstWhere(result.length, (k) => result[k].at >= at);
+      const there = i < result.length && result[i].at === at;
+      const stay = there ? result[i].pieces.filter((p) => !moved.has(p.route)) : [];
+      const pieces = [...stay, ...(nowAt.get(at) ?? []).map((p) => ({ ...p, route: members[p.route] }))];
+      const extents = pieces.map((piece) => ({ piece, ...extent(piece, along) })).sort((a, b) => a.lo - b.lo);
+      const track = { at, pieces: extents.map((e) => e.piece), begins: extents.map((e) => e.lo), ends: extents.map((e) => e.hi).sort((a, b) => a - b) };
+      result.splice(i, there ? 1 : 0, ...(pieces.length > 0 ? [track] : []));
+    }
+    return result;
+  };
+  return { down: again(tracks.down, before.down, after.down, "y"), across: again(tracks.across, before.across, after.across, "x"), slanted: [] };
+}
+
 /** How much farther from its step a label may come that stood far from it already */
 const LABEL_FARTHER = 24;
+
+/**
+ * How far around a place the questions about it reach, and a pixel more: for
+ * another label its gap, for a line the widest margin (a line is a hair thick)
+ */
+const ASKED_AROUND = Math.max(LABEL_GAP, LABEL_RIVAL, LABEL_LINE_MARGIN) + 1;
 
 /**
  * The labels after a stretch of some lines moved across the flow (DD-136).
@@ -744,8 +720,14 @@ const LABEL_FARTHER = 24;
  * from its step where it was near, and over no step, no other label, and no
  * line that it did not lie over.
  *
+ * The steps, lines and labels before the move are found in a ground that is
+ * kept for the drawing ({@link groundsKept}); what the move changes is held
+ * beside it: the tracks of the lines that moved ({@link tracksAfter}), the
+ * labels that left their places, and those that have a new one (DD-165).
+ *
  * @param edges - The arrows with their texts
- * @param move - The lines and the labels before, and the lines after
+ * @param move - The lines and the labels before, and the lines after. Where it has a `seen`, all that the answer is read
+ *   from is entered there: every place that is asked about, and every arrow whose line is read as a whole
  * @param nodes - The boxes of the steps
  * @param m - The sizes of labels
  * @returns The labels' boxes, or null when one of them has no place
@@ -756,14 +738,30 @@ export function labelsAfterSlide(
   nodes: readonly RouteBox[],
   m: LabelMetrics
 ): readonly (Rect | null)[] | null {
-  const { was, lines, members, from, to, lo, hi } = move;
+  const { was, lines, members, from, to, lo, hi, seen } = move;
   // Only labels beside the way of the stretch can have lost their place
   const strip = grownBy({ x: Math.min(from, to), y: lo, width: Math.abs(to - from), height: hi - lo }, LABEL_RIVAL);
+  seen?.places.push(strip);
   const near = was.boxes.flatMap((box, k) => (box && rectsOverlap(box, strip) ? [k] : []));
   if (near.length === 0) return was.boxes;
   const boxes = [...was.boxes];
-  const others = (box: Rect, k: number, routes: readonly (readonly Point[])[], margin: number): number =>
-    routes.reduce((sum, route, i) => (i === k ? sum : sum + segmentsIn(grownBy(box, margin), route)), 0);
+  // The lines of the arrows that move and of the labels by their way are read as wholes
+  for (const k of [...members, ...near]) seen?.arrows.add(k);
+  /** Enters a place that is asked about, with all the room that the questions reach */
+  const asked = (box: Rect): void => void seen?.places.push(grownBy(box, ASKED_AROUND));
+  const kept = groundBefore(was, nodes, m);
+  let after: Tracks | undefined;
+  /** The tracks of the lines after the move, made when they are first asked for */
+  const tracksNow = (): Tracks => (after ??= tracksAfter(kept.tracks, was.lines, lines, members));
+  const others = (box: Rect, k: number, routes: readonly (readonly Point[])[], margin: number): number => {
+    const grown = grownBy(box, margin);
+    return segmentsOfAll(grown, routes === was.lines ? kept.tracks : tracksNow(), Infinity) - segmentsIn(grown, routes[k]);
+  };
+  /** The labels that no longer stand where they stood, and those that have a new place: few, so these are all asked */
+  const gone = new Set<Rect>();
+  const come: Rect[] = [];
+  /** The labels as they stand now: those of the kept ground but the ones that left, and the ones that came */
+  const labelsNow: Pick<Occupied<Rect>, "some"> = { some: (area, test) => come.some(test) || kept.labels.some(area, (r) => !gone.has(r) && test(r)) };
   /** How far places are from the step that the arrow of label `k` leaves */
   const fromStepOf = (k: number): ((box: Rect) => number) => {
     const n = nodes.find((node) => node.id === edges[k].from)!;
@@ -797,31 +795,47 @@ export function labelsAfterSlide(
     return (box) => distance(box) <= most;
   };
   const clear = (box: Rect, k: number): boolean =>
-    standsFree(box, { some: (_, test) => nodes.some(test) }, { some: (_, test) => boxes.some((r, i) => i !== k && r !== null && test(r)) }, m);
+    standsFree(box, kept.nodes, { some: (area, test) => labelsNow.some(area, (r) => r !== was.boxes[k] && test(r)) }, m);
   const alongSteps = Array.from({ length: 2 * (LABEL_SEARCH_RADIUS / LABEL_SLIDE_STEP) + 1 }, (_, i) => (i % 2 === 0 ? -1 : 1) * Math.ceil(i / 2) * LABEL_SLIDE_STEP);
   const open: number[] = [];
   for (const k of near) {
     const box = was.boxes[k]!;
     // On or beside the stretch: else the line would run through the label's edge
     const along = members.includes(k) && segmentHitsRect({ x: from, y: lo }, { x: from, y: hi }, grownBy(box, OWN_LINE_GAP + 1));
+    asked(box);
     if (!along && holds(box, k)) continue;
     // With the stretch, and where something is in the way there a little along it
     const [least, most] = [lo + OWN_LINE_GAP - box.y, hi - OWN_LINE_GAP - box.y - box.height];
     const shifts = along ? alongSteps.filter((by) => by === 0 || (by >= least && by <= most)) : [];
+    if (shifts.length > 0) asked({ ...box, x: box.x + to - from, y: box.y + Math.min(...shifts), height: box.height + Math.max(...shifts) - Math.min(...shifts) });
     const noFarther = noFartherOf(k);
     const moved = shifts.map((by) => ({ ...box, x: box.x + to - from, y: box.y + by })).find((b) => holds(b, k) && noFarther(b) && clear(b, k));
-    if (moved) boxes[k] = moved;
-    else open.push(k);
+    if (moved) {
+      boxes[k] = moved;
+      gone.add(box);
+      come.push(moved);
+    } else open.push(k);
   }
   if (open.length === 0) return boxes;
-  for (const k of open) boxes[k] = null;
-  const ground = groundOf(nodes, lines, boxes, m);
+  for (const k of open) {
+    gone.add(was.boxes[k]!);
+    boxes[k] = null;
+  }
+  const ground: Ground = { nodes: kept.nodes, labels: { ...labelsNow, add: (_, box) => void come.push(box) }, tracks: tracksNow() };
   for (const k of open) {
     const label: Wanted = { sizes: formsOf(edges[k].label!, m).made, others: [], route: lines[k], own: k, hasItsRoom: false };
     const noFarther = noFartherOf(k);
     // Few places are near the step: where none of them will do, the others need no look
-    const mayDo = (c: Candidate): boolean => noFarther(c.box) && isPlain(c, LABEL_LINE_MARGIN, label, ground, m);
-    if (!candidatesAlong(label.route, label.sizes).some(mayDo)) return null;
+    const mayDo = (c: Candidate): boolean => {
+      if (!noFarther(c.box)) return false;
+      asked(c.box);
+      return isPlain(c, LABEL_LINE_MARGIN, label, ground, m);
+    };
+    if (!someAlong(label.route, label.sizes, mayDo)) return null;
+    // From here on any place along its line may be asked about, on it and on both sides of it, and what shares a stretch with it
+    const [xs, ys] = [lines[k].map((p) => p.x), lines[k].map((p) => p.y)];
+    const room = Math.max(label.sizes.across.width, label.sizes.across.height, label.sizes.down.width, label.sizes.down.height) + OWN_LINE_GAP;
+    asked(grownBy({ x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) }, room));
     const box = plainPlace(placesFor(label, ground), label, ground, m);
     if (box === null || !noFarther(box) || !reads(box, k)) return null;
     boxes[k] = box;
