@@ -41,6 +41,10 @@ Without knowing the language, press **Copy for AI** there, paste the text into a
 assistant, and write at its end what the diagram should show; tick **with my diagram** to
 have the one in the editor changed. Paste the whole answer into the editor: the diagram in
 it replaces the text, and undo brings the old text back (DD-158).
+Under the editor the page lists what [`suiren check`](#checking-diagrams) finds in the text;
+press a finding to go to its line. Turn the switch at the top to **Compare** to see the
+[difference of two versions](#differences-between-versions), pasted or read from files,
+also as a sample (DD-159).
 
 ```sh
 npx https://github.com/uminekokenimu/suiren/releases/download/v0.4.0/suiren-0.4.0.tgz flow.swim
@@ -427,7 +431,7 @@ can read it without the package's files.
 
 In code, `checkDiagram(source)` returns the findings and `checkFixes(source, finding)`
 the ways to resolve one as edits of the source; `applyEdits(source, fix.edits)` gives
-the corrected text.
+the corrected text. The playground lists the findings, in the words of the command, as you type.
 
 
 The findings, the titles of their fixes, and the summaries can be in Japanese: see
@@ -511,6 +515,8 @@ In code, `diffDiagrams(oldSource, newSource)` gives the difference as data,
 `renderDiff(oldSource, newSource, options)` the SVG, and
 `unitedDiagram(oldSource, newSource)` the parse result that is drawn: the new version
 with the removed parts where they stood, each part that differs with its `change`.
+Without installing anything, **Compare** in the [playground](https://uminekokenimu.github.io/suiren/)
+shows the same drawing and the same words for two texts.
 
 ### Ids of steps
 

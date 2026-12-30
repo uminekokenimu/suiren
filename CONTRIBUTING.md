@@ -77,10 +77,13 @@ follows the English: a change of `README.md` changes `README.ja.md` too, and
 
 The playground at <https://uminekokenimu.github.io/suiren/> is
 `examples/browser-example.html` (with its script `browser-example.js`, its samples
-`browser-samples.js`, and `browser-ai.js` for the button **Copy for AI**), so a change to
+`browser-samples.js`, `browser-ai.js` for the button **Copy for AI**, and
+`browser-check.js` for the check and the comparison), so a change to
 the page changes the site (DD-122). The guide that the button copies, `browser-guide.js`,
 is made from `docs/llms.txt` by `node tools/ai-guide.mjs` (part of `npm run examples`):
-run it after a change of the guide (DD-158).
+run it after a change of the guide (DD-158). The two versions that **Compare** loads as its
+sample, `browser-pair.js`, are made from `examples/diff/` by `node tools/sample-pair.mjs`,
+in the same way (DD-159).
 `tools/pages.mjs` assembles the site from the built `dist/`: the page as `index.html`,
 exactly the modules it imports, and the version and the commit in its footer.
 

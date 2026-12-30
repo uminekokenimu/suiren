@@ -8,50 +8,91 @@ import { attachInteractions } from "../dist/interactive.js";
 import { SAMPLES } from "./browser-samples.js";
 import { GUIDE } from "./browser-guide.js";
 import { diagramFromPaste, promptForAi } from "./browser-ai.js";
+import { countOf, differenceOf, findingsOf, placeInText, problemText } from "./browser-check.js";
+import { PAIR } from "./browser-pair.js";
 
 const $ = (id) => document.getElementById(id);
-/** The whole SVG of the last good drawing, for the downloads */
-let currentSvg = "";
-/** The lanes of the last good drawing: alias to name */
-let laneNames = new Map();
+/** What stands under a drawing until something in it is clicked */
+const SELECTION_HINT = $("selection").textContent;
+/**
+ * What each view shows: the whole SVG of its last good drawing, for the
+ * downloads, the markup of the preview, and the lanes, alias to name
+ */
+const views = {
+  draw: { svg: "", preview: "", lanes: new Map() },
+  compare: { svg: "", preview: "", lanes: new Map() },
+};
+/** The view that the switch shows */
+let view = "draw";
+/** Whether the comparison was opened before: the first time it takes the editor's text */
+let compared = false;
 /** What suiren says about the editor's text: the message of the error box, or "" */
 let problem = "";
 /** The timer that draws a moment after the typing stops */
 let typing;
+/** The timer that tells the count of the check once the typing rests */
+let telling;
+
+/** The options of a drawing, as the page's controls say */
+function drawingOptions() {
+  return {
+    theme: $("theme").value,
+    laneOrder: $("laneOrder").checked ? "auto" : "source",
+    uniform: $("uniform").checked,
+    packedGroups: $("side").checked ? "side" : "stack",
+    // Unchecked: whatever the source's "swimlane" line says
+    ...($("horizontal").checked ? { orientation: "horizontal" } : {}),
+    // Fit the preview's width, without its border and padding: wrap text narrower before scrolling
+    ...($("fit").checked ? { maxWidth: Math.max(1, $("diagram").parentElement.clientWidth - 26) } : {}),
+    title: "Swimlane diagram",
+    interactive: true,
+  };
+}
+
+/** Shows a message in an error box and marks its text field, or takes both away for "" */
+function showProblem(box, field, message) {
+  $(box).textContent = message;
+  $(box).hidden = message === "";
+  if (field === null) return;
+  if (message === "") $(field).removeAttribute("aria-invalid");
+  else $(field).setAttribute("aria-invalid", "true");
+}
+
+/** Keeps a good drawing as what its view shows, and shows it */
+function show(name, drawn) {
+  views[name] = drawn;
+  $("diagram").innerHTML = drawn.preview;
+  for (const id of ["diagram", "selection"]) $(id).hidden = drawn.svg === "";
+  for (const id of ["downloadSvg", "downloadPng", "printPdf"]) $(id).disabled = drawn.svg === "";
+}
+
+const laneNames = (parsed) => parsed.lanes.map((lane) => [lane.alias, lane.displayName]);
 
 function renderDiagram() {
   clearTimeout(typing);
+  if (view === "compare") {
+    renderDifference();
+    return;
+  }
   try {
-    const options = {
-      theme: $("theme").value,
-      laneOrder: $("laneOrder").checked ? "auto" : "source",
-      uniform: $("uniform").checked,
-      packedGroups: $("side").checked ? "side" : "stack",
-      // Unchecked: whatever the source's "swimlane" line says
-      ...($("horizontal").checked ? { orientation: "horizontal" } : {}),
-      // Fit the preview's width: wrap text narrower before scrolling
-      ...($("fit").checked ? { maxWidth: Math.max(1, $("diagram").clientWidth - 24) } : {}),
-      title: "Swimlane diagram",
-      interactive: true,
-    };
+    const options = drawingOptions();
     // Lay out once: the whole SVG for downloads, and a scroll box with
     // sticky lane names for the preview (DD-037)
     const parsed = parse($("source").value);
     const result = layout(parsed, options);
-    currentSvg = renderLayout(result, options);
-    laneNames = new Map(parsed.lanes.map((lane) => [lane.alias, lane.displayName]));
-    $("diagram").innerHTML = scrollableHtml(result, { ...options, maxHeight: "75vh" });
+    show("draw", {
+      svg: renderLayout(result, options),
+      preview: scrollableHtml(result, { ...options, maxHeight: "75vh" }),
+      lanes: new Map(laneNames(parsed)),
+    });
     problem = "";
-    $("error").hidden = true;
-    $("source").removeAttribute("aria-invalid");
+    showProblem("error", "source", "");
+    showFindings(findingsOf($("source").value));
   } catch (e) {
     // The last good drawing stays below the message
-    const where = e.line ? ` (line ${e.line}${e.column ? `, column ${e.column}` : ""})` : "";
-    const kept = currentSvg ? "\nThe drawing below is the last one without errors." : "";
-    problem = e.message + where;
-    $("error").textContent = problem + kept;
-    $("error").hidden = false;
-    $("source").setAttribute("aria-invalid", "true");
+    problem = problemText(e);
+    showProblem("error", "source", problem + (views.draw.svg ? "\nThe drawing below is the last one without errors." : ""));
+    showFindings(null);
   }
 }
 
@@ -59,6 +100,121 @@ function renderDiagram() {
 function renderSoon() {
   clearTimeout(typing);
   typing = setTimeout(renderDiagram, 300);
+}
+
+// The check as you type (DD-159): the lines of `suiren check`
+
+/** Lists the findings under the editor; null while the text cannot be drawn, when the error box speaks alone */
+function showFindings(findings) {
+  $("check").hidden = findings === null;
+  const count = findings === null ? "" : `Check: ${countOf(findings)}`;
+  $("checkCount").textContent = count;
+  $("findings").hidden = !findings?.length;
+  $("findings").replaceChildren(...(findings ?? []).map((finding) => {
+    const row = document.createElement(finding.line ? "button" : "span");
+    const part = (className, textContent) => Object.assign(document.createElement("span"), { className, textContent });
+    row.append(part("place", finding.place), part(finding.severity, `${finding.severity}: `), finding.message);
+    if (finding.line) row.addEventListener("click", () => goTo(finding.line, finding.column));
+    const item = document.createElement("li");
+    item.append(row);
+    return item;
+  }));
+  // For screen readers: once the typing rests, and only a count that is new
+  clearTimeout(telling);
+  telling = setTimeout(() => {
+    if ($("checkSaid").textContent !== count) $("checkSaid").textContent = count;
+  }, 1200);
+}
+
+/**
+ * Puts the cursor of the editor at a place, with the rest of its line
+ * selected after it (the whole line where nothing follows), in view.
+ */
+function goTo(line, column) {
+  const editor = $("source");
+  const { start, at, end } = placeInText(editor.value, line, column);
+  editor.focus();
+  editor.setSelectionRange(at < end ? at : start, end, "backward");
+  // A text field does not say where a line stands: a copy of the text before it, wrapped alike, does
+  const style = getComputedStyle(editor);
+  const copy = document.createElement("div");
+  for (const name of ["font", "letterSpacing", "tabSize", "paddingLeft", "paddingRight", "overflowWrap"]) copy.style[name] = style[name];
+  Object.assign(copy.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", boxSizing: "border-box", width: `${editor.clientWidth}px` });
+  copy.textContent = `${editor.value.slice(0, start)}|`;
+  document.body.append(copy);
+  editor.scrollTop = copy.offsetHeight - editor.clientHeight / 2;
+  copy.remove();
+}
+
+// The difference of two versions (DD-159): the drawing and the words of `suiren diff`
+
+function renderDifference() {
+  const [before, after] = [$("before").value, $("after").value];
+  // A box still to be filled is no error
+  const waiting = before.trim() === "" || after.trim() === "";
+  $("empty").hidden = !waiting;
+  const difference = waiting ? { svg: "", words: "", problems: [] } : differenceOf(before, after, { options: drawingOptions() });
+  if (difference.problems.length === 0) {
+    const lanes = waiting ? [] : [before, after].flatMap((source) => laneNames(parse(source)));
+    show("compare", { svg: difference.svg, preview: difference.svg, lanes: new Map(lanes) });
+    $("changes").replaceChildren(...difference.words.split("\n").map((line) => Object.assign(document.createElement("li"), { textContent: line })));
+  }
+  $("changesPart").hidden = views.compare.svg === "";
+  const kept = views.compare.svg ? "\nThe difference shown is the last one without errors." : "";
+  const said = (box) => {
+    const found = difference.problems.find((p) => p.box === box);
+    return found ? found.text + kept : "";
+  };
+  showProblem("beforeError", "before", said("before"));
+  showProblem("afterError", "after", said("after"));
+  showProblem("error", null, said(null));
+}
+
+/** Turns the page to "draw" or "compare"; each keeps its texts and its last good drawing */
+function setView(name) {
+  // What was typed a moment ago belongs to the view that is left
+  renderDiagram();
+  if (name === "compare" && !compared) {
+    compared = true;
+    $("after").value = $("source").value;
+    $("after").lang = $("source").lang;
+  }
+  view = name;
+  const comparing = name === "compare";
+  $("drawInput").hidden = comparing;
+  $("compareInput").hidden = !comparing;
+  $("changesPart").hidden = true;
+  $("empty").hidden = true;
+  $("shownTitle").textContent = comparing ? "Difference" : "Diagram";
+  $("selection").textContent = SELECTION_HINT;
+  showProblem("error", null, "");
+  show(name, views[name]);
+  renderDiagram();
+}
+
+function loadPair() {
+  for (const box of ["before", "after"]) {
+    $(box).value = PAIR[box];
+    $(box).lang = "en";
+  }
+  renderDiagram();
+}
+
+/** Reads a chosen file into its box, in the page */
+async function readFile(box) {
+  const input = $(`${box}File`);
+  const [file] = input.files;
+  if (!file) return;
+  try {
+    const text = await file.text();
+    $(box).value = text;
+    $(box).removeAttribute("lang");
+    renderDiagram();
+  } catch {
+    showProblem(`${box}Error`, null, `The file "${file.name}" cannot be read.`);
+  }
+  // The same file can be chosen again after a change
+  input.value = "";
 }
 
 function showSample(id) {
@@ -122,8 +278,13 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** The name of a download: that of the drawing or of the difference */
+const fileName = (type) => `${view === "compare" ? "swimlane-diff" : "swimlane"}.${type}`;
+
 // PNG: draw the SVG on a canvas at twice its size (zero dependencies)
 async function downloadPng() {
+  const { svg: currentSvg } = views[view];
+  const name = fileName("png");
   if (!currentSvg) return;
   const svg = new DOMParser().parseFromString(currentSvg, "image/svg+xml").documentElement;
   const width = Number(svg.getAttribute("width"));
@@ -144,12 +305,13 @@ async function downloadPng() {
   ctx.scale(scale, scale);
   ctx.drawImage(img, 0, 0, width, height);
   URL.revokeObjectURL(url);
-  canvas.toBlob((blob) => download(blob, "swimlane.png"), "image/png");
+  canvas.toBlob((blob) => download(blob, name), "image/png");
 }
 
 // PDF: open the SVG alone and use the browser's print dialog ("Save as PDF");
 // the new window inherits this page's policy
 function printPdf() {
+  const { svg: currentSvg } = views[view];
   if (!currentSvg) return;
   const win = window.open("", "_blank");
   if (!win) return;
@@ -165,7 +327,7 @@ function printPdf() {
 // so they keep working after each re-render)
 attachInteractions($("diagram"), {
   onNodeClick: (node, event) => {
-    const lane = laneNames.get(node.lane) ?? node.lane;
+    const lane = views[view].lanes.get(node.lane) ?? node.lane;
     $("selection").textContent = `Step: ${node.label} (lane: ${lane})` + (node.link ? `, links to ${node.link}` : "");
     if (node.link) event.preventDefault();
   },
@@ -192,11 +354,21 @@ $("closeCopyBox").addEventListener("click", () => {
   $("copyForAi").focus();
 });
 $("render").addEventListener("click", renderDiagram);
+for (const name of Object.keys(views)) {
+  $(name === "draw" ? "viewDraw" : "viewCompare").addEventListener("change", () => setView(name));
+}
+$("loadPair").addEventListener("click", loadPair);
+for (const [box, button] of [["before", "chooseBefore"], ["after", "chooseAfter"]]) {
+  $(box).addEventListener("input", renderSoon);
+  $(button).addEventListener("click", () => $(`${box}File`).click());
+  $(`${box}File`).addEventListener("change", () => readFile(box));
+}
 for (const id of ["theme", "laneOrder", "uniform", "side", "horizontal", "fit"]) {
   $(id).addEventListener("change", renderDiagram);
 }
 $("downloadSvg").addEventListener("click", () => {
-  if (currentSvg) download(new Blob([currentSvg], { type: "image/svg+xml" }), "swimlane.svg");
+  const { svg } = views[view];
+  if (svg) download(new Blob([svg], { type: "image/svg+xml" }), fileName("svg"));
 });
 $("downloadPng").addEventListener("click", downloadPng);
 $("printPdf").addEventListener("click", printPdf);

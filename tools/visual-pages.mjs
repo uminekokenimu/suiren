@@ -4,7 +4,8 @@
 // it; modules do not load from file://), and used as a reader would: the
 // default sample is drawn, the Japanese sample is picked, an error is typed,
 // every control is used, a text for an AI assistant is copied and an answer
-// pasted (DD-158), on a wide and a narrow screen and in dark colors.
+// pasted (DD-158), the findings of the check are pressed and two versions
+// compared (DD-159), on a wide and a narrow screen and in dark colors.
 // The console must hold no error and no policy violation, and no request may
 // leave the site's origin. The visual check runs it; alone:
 //
@@ -22,6 +23,8 @@ import { parseArgs } from "node:util";
 import { assemble } from "./pages.mjs";
 import { launchBrowser, unservedRequests } from "./browser.mjs";
 import { GUIDE } from "../examples/browser-guide.js";
+import { differenceOf, findingsOf } from "../examples/browser-check.js";
+import { PAIR } from "../examples/browser-pair.js";
 
 /** The path that GitHub Pages serves a project's site under */
 const BASE = "/suiren/";
@@ -278,6 +281,85 @@ export async function pagesCheck(browser, { shots } = {}) {
     await chat.page.click("#closeCopyBox");
     expect((await chat.page.isHidden("#copyBox")) && (await chat.page.evaluate(() => document.activeElement.id)) === "copyForAi", "Close should hide the box and go back to the button");
 
+    // The check as you type (DD-159): what the command prints, and a press goes to the line
+    const checking = await open(browser, url, { viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+    opened.push(checking);
+    const tool = checking.page;
+    const count = (words) => tool.waitForFunction((w) => document.getElementById("checkCount").textContent === w, words);
+    const rows = () => tool.evaluate(() => [...document.querySelectorAll("#findings li")].map((li) => li.textContent));
+    const cursor = () => tool.evaluate(() => {
+      const e = document.getElementById("source");
+      const { selectionStart: start, selectionEnd: end, value } = e;
+      const lineHeight = e.scrollHeight / value.split("\n").length;
+      const line = value.slice(0, start).split("\n").length;
+      return { line, column: start - value.lastIndexOf("\n", start - 1), selected: value.slice(start, end), focused: document.activeElement === e, inView: line * lineHeight > e.scrollTop && line * lineHeight < e.scrollTop + e.clientHeight };
+    });
+    await count("Check: nothing found");
+    expect((await tool.isHidden("#findings")) && (await rows()).length === 0, "a text without findings should list none");
+    const faulty = `A = One\nB = Two\nC = Three\n${"# a comment\n".repeat(60)}A: (Begin) --> B: <OK?>\nB: <OK?> --yes--> A: Go on\nB: <OK?> --> A: ((End))`;
+    await tool.fill("#source", faulty);
+    await count("Check: 1 warning, 2 notes");
+    const expected = findingsOf(faulty);
+    expect(JSON.stringify(await rows()) === JSON.stringify(expected.map((f) => f.text)), `the findings should be listed as the command prints them: ${(await rows()).join("; ")}`);
+    await tool.waitForFunction(() => document.getElementById("checkSaid").textContent === "Check: 1 warning, 2 notes");
+    await tool.click("#findings li:nth-child(2) button");
+    let place = await cursor();
+    expect(place.line === expected[1].line && place.column === expected[1].column && place.selected === "A: Go on" && place.focused && place.inView, `a press on a finding should select its place in the editor: ${JSON.stringify(place)}`);
+    await tool.focus("#findings li:nth-child(1) button");
+    await tool.keyboard.press("Enter");
+    place = await cursor();
+    expect(place.line === 3 && place.selected === "C = Three" && place.focused && place.inView, `Enter on a finding should select its line: ${JSON.stringify(place)}`);
+    await tool.keyboard.press("Control+End");
+    await tool.keyboard.type("\nX: Unknown lane");
+    await tool.waitForSelector("#error:not([hidden])");
+    expect(await tool.isHidden("#check"), "while the text cannot be drawn, the check should say nothing");
+
+    // Two versions compared (DD-159), the switch turned by the keyboard
+    const kept = await tool.inputValue("#source");
+    await tool.focus("#viewDraw");
+    await tool.keyboard.press("ArrowRight");
+    expect((await tool.isVisible("#before")) && (await tool.isHidden("#source")) && (await tool.isHidden("#copyForAi")) && (await tool.isHidden("#error")), "Compare should show two boxes, and nothing of drawing alone");
+    expect((await tool.inputValue("#after")) === kept && (await tool.inputValue("#before")) === "", "After should hold the editor's text, and Before nothing");
+    expect((await tool.isVisible("#empty")) && (await tool.isHidden("#diagram")) && (await tool.isHidden("#beforeError")) && (await tool.isDisabled("#downloadSvg")), "an empty box is no error, and there is nothing to save");
+    await tool.click("#loadPair");
+    const words = differenceOf(PAIR.before, PAIR.after).words.split("\n");
+    const difference = () => tool.evaluate(() => ({
+      text: document.querySelector("#diagram svg")?.textContent ?? "",
+      markup: document.querySelector("#diagram svg")?.outerHTML ?? "",
+      words: [...document.querySelectorAll("#changes li")].map((li) => li.textContent),
+    }));
+    const compared = await difference();
+    expect(JSON.stringify(compared.words) === JSON.stringify(words) && (await tool.isVisible("#changesPart")), `"What changed" should hold the words of the command: ${compared.words.join("; ")}`);
+    expect(["Second approval?", "Check the budget", "Added", "Removed", "Changed"].every((t) => compared.text.includes(t)), `the drawing should hold both versions and a legend: ${compared.text.slice(-200)}`);
+    const diffDownload = tool.waitForEvent("download");
+    await tool.click("#downloadSvg");
+    const diffSvg = readFileSync(await (await diffDownload).path(), "utf8");
+    expect((await diffDownload).suggestedFilename() === "swimlane-diff.svg" && diffSvg.includes("Check the budget"), "Download SVG should save the difference that is shown");
+    await tool.check("#horizontal");
+    expect((await difference()).markup !== compared.markup, "the options of a drawing should apply to the difference");
+    await tool.uncheck("#horizontal");
+
+    // A chosen file, and a version that cannot be read
+    await tool.setInputFiles("#beforeFile", { name: "older.swim", mimeType: "text/plain", buffer: Buffer.from(PAIR.after) });
+    await tool.waitForFunction(() => document.querySelector("#changes li")?.textContent === "No changes.");
+    expect((await tool.inputValue("#before")) === PAIR.after, "a chosen file should be read into its box");
+    const chooser = tool.waitForEvent("filechooser");
+    await tool.click("#chooseAfter");
+    await (await chooser).setFiles({ name: "newer.txt", mimeType: "text/plain", buffer: Buffer.from(PAIR.before) });
+    await tool.waitForFunction((t) => document.getElementById("after").value === t, PAIR.before);
+    const last = await difference();
+    await tool.fill("#before", "A = One\nX: Step");
+    await tool.waitForSelector("#beforeError:not([hidden])");
+    const told = await tool.textContent("#beforeError");
+    expect(told.includes("Undefined lane alias 'X'") && told.includes("(line 2, column 1)") && (await tool.isHidden("#afterError")) && (await tool.getAttribute("#before", "aria-invalid")) === "true" && (await tool.getAttribute("#after", "aria-invalid")) === null, `a version that cannot be read should be named by its box: ${told}`);
+    expect((await difference()).markup === last.markup, "the last good difference should stay while a version has an error");
+
+    // Back and forth: each view keeps its texts
+    await tool.click("#viewDraw");
+    expect((await tool.inputValue("#source")) === kept && (await tool.isVisible("#error")) && (await tool.isHidden("#changesPart")) && (await drawing(tool)).text.includes("Go on"), "Draw should show the editor's text, its error, and its last drawing again");
+    await tool.click("#viewCompare");
+    expect((await tool.inputValue("#before")) === "A = One\nX: Step" && (await tool.inputValue("#after")) === PAIR.before && (await tool.isVisible("#beforeError")), "Compare should keep its two texts");
+
     // Narrow and dark: the editor above the drawing, no sideways scroll of the page
     const narrow = await open(browser, url, { viewport: { width: 375, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark" });
     opened.push(narrow);
@@ -302,6 +384,10 @@ export async function pagesCheck(browser, { shots } = {}) {
     expect(!fitted.error && fitted.svg < wider, `"Fit width" should make the drawing narrower: ${wider} → ${fitted.svg} (box ${fitted.box})`);
     await narrow.page.uncheck("#fit");
     if (shots) await narrow.page.screenshot({ path: join(shots, "playground-narrow.png") });
+    await narrow.page.click("#viewCompare");
+    await narrow.page.click("#loadPair");
+    const small = await narrow.page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, svg: document.querySelector("#diagram svg") !== null }));
+    expect(small.svg && small.scroll <= small.width, `the comparison should not scroll sideways at 375 px: ${small.scroll} > ${small.width}`);
 
     for (const { problems, requests, violations } of opened) {
       expect(problems.length === 0, `the console should hold no error: ${problems.join("; ")}`);
@@ -332,5 +418,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   for (const f of failures) console.error(f);
   if (failures.length > 0) process.exit(1);
-  console.log("The playground works in Chromium: samples, an error, every control, narrow and dark, under its policy.");
+  console.log("The playground works in Chromium: samples, an error, every control, the check, a comparison, narrow and dark, under its policy.");
 }

@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   an AI assistant with what the diagram should show, and on request the diagram in the editor with
   its error. An answer pasted into the editor leaves its diagram there, without the words around
   it, and undo brings the old text back (DD-158).
+- The playground lists under the editor what `suiren check` finds, as you type; a press on a
+  finding goes to its line. Its new view **Compare** shows what `suiren diff` gives for two
+  versions, pasted or read from files: one drawing, and the changes in words (DD-159).
 
 ## [0.4.0] - 2026-12-27
 
